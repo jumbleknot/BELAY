@@ -41,8 +41,8 @@ test('steps run in contract order with pinned actions, Node 26 and the Nx target
   const steps = load().jobs.guardrails.steps;
   // Feature 014 added the three pdlc steps (pdlc:lint, pdlc:test, pdlc:integration) after scripts:test.
   // Feature 016 added the pinned pwsh install just before pdlc:integration (research M9), and the outcomes step just
-  // before the digest (decision M10).
-  assert.equal(steps.length, 12, 'the contract defines exactly twelve steps');
+  // before the digest (decision M10). Feature 017 added saved-searches:lint and saved-searches:test after pdlc:integration.
+  assert.equal(steps.length, 14, 'the contract defines exactly fourteen steps');
   assert.equal(steps[0].uses, CHECKOUT);
   assert.equal(steps[1].uses, SETUP_NODE);
   assert.equal(String(steps[1].with['node-version']), NODE_VERSION);
@@ -68,6 +68,17 @@ test('pdlc: the server\'s lint, test and real-git integration run after scripts:
   const pwsh = runs.findIndex((r) => r.startsWith('bash scripts/ci-log-step.sh guardrails-install-pwsh '));
   assert.equal(pwsh, integ - 1, `the pinned pwsh install is the step before pdlc:integration: ${runs.join(' | ')}`);
   assert.ok(integ < steps.length - 1, 'the digest stays the last step');
+});
+
+test('saved-searches: the package\'s lint and test run after pdlc:integration and before the outcomes step, wrapped (feature 017)', () => {
+  const steps = load().jobs.guardrails.steps;
+  const runs = steps.map((st) => (st.run ?? '').trim());
+  const at = (cmd) => runs.findIndex((r) => r === cmd);
+  const integ = at('bash scripts/ci-log-step.sh guardrails-pdlc-integration pnpm nx run pdlc:integration --results=target/test-results/pdlc-integration.jsonl');
+  const lint = at('bash scripts/ci-log-step.sh guardrails-saved-searches-lint pnpm nx run saved-searches:lint');
+  const unit = at('bash scripts/ci-log-step.sh guardrails-saved-searches-test pnpm nx run saved-searches:test --results=target/test-results/saved-searches-test.jsonl');
+  const outcomes = runs.findIndex((r) => r.includes('feature-merged.mjs --outcomes'));
+  assert.ok(integ >= 0 && lint === integ + 1 && unit === lint + 1 && outcomes === unit + 1, `order: ${runs.join(' | ')}`);
 });
 
 test('pdlc: the live-forge tier is operator-run and never in CI', () => {

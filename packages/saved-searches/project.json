@@ -1,0 +1,29 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "saved-searches",
+  "projectType": "library",
+  "sourceRoot": "packages/saved-searches/src",
+  "targets": {
+    "lint": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "{workspaceRoot}",
+        "command": "node --check packages/saved-searches/src/saved-searches.mjs"
+      },
+      "metadata": {
+        "description": "Syntax-check the module with node --check (the package has no build step)."
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "{workspaceRoot}",
+        "command": "node scripts/lib/node-test-with-results.mjs \"{args.results}\" --test \"packages/saved-searches/tests/unit/*.test.mjs\"",
+        "forwardAllArgs": false
+      },
+      "metadata": {
+        "description": "Unit tests of the saved-search rules (no doubles: the package has no external dependency). Gating in guardrails."
+      }
+    }
+  }
+}

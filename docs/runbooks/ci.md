@@ -59,20 +59,23 @@ A push to a branch with an open PR runs once, through the `pull_request` event. 
    container's; `refresh-pin-checksum.mjs pwsh` moves its sha256. About 10 seconds.
 10. `pnpm nx run pdlc:integration`: real git against local bare repositories (clone, fast-forward, every copy
    refusal, and a whole spec lifecycle with BELAY's real Spec Kit scripts under `pwsh`), with no doubles and no forge.
-11. On a push to `main` only: post the merged commit's suite outcomes (feature 016). Steps 6, 8 and 10 each pass
+11. `pnpm nx run saved-searches:lint`: `node --check` over the saved-searches domain package (feature 017,
+   `packages/saved-searches/`).
+12. `pnpm nx run saved-searches:test`: that package's unit tests.
+13. On a push to `main` only: post the merged commit's suite outcomes (feature 016). Steps 6, 8, 10 and 12 each pass
    `--results=target/test-results/<target>.jsonl`, so their own run writes one line per test case, and this step runs
    `node scripts/feature-merged.mjs --outcomes target/test-results`. For a merge that came from a proposal it comments
    the passed, failed, skipped and todo counts per target on that proposal; otherwise it logs and does nothing. It runs
    no test, always exits 0 and is `continue-on-error`, so it can never change the job's result. A run cancelled by a
    later push does not reach it (measured: a cancelled job's `always()` steps do not run); see the `feature-merged`
    workflow below.
-12. The failure digest. It always runs and never changes the job's result.
+14. The failure digest. It always runs and never changes the job's result.
 
 `pdlc:integration-forge`, the server's live tier against the real forge and the `ci-smoke` repository, is **not**
 in CI: nothing in CI talks to a live forge. It is operator-run in the dev container, maps `FORGE_ISSUE_TOKEN` to
 `PDLC_FORGE_TOKEN` at the point of use, and fails (never skips) when the token is unset.
 
-Steps 3 to 10 run through `scripts/ci-log-step.sh`. That script keeps each step's exit code and mirrors its output to the per-step log the digest reads.
+Steps 3 to 13 run through `scripts/ci-log-step.sh`. That script keeps each step's exit code and mirrors its output to the per-step log the digest reads.
 
 ## Running it locally
 
@@ -83,6 +86,8 @@ pnpm nx run scripts:test           # script unit tests, then the 70% line-covera
 pnpm nx run pdlc:lint              # the pdlc server: syntax and manifest
 pnpm nx run pdlc:test              # the pdlc server: unit + contract tests, then its coverage gate
 pnpm nx run pdlc:integration       # the pdlc server: real git
+pnpm nx run saved-searches:lint    # the saved-searches package: syntax
+pnpm nx run saved-searches:test    # the saved-searches package: unit tests
 node scripts/check-speckit-overrides.mjs   # the Spec Kit gate alone; needs no install
 ```
 
@@ -206,7 +211,7 @@ merge, on every push to `main`, on the `belay` runner, in at most 5 minutes, and
   parent (the checkout is `fetch-depth: 2`). A count it cannot read is written `unknown` with its reason, never 0.
 - It posts the closing comment, swaps the issue's stage label to `status/merged`, and closes it. Comment first, so a
   re-run only completes what is missing.
-- The whole suite's outcomes arrive separately, from step 11 of `guardrails`' own run on the same commit.
+- The whole suite's outcomes arrive separately, from step 13 of `guardrails`' own run on the same commit.
 - Credential: the run token (measured 2026-11-27: it can comment on and close an issue in its own repository), with
   `CI_DIGEST_TOKEN` as the fallback on a 401 or 403.
 - **Re-run** it from the Actions page with `workflow_dispatch` and the merge commit's `sha`, or check its comment first
