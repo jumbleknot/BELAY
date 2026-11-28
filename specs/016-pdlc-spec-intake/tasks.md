@@ -1048,10 +1048,34 @@ FR-036.
     the same version it reports in `ui/initialize`. RED/GREEN: 3 tests (`document-pane.test.mjs` 2,
     `document-pane-page.test.mjs` 1). To check after reinstalling: one `resources/read` when the pane first opens,
     then reads spacing out to one every 30 s, and none while the pane is hidden
-- [ ] T082a **Record the test count**: `node scripts/backlog.mjs record-tests --spec specs/016-pdlc-spec-intake --point close-out`
+  - **Observed 2026-11-28 (0.2.4 installed, its log)**: the footer shows `pdlc 0.2.4`. One `resources/read` at 19:41:14
+    UTC, just before the page's first read; then reads 2, 4, 8 and 16 s apart, then one every 30 s (19:43 to 21:07), one
+    read per tick. Each change or tab switch restarted at 2 s. Hidden at 21:15:25, no read for 7 min 41 s, and reads
+    resumed at 2 s when it was shown again. From 21:07 two schedules ran (two panes open); each behaved the same.
+    The pane is done; PR #96 merged as `aa92d48`
+  - **Finding 2026-11-28 (§4, the first merge on `main`)**: `feature-merged` failed on `aa92d48` (run 8704,
+    "unknown argument --sha=<x>"). The workflow runs the Nx target with `--sha="$MERGE_SHA"`, Nx forwards the `=`
+    form, and the script parsed only `--sha <x>`. Behind it, a second defect: `forge-pr.mjs` deletes the branch at merge,
+    and the forge then reports the PR's `head.ref` as `refs/pull/<n>/head`, with the branch only in `head.label`
+    (measured on PR #96), so the close looked for `specs/head/spec.md`. Fixed (both forms parse; the branch comes from
+    `head.label`, else the merge commit's title). RED/GREEN: 5 tests in `feature-merged.test.mjs` and
+    `feature-merged-workflow.guard.test.mjs`. After the fix, `--dry-run` on `aa92d48` finds PR #96, branch
+    `016-pdlc-spec-intake` and its spec, and reports "proposal #91 is already closed; nothing to do", which is right:
+    016's own proposal was closed at specify by 014's hook, so §4's comment and label swap need the next proposal
+  - **Observed 2026-11-28 (§4, timing)**: the `guardrails` run on `main` for `aa92d48` (run 8705): its outcomes step
+    took 0 s, and its test steps matched the nine runs before it (`scripts:test` p50 39 s, `pdlc:test` p50 21 s,
+    `pdlc:integration` p50 3 s), so there is no second test run
+  - **Still open**: §2 on BELAY itself, §3 (plan from a Desktop-approved spec), §4's comment and label swap, §5
+    (`branch_changed`), §6 (no Spec Kit) and §7 (server absent) all need a proposal taken through Claude Desktop now
+    that this feature is on `main`. `ci-smoke`'s §2 artefacts (item #39, branch `001-smoke-test-summary`) were
+    deleted on 2026-11-28 with the operator's OK
+- [x] T082a **Record the test count**: `node scripts/backlog.mjs record-tests --spec specs/016-pdlc-spec-intake --point close-out`
   after the last code commit. Expected: counts printed, "not an open proposal (#91 is closed); nothing posted", exit 0.
   - **Done when**: the counts, the delta and the exit code are recorded in this task
-- [ ] T083 **Open the PR** from a real branch, with the repository's PR tools (`docs/runbooks/ci.md`):
+  - **Done 2026-11-28** at `1f06eec` (branch `fix-feature-merged-args`, after the last code commit): 1989 test
+    declarations, 1984 at the merge base `aa92d48` (+5, the feature-merged fix); "proposal #91 is not open; nothing
+    posted"; exit 0
+- [x] T083 **Open the PR** from a real branch, with the repository's PR tools (`docs/runbooks/ci.md`):
   1. `git push origin HEAD:016-pdlc-spec-intake`
   2. `node scripts/forge-pr.mjs open --head 016-pdlc-spec-intake --title "Feature 016: PDLC spec intake (proposal item #91)" --body-file <file>`
   3. `node scripts/ci-status.mjs watch --pr <n>`, until it exits 0
@@ -1060,6 +1084,10 @@ FR-036.
   Tick this task in the branch's LAST commit and quote the branch and the PR number. **CI evidence is never recorded
   here**: the run ids, the CI verdict and the merge sha go in the PR's closing comment. After merge, run
   `node scripts/backlog.mjs setup-labels` once so the four labels exist (quickstart Prerequisites).
+  - **Done 2026-11-28**: branch `016-pdlc-spec-intake`, PR #96, merged; `setup-labels` was run. No closing comment
+    was posted: `forge-pr.mjs` has no comment command, and a hand-built credential call is ruled out (AGENTS.md); the
+    CI evidence stays in `ci-status` for the head and merge commits. The follow-up fix is on branch
+    `fix-feature-merged-args`
 
 ---
 
