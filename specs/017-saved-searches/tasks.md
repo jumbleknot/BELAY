@@ -214,9 +214,13 @@ function with those filters directly.
   a link to `specs/017-saved-searches/contracts/saved-searches-api.md`, and the scope note
   - **Done when**: the README names both Nx targets and links the contract
   - **Done 2026-11-28**: both targets named; the contract linked; the six error codes listed
-- [ ] T015 **Close-out re-search**: re-run T002's searches. Nothing was renamed, so check only that every list of CI's
+- [X] T015 **Close-out re-search**: re-run T002's searches. Nothing was renamed, so check only that every list of CI's
   targets found in T002 now includes `saved-searches:lint` and `saved-searches:test`
   - **Done when**: the result is recorded here
+  - **Done 2026-11-28**: re-ran the `pdlc:integration` search. All five T002 lists now include both targets
+    (T018). The search also found one list T002 missed: `openwiki/invariants/testing-tiers.md`, the canonical
+    "what gates a merge" table, which had no row for the new gating tier. It now has one. The other new hits only name a
+    `pdlc` target in passing (ADR-0005/0006, the pdlc runbook and README, secrets-management) and need no change
 - [ ] T016 Run [quickstart.md](quickstart.md) §1, and CI's targets (`scripts:lint`, `scripts:test`, `pdlc:lint`,
   `pdlc:test`, `pdlc:integration`, `saved-searches:lint`, `saved-searches:test`)
   - **Done when**: each passes with 0 failed and 0 skipped, and the counts are recorded here

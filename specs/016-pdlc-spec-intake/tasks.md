@@ -1076,12 +1076,14 @@ FR-036.
     `.specify/feature.json` from the branch, and the `after_plan` hook moved #88 to `status/in-engineering` (exit 0);
     `ready` then hid it ("1 item(s) in engineering not listed"). The operator decided the plan covers the domain rules
     only (`packages/saved-searches/`), since the constitution's stack for a user-facing feature needs a toolchain
-    BELAY does not have. Still to observe: a Claude Desktop edit refused `document_locked`
+    BELAY does not have. Then, in Claude Desktop, reopening #88's spec was refused: `Code: document_locked`,
+    `Reason: planning has started for proposal #88 (stage "in-engineering"), so the spec can no longer be reopened from
+    Claude Desktop` (the operator's paste). §3 is complete
   - **Finding 2026-11-28 (0.2.4, §2 on BELAY)**: the pane was slow to show the spec while the author worked in the
     chat. The log shows the page backed off to one read every 30 s; an edit made from the chat (`write_spec_file`)
     never reaches the page, so only the next read shows it, up to 30 s later. Fixed in server 0.2.5: the ceiling is
     8 s. RED/GREEN: 2 tests (`document-pane-behaviour.test.mjs`, `document-pane-page.test.mjs`)
-  - **Still open**: §3's `document_locked` check, §4's comment and label swap (on #88's merge), §5
+  - **Still open**: §4's comment and label swap (on #88's merge, feature 017's PR), §5
     (`branch_changed`), §6 (no Spec Kit) and §7 (server absent). `ci-smoke`'s §2 artefacts (item #39, branch
     `001-smoke-test-summary`) were deleted on 2026-11-28 with the operator's OK
 - [x] T082a **Record the test count**: `node scripts/backlog.mjs record-tests --spec specs/016-pdlc-spec-intake --point close-out`
