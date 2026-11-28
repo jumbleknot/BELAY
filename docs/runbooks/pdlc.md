@@ -172,7 +172,7 @@ conversation, which still works.
 The page has one tab per document that exists: the proposal, and once it has a spec (`has_spec` in the result), one
 tab per spec file, `spec.md` first. Opening either one loads the other beside it, and the tab chosen survives the
 refresh. The page refreshes only while it is on screen and only the document on its open tab (a proposal is a forge
-call, a spec file a disk read): every 2 s, doubling to 30 s while nothing changes, and back to 2 s on any change, tab
+call, a spec file a disk read): every 2 s, doubling to 8 s while nothing changes (an edit made from the chat never reaches the page, so it shows within 8 s), and back to 2 s on any change, tab
 switch or save. When `start_spec` runs while the proposal is open, the spec's tabs appear and `spec.md` is chosen. The page asks
 to move beside the chat when it loads, and once more when the first document arrives; when it is still shown in the
 conversation, an **Open beside the chat** button asks again. Measured 2026-11-28 on 0.2.2: Claude Desktop ignores both

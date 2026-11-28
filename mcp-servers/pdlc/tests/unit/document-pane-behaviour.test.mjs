@@ -278,13 +278,14 @@ test('when the host keeps the page inline on load, it asks once more when the do
 // ── the refresh (T082 finding: every open page polled the forge every 2 s, for as long as the chat stayed open) ──────
 const reads = (p) => p.host.calls.filter((c) => c.startsWith('read_pane_document'));
 
-test('the refresh backs off while nothing changes (2 s doubling to 30 s) and returns to 2 s on a change', async () => {
+// T082 finding (0.2.4): at a 30 s ceiling, an edit made from the chat took up to 30 s to show; the ceiling is 8 s.
+test('the refresh backs off while nothing changes (2 s doubling to an 8 s ceiling) and returns to 2 s on a change', async () => {
   const p = await page();
   p.host.docs = { 'proposal:40': proposal(40, false) };
   await p.showDocument(proposal(40, false));
   p.host.delays.length = 0;
   for (let i = 0; i < 6; i += 1) await p.poll();
-  assert.deepEqual(p.host.delays, [4000, 8000, 16000, 30000, 30000, 30000]);
+  assert.deepEqual(p.host.delays, [4000, 8000, 8000, 8000, 8000, 8000]);
   p.host.docs['proposal:40'] = proposal(40, false, 'p2');
   await p.poll();
   assert.equal(p.host.delays.at(-1), 2000, 'a change brings the 2 s refresh back');

@@ -1065,10 +1065,25 @@ FR-036.
   - **Observed 2026-11-28 (§4, timing)**: the `guardrails` run on `main` for `aa92d48` (run 8705): its outcomes step
     took 0 s, and its test steps matched the nine runs before it (`scripts:test` p50 39 s, `pdlc:test` p50 21 s,
     `pdlc:integration` p50 3 s), so there is no second test run
-  - **Still open**: §2 on BELAY itself, §3 (plan from a Desktop-approved spec), §4's comment and label swap, §5
-    (`branch_changed`), §6 (no Spec Kit) and §7 (server absent) all need a proposal taken through Claude Desktop now
-    that this feature is on `main`. `ci-smoke`'s §2 artefacts (item #39, branch `001-smoke-test-summary`) were
-    deleted on 2026-11-28 with the operator's OK
+  - **Observed 2026-11-28 (after the fix merged)**: PR #100 merged as `cfdbd42`; `feature-merged` passed on `main`
+    for it
+  - **Observed 2026-11-28 (§2 on BELAY)**: proposal item #88 ("Saved searches", the operator chose it as the test
+    proposal) was specified, clarified (two answers: 25 per user, private only) and approved in Claude Desktop, on
+    branch `017-saved-searches`, and moved to `status/ready-to-plan`
+  - **Observed 2026-11-28 (§3)**: `backlog.mjs ready` listed #88 with `branch: 017-saved-searches  spec:
+    specs/017-saved-searches/` (run from a current checkout; a checkout of the pre-016 `main` prints the old listing).
+    In a fresh worktree of the branch, `/speckit-plan` ran with no fix-up: the `before_plan` hook wrote
+    `.specify/feature.json` from the branch, and the `after_plan` hook moved #88 to `status/in-engineering` (exit 0);
+    `ready` then hid it ("1 item(s) in engineering not listed"). The operator decided the plan covers the domain rules
+    only (`packages/saved-searches/`), since the constitution's stack for a user-facing feature needs a toolchain
+    BELAY does not have. Still to observe: a Claude Desktop edit refused `document_locked`
+  - **Finding 2026-11-28 (0.2.4, §2 on BELAY)**: the pane was slow to show the spec while the author worked in the
+    chat. The log shows the page backed off to one read every 30 s; an edit made from the chat (`write_spec_file`)
+    never reaches the page, so only the next read shows it, up to 30 s later. Fixed in server 0.2.5: the ceiling is
+    8 s. RED/GREEN: 2 tests (`document-pane-behaviour.test.mjs`, `document-pane-page.test.mjs`)
+  - **Still open**: §3's `document_locked` check, §4's comment and label swap (on #88's merge), §5
+    (`branch_changed`), §6 (no Spec Kit) and §7 (server absent). `ci-smoke`'s §2 artefacts (item #39, branch
+    `001-smoke-test-summary`) were deleted on 2026-11-28 with the operator's OK
 - [x] T082a **Record the test count**: `node scripts/backlog.mjs record-tests --spec specs/016-pdlc-spec-intake --point close-out`
   after the last code commit. Expected: counts printed, "not an open proposal (#91 is closed); nothing posted", exit 0.
   - **Done when**: the counts, the delta and the exit code are recorded in this task

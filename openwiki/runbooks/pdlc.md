@@ -4,8 +4,8 @@ title: The pdlc server — proposal intake from Claude Desktop
 description: How the pdlc operator-tool MCP server lets a Claude Desktop session on the workstation file and refine feature proposals as forge issues, write each one's spec with the repository's own Spec Kit and publish it on a feature branch, and show a proposal or spec in the right-hand pane — the default branch read-only, building and installing the .mcpb with its four settings, the dedicated pdlc token and its two scopes (write:repository since feature 016), the measured host facts, the skill update rule, the audit trail in the host's stderr log joined to the forge timeline by correlation_id, the refusal codes, and the hand-off that makes another repository (MCM) accept proposals and specs.
 tags: [pdlc, mcp, claude-desktop, proposals, runbook]
 resource: docs/runbooks/pdlc.md
-resource-sha256: 6e32059db70ac5d96c25d44df60d749f71dd525ab62aa6bcf056c897a1a44a26
-timestamp: 2026-11-28T19:27:22.870Z
+resource-sha256: 8dc004ddc6dfdbab3990616ce161b157f245f9aaf810a2d0b51b28b1c7a62287
+timestamp: 2026-11-28T22:01:30.368Z
 ---
 
 # The pdlc server — proposal intake from Claude Desktop
@@ -39,7 +39,7 @@ Full detail is in [docs/runbooks/pdlc.md](../../docs/runbooks/pdlc.md).
   under `.pdlc-drafts\`, both in the clone folder.
 - **The pane's calls and the model's calls are served by two server processes** (measured), so the server keeps no
   state in memory: revisions are hashes of files on disk. The page asks for the `fullscreen` display mode, shown as
-  the right-hand pane, and polls while on screen (2 s, backing off to 30 s); a save against an old revision is refused `pane_edit_pending`, and
+  the right-hand pane, and polls while on screen (2 s, backing off to 8 s, so a chat edit shows within 8 s); a save against an old revision is refused `pane_edit_pending`, and
   the author's text is kept, so no edit is lost. A saved proposal and its spec share one page as tabs (the proposal,
   then each spec file), and an **Open beside the chat** button asks again when the page is shown inline. A spec file
   opens as an editable Preview (with a switch to the Markdown source); only the blocks the author edited are rewritten.
