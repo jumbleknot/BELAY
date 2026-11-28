@@ -221,9 +221,18 @@ function with those filters directly.
     (T018). The search also found one list T002 missed: `openwiki/invariants/testing-tiers.md`, the canonical
     "what gates a merge" table, which had no row for the new gating tier. It now has one. The other new hits only name a
     `pdlc` target in passing (ADR-0005/0006, the pdlc runbook and README, secrets-management) and need no change
-- [ ] T016 Run [quickstart.md](quickstart.md) §1, and CI's targets (`scripts:lint`, `scripts:test`, `pdlc:lint`,
+- [X] T016 Run [quickstart.md](quickstart.md) §1, and CI's targets (`scripts:lint`, `scripts:test`, `pdlc:lint`,
   `pdlc:test`, `pdlc:integration`, `saved-searches:lint`, `saved-searches:test`)
   - **Done when**: each passes with 0 failed and 0 skipped, and the counts are recorded here
+  - **Done 2026-11-28** at `6842ab5`, each with `--skip-nx-cache`. Passed, failed, skipped:
+    - `scripts:lint`: exit 0
+    - `scripts:test`: 1663/0/0
+    - `pdlc:lint`: exit 0
+    - `pdlc:test`: 417/0/0, after `mkdir coverage` (item #94)
+    - `pdlc:integration`: 21/0/0
+    - `saved-searches:lint`: exit 0
+    - `saved-searches:test`: 21/0/0. With `--results=target/test-results/saved-searches-test.jsonl` it wrote 21 lines,
+      the report the outcomes step reads
 - [ ] T017 **Record the test count** (feature 016, FR-040), after the last code commit and immediately before opening
   the PR: run `node scripts/backlog.mjs record-tests --spec specs/017-saved-searches --point close-out` and record the
   count, the delta since the merge base and the exit code here
