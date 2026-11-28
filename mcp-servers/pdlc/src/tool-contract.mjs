@@ -140,7 +140,7 @@ export const TOOLS = Object.freeze({
     _meta: appOnly,
   },
   read_pane_document: {
-    description: 'App only: the pane page reads the document and its revision (it polls every 2 seconds).',
+    description: 'App only: the pane page reads the document and its revision (it polls while on screen, every 2 seconds, backing off to 30 while nothing changes).',
     input: strict({ repo, kind, ref: paneRef }),
     _meta: appOnly,
   },

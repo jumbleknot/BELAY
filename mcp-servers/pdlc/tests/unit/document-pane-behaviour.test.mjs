@@ -45,13 +45,16 @@ async function page({ ignoreBeside = 0 } = {}) {
   ids.beside.hidden = true;
   const root = new El('body');
   root.append(...Object.values(ids));
+  const docListeners = {};
   const document = {
+    visibilityState: 'visible',
+    addEventListener: (ev, fn) => { (docListeners[ev] ??= []).push(fn); },
     getElementById: (id) => ids[id] ?? [...root.walk()].find((e) => e.id === id),
     createElement: (t) => new El(t),
     createTextNode: (v) => new Txt(v),
     querySelectorAll: (s) => root.querySelectorAll(s),
   };
-  const host = { docs: {}, mode: 'inline', calls: [], listener: null, poll: null };
+  const host = { docs: {}, mode: 'inline', calls: [], listener: null, poll: null, delays: [] };
   const reply = (data) => setTimeout(() => host.listener({ data }), 0);
   const window = {
     addEventListener: (ev, fn) => { if (ev === 'message') host.listener = fn; },
@@ -72,12 +75,16 @@ async function page({ ignoreBeside = 0 } = {}) {
       },
     },
   };
-  const ctx = { window, document, setTimeout, clearTimeout, setInterval: (fn) => { host.poll = fn; return 0; }, Promise, Error, JSON, Map, Set, String, Boolean, Number, Object, Array, RegExp, Math };
+  // The page schedules its refresh with setTimeout; a delay of 2 s or more is the refresh, captured instead of run, so
+  // a test drives it with poll() and reads the delays the page chose. Shorter timers run for real.
+  const pageSetTimeout = (fn, ms) => { if (ms >= 2000 && ms < 20000 || ms === 30000) { host.poll = fn; host.delays.push(ms); return 0; } return setTimeout(fn, ms); };
+  const ctx = { window, document, setTimeout: pageSetTimeout, clearTimeout, setInterval: (fn) => { host.poll = fn; return 0; }, Promise, Error, JSON, Map, Set, String, Boolean, Number, Object, Array, RegExp, Math };
   runInNewContext(script, ctx);
   await settle();
   const tabs = () => ids.editors.querySelectorAll('button').filter((b) => b.attrs.role === 'tab');
   return {
     host, ids, ctx,
+    setVisible: (visible) => { document.visibilityState = visible ? 'visible' : 'hidden'; for (const f of docListeners.visibilitychange ?? []) f(); },
     tabs: () => tabs().map((t) => t.textContent),
     shown: () => ids.editors.querySelectorAll('div').filter((d) => d.attrs.role === 'tabpanel' && d.visible()).map((d) => d.dataset.tab),
     choose: (text) => tabs().find((t) => t.textContent === text).click(),
@@ -266,4 +273,48 @@ test('when the host keeps the page inline on load, it asks once more when the do
   assert.equal(p.ids.beside.hidden, true);
   await p.showDocument(proposal(40, false));
   assert.equal(p.host.besideRequests, 2, 'only once: never fights the author who moved it back');
+});
+
+// ── the refresh (T082 finding: every open page polled the forge every 2 s, for as long as the chat stayed open) ──────
+const reads = (p) => p.host.calls.filter((c) => c.startsWith('read_pane_document'));
+
+test('the refresh backs off while nothing changes (2 s doubling to 30 s) and returns to 2 s on a change', async () => {
+  const p = await page();
+  p.host.docs = { 'proposal:40': proposal(40, false) };
+  await p.showDocument(proposal(40, false));
+  p.host.delays.length = 0;
+  for (let i = 0; i < 6; i += 1) await p.poll();
+  assert.deepEqual(p.host.delays, [4000, 8000, 16000, 30000, 30000, 30000]);
+  p.host.docs['proposal:40'] = proposal(40, false, 'p2');
+  await p.poll();
+  assert.equal(p.host.delays.at(-1), 2000, 'a change brings the 2 s refresh back');
+});
+
+test('a hidden page reads nothing, and refreshes at once when it is shown again', async () => {
+  const p = await page();
+  p.host.docs = { 'proposal:40': proposal(40, false) };
+  await p.showDocument(proposal(40, false));
+  p.setVisible(false);
+  const before = reads(p).length;
+  await p.poll();
+  assert.equal(reads(p).length, before, 'no read while hidden');
+  p.setVisible(true);
+  await settle();
+  assert.equal(reads(p).length, before + 1, 'one read as soon as it is visible');
+});
+
+test('only the document on screen is read: a spec tab reads the spec (from disk), the proposal tab reads the proposal (the forge)', async () => {
+  const p = await page();
+  p.host.docs = { 'proposal:39': proposal(39, true), 'spec:39': editableSpec('# Spec\n') };
+  await p.showDocument(editableSpec('# Spec\n'));
+  p.host.calls.length = 0;
+  await p.poll();
+  assert.deepEqual(reads(p), ['read_pane_document:spec:39']);
+  p.host.calls.length = 0;
+  p.choose('Proposal #39');
+  await settle();
+  assert.deepEqual(reads(p), ['read_pane_document:proposal:39'], 'switching tabs reads that document at once');
+  p.host.calls.length = 0;
+  await p.poll();
+  assert.deepEqual(reads(p), ['read_pane_document:proposal:39']);
 });

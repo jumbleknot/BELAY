@@ -1,9 +1,9 @@
 // The right-hand pane (feature 016, US9; research R9 as measured in T003; FR-035 to FR-037; decision M7).
 //
 // Claude Desktop shows ui://pdlc/document-pane.html (an MCP App page) when show_document is called, and moves it beside
-// the chat when the page asks for the fullscreen display mode. The page reads with read_pane_document (it polls every
-// 2 s) and writes with save_pane_edit; both are app-only. The model's calls and the page's calls are served by
-// DIFFERENT server processes (measured), so nothing lives in memory: a spec's revision is the hash of its folder
+// the chat when the page asks for the fullscreen display mode. The page reads with read_pane_document (it polls while on
+// screen, 2 s backing off to 30 s) and writes with save_pane_edit; both are app-only. The model's calls and the page's
+// calls are served by DIFFERENT server processes (measured), so nothing lives in memory: a spec's revision is the hash of its folder
 // (spec-files.mjs), and a proposal's pane draft is a JSON file under <clone_root>/.pdlc-drafts/<Repo>/ (R5's draft store).
 //
 // No pane edit is lost (FR-036): every write carries the revision it was based on, and is refused pane_edit_pending when

@@ -34,7 +34,7 @@ changes nothing, no token in a result, and `repo` matched case-insensitively.
 | `get_proposal_draft` | model | `repo`, `draft_id` or `number` | Reads a proposal draft: sections, priority, `revision`, and `pane_changes` since the model's last read |
 | `read_pane_document` | **app only** | `repo`, `kind`, `ref` | (As built, T062; see the row below.) |
 | `save_pane_edit` | **app only** (`_meta.ui.visibility: ["app"]`) | `repo`, `kind`, `ref`, `base_revision`, then `path` + `content` (spec) or `sections` + `priority?` (proposal) | Writes the edit (R9), returns the new `revision`. Refuses `document_locked` and `pane_edit_pending` |
-| `read_pane_document` | **app only** | `repo`, `kind`, `ref` | Returns the document's current content, `revision` and `read_only`, and for a proposal `has_spec`, read from disk. The page polls it every 2 s; it changes nothing |
+| `read_pane_document` | **app only** | `repo`, `kind`, `ref` | Returns the document's current content, `revision` and `read_only`, and for a proposal `has_spec`, read from disk. The page polls it while on screen, every 2 s backing off to 30 s while nothing changes, and reads only the document on screen; it changes nothing |
 
 ## Changed 014 tools
 

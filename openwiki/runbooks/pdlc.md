@@ -4,8 +4,8 @@ title: The pdlc server — proposal intake from Claude Desktop
 description: How the pdlc operator-tool MCP server lets a Claude Desktop session on the workstation file and refine feature proposals as forge issues, write each one's spec with the repository's own Spec Kit and publish it on a feature branch, and show a proposal or spec in the right-hand pane — the default branch read-only, building and installing the .mcpb with its four settings, the dedicated pdlc token and its two scopes (write:repository since feature 016), the measured host facts, the skill update rule, the audit trail in the host's stderr log joined to the forge timeline by correlation_id, the refusal codes, and the hand-off that makes another repository (MCM) accept proposals and specs.
 tags: [pdlc, mcp, claude-desktop, proposals, runbook]
 resource: docs/runbooks/pdlc.md
-resource-sha256: d6ccd4e6ac5befc74ee7475faa12dac2c56a395460b4da1863e6b324503cbccc
-timestamp: 2026-11-28T17:21:59.960Z
+resource-sha256: 0084a68973daa7c332974d58eab9292e06e111362b5deecb1538b823337231ca
+timestamp: 2026-11-28T18:07:53.811Z
 ---
 
 # The pdlc server — proposal intake from Claude Desktop
@@ -39,7 +39,7 @@ Full detail is in [docs/runbooks/pdlc.md](../../docs/runbooks/pdlc.md).
   under `.pdlc-drafts\`, both in the clone folder.
 - **The pane's calls and the model's calls are served by two server processes** (measured), so the server keeps no
   state in memory: revisions are hashes of files on disk. The page asks for the `fullscreen` display mode, shown as
-  the right-hand pane, and polls every 2 seconds; a save against an old revision is refused `pane_edit_pending`, and
+  the right-hand pane, and polls while on screen (2 s, backing off to 30 s); a save against an old revision is refused `pane_edit_pending`, and
   the author's text is kept, so no edit is lost. A saved proposal and its spec share one page as tabs (the proposal,
   then each spec file), and an **Open beside the chat** button asks again when the page is shown inline. A spec file
   opens as an editable Preview (with a switch to the Markdown source); only the blocks the author edited are rewritten.

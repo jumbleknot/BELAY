@@ -27,11 +27,14 @@ test('it asks for the side pane (fullscreen) on load, and says so when the host 
   assert.match(html, /The side pane is not available/);
 });
 
-test('it polls read_pane_document every 2 s, saves through save_pane_edit, and never overwrites text the author is typing', () => {
+test('it polls read_pane_document (2 s, backing off to 30 s, only while visible), saves through save_pane_edit, and never overwrites text the author is typing', () => {
   assert.match(script, /(name:\s*|callTool\()'read_pane_document'/);
   assert.match(script, /(name:\s*|callTool\()'save_pane_edit'/);
   assert.match(script, /'tools\/call',\s*\{\s*name,\s*arguments/);
-  assert.match(script, /setInterval\([^,]+,\s*2000\)/);
+  assert.match(script, /const POLL_MIN = 2000;/, 'refreshes every 2 s at first');
+  assert.match(script, /const POLL_MAX = 30000;/, 'backs off to 30 s while nothing changes');
+  assert.match(script, /visibilityState === 'hidden'/, 'never polls while hidden');
+  assert.doesNotMatch(script, /setInterval\(/, 'no fixed-rate poll that outlives the page being on screen');
   assert.match(script, /if \(dirty\)/, 'a poll leaves unsaved typing alone');
 });
 

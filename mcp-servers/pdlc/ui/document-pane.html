@@ -6,7 +6,7 @@
 <!--
   The pdlc right-hand pane (feature 016, US9; research R9; decision M7: one hand-written, self-contained file, no
   dependency, no build step). Claude Desktop shows it when show_document is called; it asks to move beside the chat
-  (the fullscreen display mode, measured to be the right-hand pane), polls read_pane_document every 2 seconds, and saves
+  (the fullscreen display mode, measured to be the right-hand pane), polls read_pane_document while on screen (2 s, backing off to 30 s), and saves
   what the author types through save_pane_edit against the revision it last read, so an edit is never lost.
   A saved proposal and its spec share the page: one tab for the proposal, and one per spec file once it has a spec.
   It uses only the JSON-RPC that T003 measured working in Claude Desktop.
@@ -140,6 +140,7 @@ async function open(payload) {
   activeTab = payload.kind === 'proposal' ? 'proposal' : firstFile(payload);
   dirty = false;
   render();
+  pollDelay = POLL_MIN; // a new document: poll quickly again
   await loadCompanion();
 }
 const firstFile = (spec) => (spec.document.files.find((f) => f.path === 'spec.md') ?? spec.document.files[0])?.path ?? null;
@@ -460,7 +461,7 @@ function render() {
     tab.setAttribute('role', 'tab');
     tab.dataset.tab = key;
     tab.textContent = text;
-    tab.addEventListener('click', () => { activeTab = key; show(); });
+    tab.addEventListener('click', () => { activeTab = key; show(); kick(); });
     tabs.append(tab);
     const panel = document.createElement('div');
     panel.setAttribute('role', 'tabpanel');
@@ -545,6 +546,7 @@ async function save() {
     dirty = false;
     notice('');
     status('Saved. The session takes your edit in before its next change.');
+    kick();
   } catch (e) {
     if (e.code === 'pane_edit_pending') {
       // The document changed in the chat while the author typed: keep their text where they can copy it, then reload.
@@ -562,33 +564,59 @@ async function save() {
   }
 }
 
-// ── the 2 s refresh ──────────────────────────────────────────────────────────────────────────────────────────────
+// ── the refresh ──────────────────────────────────────────────────────────────────────────────────────────────────
 const moved = (a, b) => !a || a.revision !== b.revision || a.read_only !== b.read_only || String(a.ref) !== String(b.ref) || Boolean(a.has_spec) !== Boolean(b.has_spec);
+// Only the document on screen is read: the proposal (a forge call) while its tab is shown or before there is a spec,
+// a spec file (read from disk) while a spec tab is shown. force reads both. Returns whether anything changed.
 async function poll(force = false) {
-  if (!view) return;
-  if (dirty) return; // never overwrite what the author is typing
+  if (!view) return false;
+  if (dirty) return false; // never overwrite what the author is typing
   try {
     let changed = force;
     let specAppeared = false;
-    if (view.proposal) {
+    if (view.proposal && (force || activeTab === 'proposal' || !view.spec)) {
       const latest = await readDoc('proposal');
       if (moved(view.proposal, latest)) changed = true;
       if (String(latest.ref) !== String(view.ref)) view.ref = latest.ref; // a saved draft now goes by its issue number
       view.proposal = latest;
     }
-    if (view.spec || view.proposal?.has_spec) {
+    if (view.spec ? (force || activeTab !== 'proposal') : view.proposal?.has_spec) {
       const latest = await readDoc('spec');
       if (!view.spec) specAppeared = true;
       if (moved(view.spec, latest)) changed = true;
       view.spec = latest;
     }
-    if (dirty) return; // the author started typing while the page read
+    if (dirty) return false; // the author started typing while the page read
     if (specAppeared) activeTab = firstFile(view.spec); // the spec was just started: show it
-    if (changed) render();
+    if (changed || specAppeared) render();
+    return changed || specAppeared;
   } catch (e) {
     status(`Could not refresh: ${e.message}`);
+    return false;
   }
 }
+
+// The refresh (T082 finding: every page ever opened in the chat polled every 2 s, the forge included, for as long as
+// the chat stayed open). It runs only while the page is visible, starts at 2 s, doubles while nothing changes up to
+// 30 s, and comes back to 2 s on a change, a tab switch, a new document, a save, or the page being shown again.
+const POLL_MIN = 2000;
+const POLL_MAX = 30000;
+let pollDelay = POLL_MIN;
+let pollTimer = null;
+async function tick() {
+  clearTimeout(pollTimer);
+  if (document.visibilityState === 'hidden') return; // resumes on visibilitychange
+  const changed = await poll();
+  pollDelay = changed ? POLL_MIN : Math.min(pollDelay * 2, POLL_MAX);
+  pollTimer = setTimeout(tick, pollDelay);
+}
+/** Refresh now, and poll quickly again. */
+function kick() {
+  pollDelay = POLL_MIN / 2; // tick doubles it back to 2 s when nothing changed
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(tick, 0);
+}
+document.addEventListener?.('visibilitychange', () => { if (document.visibilityState !== 'hidden') kick(); });
 
 window.addEventListener('message', (ev) => {
   const m = ev.data;
@@ -617,7 +645,7 @@ $('beside').addEventListener('click', () => { moveBeside(); });
   try {
     const init = await request('ui/initialize', {
       protocolVersion: '2026-01-26',
-      appInfo: { name: 'pdlc-document-pane', version: '0.2.2' },
+      appInfo: { name: 'pdlc-document-pane', version: '0.2.3' },
       appCapabilities: { availableDisplayModes: ['inline', 'fullscreen'] },
     });
     notify('ui/notifications/initialized', {});
@@ -628,7 +656,7 @@ $('beside').addEventListener('click', () => { moveBeside(); });
   } catch {
     notice(UNAVAILABLE);
   }
-  setInterval(poll, 2000);
+  pollTimer = setTimeout(tick, POLL_MIN);
 })();
 </script>
 </body>

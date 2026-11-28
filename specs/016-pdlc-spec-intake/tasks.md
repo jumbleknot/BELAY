@@ -1028,8 +1028,17 @@ FR-036.
       The published commit `d79e0ea2d2` changes only those two paragraphs and the new clarification, so no other line
       moved;
     - approval was refused `spec_not_clarified` after the reopen (as designed), clarify ran, and approval passed;
-    - **open**: `get_spec` failed once, when the author asked whether the session could see the pane edits; the
-      refusal code is not known yet
+    - `get_spec` showed "Failed" once, when the author asked whether the session could see the pane edits. **Settled:
+      not a server failure.** Claude Desktop's server log (`mcp-server-pdlc proposal intake.log`) shows every call in
+      that session answered with a result, none in over 0.1 s, and no error, timeout or cancel; expanded, the call
+      under the red "Failed" group shows a complete, successful `get_spec` result. The label is Claude Desktop's own
+      for that group; the "2 failed" after it were `approve_spec` refused `spec_not_clarified`, as designed
+  - **Finding 2026-11-28 (same log)**: every pane page opened in a chat kept polling every 2 s, the forge included,
+    for as long as the chat stayed open: from 15:20 the log shows four calls every 2 s (two pages, proposal and spec
+    each). Fixed in the page (server 0.2.3): it polls only while visible, reads only the document on its open tab (a
+    proposal is a forge call, a spec file a disk read), and backs off from 2 s to 30 s while nothing changes, back to
+    2 s on any change, tab switch, save or new document. RED/GREEN: 3 tests in `document-pane-behaviour.test.mjs`;
+    the static guard in `document-pane-page.test.mjs` now asserts the backoff and visibility instead of the fixed 2 s
 - [ ] T082a **Record the test count**: `node scripts/backlog.mjs record-tests --spec specs/016-pdlc-spec-intake --point close-out`
   after the last code commit. Expected: counts printed, "not an open proposal (#91 is closed); nothing posted", exit 0.
   - **Done when**: the counts, the delta and the exit code are recorded in this task
