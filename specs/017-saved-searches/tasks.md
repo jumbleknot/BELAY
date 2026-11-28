@@ -233,9 +233,11 @@ function with those filters directly.
     - `saved-searches:lint`: exit 0
     - `saved-searches:test`: 21/0/0. With `--results=target/test-results/saved-searches-test.jsonl` it wrote 21 lines,
       the report the outcomes step reads
-- [ ] T017 **Record the test count** (feature 016, FR-040), after the last code commit and immediately before opening
+- [X] T017 **Record the test count** (feature 016, FR-040), after the last code commit and immediately before opening
   the PR: run `node scripts/backlog.mjs record-tests --spec specs/017-saved-searches --point close-out` and record the
   count, the delta since the merge base and the exit code here
+  - **Done 2026-11-28** at `d233fb4`: 2011 test declarations; 1989 at the merge base `f336b41` (+22: the package's 21
+    and the new guardrails step test); posted on proposal #88; exit 0
 - [X] T018 [P] Update the documents that list CI's targets (T002 hits) so they include `saved-searches:lint` and
   `saved-searches:test`:
   - `AGENTS.md:17`;
