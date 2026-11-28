@@ -31,12 +31,6 @@ The `pdlc` server (`mcp-servers/pdlc/`, feature 014) adds three tiers of its own
 | **pdlc integration (real git)** | Real `git` against local `file://` bare repositories: blobless clone, fast-forward, and every copy refusal, with no doubles and no forge | `pnpm nx run pdlc:integration` | **Yes** |
 | **pdlc integration (real forge)** | The real forge and the real `ci-smoke` repository, never mocked. It maps `FORGE_ISSUE_TOKEN` to `PDLC_FORGE_TOKEN` at the point of use and **fails, never skips**, without it | `pnpm nx run pdlc:integration-forge` | **No**: operator-run in the dev container, because nothing in CI talks to a live forge |
 
-The saved-searches domain package (`packages/saved-searches/`, feature 017) adds one:
-
-| Tier | What it is | Run with | Gates a merge? |
-| --- | --- | --- | --- |
-| **saved-searches unit** | `node:test` files in `packages/saved-searches/tests/unit/` over pure functions, with no doubles. `saved-searches:lint` (`node --check`) runs beside it | `pnpm nx run saved-searches:test` | **Yes** |
-
 ## What a new project inherits
 
 The constitution defines the tiers a project under `backend/`, `frontend/` or `agents/` must have:
