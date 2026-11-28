@@ -74,7 +74,7 @@
 <div id="notice"></div>
 <main id="editors"></main>
 <pre id="kept"></pre>
-<footer id="version">pdlc 0.2.4</footer>
+<footer id="version">pdlc 0.2.5</footer>
 <script>
 'use strict';
 const SECTIONS = [
@@ -602,7 +602,7 @@ async function poll(force = false) {
 // the chat stayed open). It runs only while the page is visible, starts at 2 s, doubles while nothing changes up to
 // 30 s, and comes back to 2 s on a change, a tab switch, a new document, a save, or the page being shown again.
 const POLL_MIN = 2000;
-const POLL_MAX = 30000;
+const POLL_MAX = 8000; // T082 finding: a chat edit never reaches the page, so the ceiling bounds how late it shows
 let pollDelay = POLL_MIN;
 let pollTimer = null;
 async function tick() {
@@ -647,7 +647,7 @@ $('beside').addEventListener('click', () => { moveBeside(); });
   try {
     const init = await request('ui/initialize', {
       protocolVersion: '2026-01-26',
-      appInfo: { name: 'pdlc-document-pane', version: '0.2.4' },
+      appInfo: { name: 'pdlc-document-pane', version: '0.2.5' },
       appCapabilities: { availableDisplayModes: ['inline', 'fullscreen'] },
     });
     notify('ui/notifications/initialized', {});

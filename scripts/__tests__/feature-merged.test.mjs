@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createFeatureMerged, findProposalNumbers } from '../feature-merged.mjs';
+import { createFeatureMerged, findProposalNumbers, parseArgs } from '../feature-merged.mjs';
 
 const MERGE = '9'.repeat(40);
 const PARENT = '8'.repeat(40);
@@ -16,7 +16,7 @@ const SPEC_FOLDER = `specs/${BRANCH}/`;
 const spec = (input) => `# Feature Specification: Pane probe\n\n**Feature Branch**: \`${BRANCH}\`\n\n**Input**: User description: "${input}"\n\n## Requirements\n`;
 const LABELS = { 'type/proposal': 1, 'status/spec-in-progress': 2, 'status/ready-to-plan': 3, 'status/in-engineering': 4, 'status/merged': 5, 'status/needs-spec': 6, 'priority/p2': 7, 'status/bot-managed': 8 };
 
-function world({ pullApi = true, specText = spec('Proposal #42: Proposal: Pane probe\n\nbody'), issue, comments = [], counts = { [MERGE]: 1730, [PARENT]: 1723 },
+function world({ pullApi = true, pullHead = { ref: BRANCH }, specText = spec('Proposal #42: Proposal: Pane probe\n\nbody'), issue, comments = [], counts = { [MERGE]: 1730, [PARENT]: 1723 },
   auth = {}, failWrites = false } = {}) {
   const state = { issue: issue ?? { number: 42, state: 'open', labels: [{ name: 'type/proposal' }, { name: 'status/in-engineering' }, { name: 'priority/p2' }] },
     comments: [...comments], writes: [], tokens: [] };
@@ -29,7 +29,7 @@ function world({ pullApi = true, specText = spec('Proposal #42: Proposal: Pane p
     }
     if (method === 'GET' && path.endsWith(`/commits/${MERGE}/pull`)) {
       if (!pullApi) { const e = new Error('HTTP 404'); e.status = 404; throw e; }
-      return { number: 77, merged: true, head: { ref: BRANCH } };
+      return { number: 77, merged: true, head: pullHead };
     }
     if (method === 'GET' && /\/issues\/42$/.test(path)) return state.issue;
     if (method === 'GET' && /\/issues\/42\/comments/.test(path)) return state.comments;
@@ -225,4 +225,31 @@ test('findProposalNumbers reads only the **Input** line, distinct numbers in ord
 test('neither form runs a test: the script spawns no nx and no node --test (M10)', () => {
   const src = readFileSync(new URL('../feature-merged.mjs', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /['"`]nx['"`]|pnpm|['"`]--test['"`]/);
+});
+
+// ── arguments ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+test('parseArgs: `--flag=value` and `--flag value` are the same; Nx forwards `--sha=<x>` (T082 finding 2026-11-28)', () => {
+  assert.deepEqual(parseArgs(['--sha=' + MERGE]), parseArgs(['--sha', MERGE]));
+  assert.deepEqual(parseArgs([`--sha=${MERGE}`, '--dry-run']), { sha: MERGE, dryRun: true });
+  assert.deepEqual(parseArgs(['--outcomes=target/test-results', '--job-status=failure']),
+    { outcomes: 'target/test-results', jobStatus: 'failure' });
+});
+
+test('parseArgs: an empty `--sha=`, a value on `--dry-run=` and an unknown flag are refused', () => {
+  assert.throws(() => parseArgs(['--sha=']), /--sha needs a value/);
+  assert.throws(() => parseArgs(['--dry-run=yes']), /--dry-run takes no value/);
+  assert.throws(() => parseArgs(['--shaa=1']), /unknown argument --shaa/);
+});
+
+test('close: the branch is deleted at merge, so the forge reports head.ref `refs/pull/<n>/head`; the branch is head.label (measured 2026-11-28, PR #96)', async () => {
+  const w = world({ pullHead: { ref: 'refs/pull/77/head', label: BRANCH, sha: '7'.repeat(40) } });
+  assert.equal(await w.fm.close({ sha: MERGE, dryRun: true }), 0);
+  assert.ok(w.log.join('\n').includes(CLOSING), w.log.join('\n'));
+});
+
+test('close: with neither a branch ref nor a label, the branch comes from the merge commit title', async () => {
+  const w = world({ pullHead: { ref: 'refs/pull/77/head', label: '' } });
+  assert.equal(await w.fm.close({ sha: MERGE, dryRun: true }), 0);
+  assert.ok(w.log.join('\n').includes(CLOSING), w.log.join('\n'));
 });

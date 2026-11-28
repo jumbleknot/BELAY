@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
+import { parseArgs } from '../feature-merged.mjs';
 
 const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 const merged = () => parse(read('.forgejo/workflows/feature-merged.yml'));
@@ -74,4 +75,13 @@ test('guardrails: each test step writes its report; the outcomes step runs on a 
 
 test('neither new step is a required check: branch protection requires guardrails, and feature-merged is its own workflow (documented)', () => {
   assert.match(read('docs/runbooks/ci.md'), /`feature-merged`[^\n]*not a required check/);
+});
+
+test('feature-merged.yml: the arguments the close step forwards through Nx parse (T082 finding 2026-11-28)', () => {
+  const steps = merged().jobs[Object.keys(merged().jobs)[0]].steps;
+  const close = steps.find((s) => /scripts:feature-merged/.test(s.run ?? ''));
+  const forwarded = close.run.split('scripts:feature-merged')[1].trim().split(/\s+/).filter(Boolean)
+    .map((a) => a.replace(/"\$MERGE_SHA"|\$MERGE_SHA/, 'a'.repeat(40)));
+  assert.ok(forwarded.length > 0, 'the step passes the merge sha');
+  assert.equal(parseArgs(forwarded).sha, 'a'.repeat(40));
 });
