@@ -80,7 +80,7 @@ storage.
 
 ## Phase 2: Foundational (Blocking Prerequisites)
 
-- [ ] T004 Test the collection basics in `packages/saved-searches/tests/unit/saved-searches.test.mjs`:
+- [X] T004 Test the collection basics in `packages/saved-searches/tests/unit/saved-searches.test.mjs`:
   - `SAVED_SEARCH_LIMIT` is 25;
   - `createCollection(owner)` has the owner, no searches and `nextId` 1;
   - `SavedSearchError` is an `Error` with a `code`;
@@ -90,10 +90,12 @@ storage.
   - **Scenarios covered**: FR-008 (the limit value), the data model's collection rules
   - **Verify RED**: `node --test packages/saved-searches/tests/unit/saved-searches.test.mjs` → expected: failing —
     `does not provide an export named` (the module is empty)
-- [ ] T005 Implement `SAVED_SEARCH_LIMIT`, `SavedSearchError` and `createCollection` in
+- [X] T005 Implement `SAVED_SEARCH_LIMIT`, `SavedSearchError` and `createCollection` in
   `packages/saved-searches/src/saved-searches.mjs`, plus a shared owner check (`not_owner`, research R5) that the story
   tasks use. Prerequisite: T004 verified RED
   - **Verify GREEN**: `node --test packages/saved-searches/tests/unit/saved-searches.test.mjs` → expected: 0 failures
+  - **Done 2026-11-28**: RED was 1 failing (`does not provide an export named 'SAVED_SEARCH_LIMIT'`); GREEN 4/0/0. The
+    owner check moved to T007, the first code that uses it, so no unused function was committed
 
 **Checkpoint**: the collection type exists; the stories can start.
 
