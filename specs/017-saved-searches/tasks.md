@@ -251,7 +251,7 @@ function with those filters directly.
     `Steps 3 to 13` and `step 13` references. `nx-task-runner.md` gained a `saved-searches` targets table, and the
     validation checklist gained a `packages/saved-searches/` line. `openwiki/runbooks/ci.md` recorded; `--stale`
     printed nothing; `scripts:lint` exit 0
-- [ ] T019 **Open the PR** from a real branch, with the repository's PR tools (`docs/runbooks/ci.md`):
+- [X] T019 **Open the PR** from a real branch, with the repository's PR tools (`docs/runbooks/ci.md`):
   1. `git push origin HEAD:017-saved-searches`
   2. `node scripts/forge-pr.mjs open --head 017-saved-searches --title "Feature 017: Saved searches (proposal item #88)" --body-file <file>`
   3. `node scripts/ci-status.mjs watch --pr <n>`, until it exits 0
@@ -259,6 +259,7 @@ function with those filters directly.
 
   Tick this task in the branch's LAST commit and quote the branch and the PR number. CI evidence goes in the PR's
   closing comment, never here. The merge is feature 016's quickstart §4
+  - **Done 2026-11-28**: branch `017-saved-searches`, PR #102. Step 4 (the merge) waits for the operator's yes
 
 ---
 
