@@ -20,7 +20,7 @@ It is built from feature 014 ([spec](../../specs/014-pdlc-proposal-intake/spec.m
   `reopen_spec`, `withdraw_spec`, `take_latest_spec`.
 - **The right-hand pane** (016): `show_document` and `get_proposal_draft` for the model, and the app-only
   `save_pane_edit` and `read_pane_document` for the page `ui/document-pane.html`
-  (`ui://pdlc/document-pane.html`).
+  (`ui://pdlc/document-pane-<version>.html`, the server version, so a reinstall is read afresh).
 - **Stages, not closing.** A proposal moves `ready` → `spec-in-progress` → `ready-to-plan` (and back, or withdrawn)
   through this server, each move a comment with a trailer first and the label second. Claude Code's `after_plan`
   hook moves it to `in-engineering`, and **only the merge closes it**, in CI (`feature-merged`). No close, reopen,

@@ -60,6 +60,7 @@
   .preview li.task { list-style: none; margin-left: -18px; }
   .preview [data-ui="task"] { cursor: pointer; user-select: none; }
   [hidden] { display: none !important; }
+  #version { margin: 12px 0 0; font-size: 11px; opacity: .55; text-align: right; }
   #kept { display: none; white-space: pre-wrap; font: 12px ui-monospace, monospace; border: 1px dashed #8888; padding: 8px; }
 </style>
 </head>
@@ -73,6 +74,7 @@
 <div id="notice"></div>
 <main id="editors"></main>
 <pre id="kept"></pre>
+<footer id="version">pdlc 0.2.4</footer>
 <script>
 'use strict';
 const SECTIONS = [
@@ -645,7 +647,7 @@ $('beside').addEventListener('click', () => { moveBeside(); });
   try {
     const init = await request('ui/initialize', {
       protocolVersion: '2026-01-26',
-      appInfo: { name: 'pdlc-document-pane', version: '0.2.3' },
+      appInfo: { name: 'pdlc-document-pane', version: '0.2.4' },
       appCapabilities: { availableDisplayModes: ['inline', 'fullscreen'] },
     });
     notify('ui/notifications/initialized', {});

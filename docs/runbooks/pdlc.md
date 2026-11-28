@@ -109,7 +109,7 @@ The master skill is `mcp-servers/pdlc/skill/proposal-intake/SKILL.md`. A change 
 merges with a pull request; after it merges, rebuild with `pdlc:pack` and re-upload `proposal-intake-<version>.zip`
 (and reinstall the `.mcpb` if the server changed). Nothing updates itself.
 
-**Rebuild after feature 016** (server 0.2.3): reinstall the `.mcpb`, re-upload the skill, and replace the token
+**Rebuild after feature 016** (server 0.2.4): reinstall the `.mcpb`, re-upload the skill, and replace the token
 (above). Run `check_setup` on BELAY: `ok: true`, and `default_branch_protected: true`.
 
 ### Measured on the host
@@ -178,6 +178,11 @@ to move beside the chat when it loads, and once more when the first document arr
 conversation, an **Open beside the chat** button asks again. Measured 2026-11-28 on 0.2.2: Claude Desktop ignores both
 automatic requests and honours the one made from the author's click, so the pane always opens in the conversation
 first and the author clicks the button once.
+
+Claude Desktop keeps a pane page it has read under its address, so the address carries the server version
+(`ui://pdlc/document-pane-<version>.html`): a reinstalled server is a new address, which it reads afresh. Measured
+2026-11-28: under 0.2.3 the old address kept showing the 0.2.2 page. The footer of the pane shows which version is
+running (`pdlc 0.2.4`).
 
 A spec file opens as a rendered **Preview**, with a switch to the **Markdown** source; each file keeps its own choice
 across the refresh. Headings, paragraphs, lists (checklist boxes click) and quotes are edited in the preview, with H2,
@@ -302,7 +307,7 @@ FR-026, 016 FR-033). It states what the target must do. BELAY's own adoption is 
 ### Before starting in the target
 
 1. Features 014 and 016 have merged in BELAY, so the master form, labels and trailer are final.
-2. The `pdlc` server 0.2.3 or later is installed (above), with the `write:repository` token, and the full loop has been proven
+2. The `pdlc` server 0.2.4 or later is installed (above), with the `write:repository` token, and the full loop has been proven
    on BELAY ([016 quickstart](../../specs/016-pdlc-spec-intake/quickstart.md) §2 to §4).
 3. The target's default branch is protected (no direct push): `check_setup` reports `default_branch_protected: true`.
    The server relies on the forge to refuse a push to it.

@@ -351,7 +351,8 @@ over `postMessage` JSON-RPC: it can call the server's tools (including tools vis
 the model's context.
 
 **Decision**:
-- **Resource** `ui://pdlc/document-pane.html`: one self-contained HTML file in `mcp-servers/pdlc/ui/`, with inline CSS
+- **Resource** `ui://pdlc/document-pane-<version>.html` (amended 2026-11-28: the address carries the server version,
+  because Claude Desktop keeps a page it has read under its address; see T082): one self-contained HTML file in `mcp-servers/pdlc/ui/`, with inline CSS
   and JS, no dependency and no build step (M7). It shows either a proposal (nine labelled textareas in contract order)
   or a spec (an outline of its headings and one monospace textarea per file). It has a read-only mode.
 - **Model-visible tool** `show_document` opens the pane on a document and returns its current revision.

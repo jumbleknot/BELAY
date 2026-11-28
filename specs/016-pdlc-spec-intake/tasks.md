@@ -1039,6 +1039,15 @@ FR-036.
     proposal is a forge call, a spec file a disk read), and backs off from 2 s to 30 s while nothing changes, back to
     2 s on any change, tab switch, save or new document. RED/GREEN: 3 tests in `document-pane-behaviour.test.mjs`;
     the static guard in `document-pane-page.test.mjs` now asserts the backoff and visibility instead of the fixed 2 s
+  - **Finding 2026-11-28 (0.2.3 installed, its log)**: the page did NOT back off. After the reinstall the log shows
+    reads every 2 s for over 7 minutes, two per tick (proposal then spec), which is 0.2.2's page, and no
+    `resources/read` in that session at all: Claude Desktop kept the page it had read before under the same address,
+    `ui://pdlc/document-pane.html`, so a reinstall did not reach the pane. (Earlier sessions read the resource once,
+    just before the page's first call.) Fixed in server 0.2.4: the address carries the server version
+    (`ui://pdlc/document-pane-<version>.html`, from `package.json`), and the page shows `pdlc <version>` in a footer,
+    the same version it reports in `ui/initialize`. RED/GREEN: 3 tests (`document-pane.test.mjs` 2,
+    `document-pane-page.test.mjs` 1). To check after reinstalling: one `resources/read` when the pane first opens,
+    then reads spacing out to one every 30 s, and none while the pane is hidden
 - [ ] T082a **Record the test count**: `node scripts/backlog.mjs record-tests --spec specs/016-pdlc-spec-intake --point close-out`
   after the last code commit. Expected: counts printed, "not an open proposal (#91 is closed); nothing posted", exit 0.
   - **Done when**: the counts, the delta and the exit code are recorded in this task

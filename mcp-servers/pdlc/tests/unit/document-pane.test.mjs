@@ -1,6 +1,6 @@
 // The right-hand pane (feature 016, US9; research R9 as measured in T003; FR-035 to FR-037). An MCP App page served as
-// ui://pdlc/document-pane.html, opened by show_document, that reads and writes through two app-only tools:
-// read_pane_document (polled every 2 s) and save_pane_edit. The model's calls and the page's calls reach DIFFERENT
+// ui://pdlc/document-pane-<version>.html, opened by show_document, that reads and writes through two app-only tools:
+// read_pane_document (polled while on screen, 2 s backing off to 30 s) and save_pane_edit. The model's calls and the page's calls reach DIFFERENT
 // server processes (measured), so every revision, draft and "what the model last read" lives in files.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +9,8 @@ import { join } from 'node:path';
 import { specWorld } from './helpers/spec-world.mjs';
 
 const BRANCH = '017-pane-probe';
-const PAGE = 'ui://pdlc/document-pane.html';
+const VERSION = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
+const PAGE = `ui://pdlc/document-pane-${VERSION}.html`;
 const ok = (r) => assert.notEqual(r.isError, true, JSON.stringify(r.payload));
 const refused = (r, code) => { assert.equal(r.isError, true, JSON.stringify(r.payload)); assert.equal(r.payload.code, code, JSON.stringify(r.payload)); };
 async function started() {
@@ -19,6 +20,12 @@ async function started() {
   ok(s);
   return { w, p, revision: s.payload.revision };
 }
+
+test('the page address carries the server version, so a new install is fetched afresh (T082 finding: Claude Desktop kept showing the 0.2.2 page under 0.2.3)', () => {
+  assert.match(VERSION, /^\d+\.\d+\.\d+$/);
+  const manifest = JSON.parse(readFileSync(new URL('../../manifest.json', import.meta.url), 'utf8'));
+  assert.equal(manifest.version, VERSION, 'manifest.json and package.json versions agree');
+});
 
 test('tools/list: show_document opens the page (_meta.ui.resourceUri); save_pane_edit and read_pane_document are app-only', async () => {
   const w = await specWorld();

@@ -4,8 +4,8 @@ title: The pdlc server — proposal intake from Claude Desktop
 description: How the pdlc operator-tool MCP server lets a Claude Desktop session on the workstation file and refine feature proposals as forge issues, write each one's spec with the repository's own Spec Kit and publish it on a feature branch, and show a proposal or spec in the right-hand pane — the default branch read-only, building and installing the .mcpb with its four settings, the dedicated pdlc token and its two scopes (write:repository since feature 016), the measured host facts, the skill update rule, the audit trail in the host's stderr log joined to the forge timeline by correlation_id, the refusal codes, and the hand-off that makes another repository (MCM) accept proposals and specs.
 tags: [pdlc, mcp, claude-desktop, proposals, runbook]
 resource: docs/runbooks/pdlc.md
-resource-sha256: 0084a68973daa7c332974d58eab9292e06e111362b5deecb1538b823337231ca
-timestamp: 2026-11-28T18:07:53.811Z
+resource-sha256: 6e32059db70ac5d96c25d44df60d749f71dd525ab62aa6bcf056c897a1a44a26
+timestamp: 2026-11-28T19:27:22.870Z
 ---
 
 # The pdlc server — proposal intake from Claude Desktop
@@ -43,6 +43,8 @@ Full detail is in [docs/runbooks/pdlc.md](../../docs/runbooks/pdlc.md).
   the author's text is kept, so no edit is lost. A saved proposal and its spec share one page as tabs (the proposal,
   then each spec file), and an **Open beside the chat** button asks again when the page is shown inline. A spec file
   opens as an editable Preview (with a switch to the Markdown source); only the blocks the author edited are rewritten.
+  Claude Desktop keeps a page it has read under its address, so the address carries the server version and a
+  reinstall is read afresh; the pane's footer shows the running version.
 - **The audit log is the host's capture of stderr**, one `audit` line per call, allowed or refused, joined to the
   forge's issue timeline by `correlation_id`. Measured: it lands in Claude Desktop's general
   `%LOCALAPPDATA%\Claude\logs\main.log`, which rolls at about 10 MiB through five files, so retention is by

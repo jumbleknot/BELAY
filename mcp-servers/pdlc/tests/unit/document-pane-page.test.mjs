@@ -61,3 +61,11 @@ test('it offers a button to move beside the chat whenever it is shown inline (th
   assert.match(script, /displayMode/);
   assert.match(script, /\$\('beside'\)\.addEventListener\('click'/);
 });
+
+test('it shows the server version it belongs to, the same one it reports in ui/initialize (T082 finding: which page is running was invisible)', () => {
+  const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+  const footer = html.match(/<footer id="version">([^<]*)<\/footer>/);
+  assert.ok(footer, 'a version footer');
+  assert.equal(footer[1].trim(), `pdlc ${version}`);
+  assert.match(script, new RegExp(`appInfo: \\{ name: 'pdlc-document-pane', version: '${version.replace(/\./g, '\\.')}' \\}`));
+});

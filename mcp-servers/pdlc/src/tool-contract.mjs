@@ -2,6 +2,7 @@
 // in one place. The server registers from it, validates every call against it, and the contract test
 // reads it back over the protocol. A change to a name, parameter or enum value here is BREAKING: the
 // skill (skill/proposal-intake/SKILL.md), manifest.json's `tools` and the major version move with it.
+import { readFileSync } from 'node:fs';
 import * as z from 'zod';
 
 /** Section ids, in body order (contracts/proposal-body.md). External contract shared with the skill. */
@@ -37,8 +38,11 @@ const specPath = z.string().min(1).max(200).describe('spec.md or checklists/<nam
 const specContent = z.string().refine((s) => byteLength(s) <= MAX_SPEC_FILE_BYTES, { message: `at most ${MAX_SPEC_FILE_BYTES} bytes` });
 
 // The right-hand pane (feature 016, research R9). The page is an MCP App resource; show_document opens it, and the page
-// reads and writes through two tools only it may call (`_meta.ui.visibility: ["app"]`).
-export const PANE_URI = 'ui://pdlc/document-pane.html';
+// reads and writes through two tools only it may call (`_meta.ui.visibility: ["app"]`). Its address carries the server
+// version: Claude Desktop keeps a page it has read under its address, so an unchanged address showed the 0.2.2 page under
+// a 0.2.3 server (T082 finding). A new version is a new address, which the host reads afresh.
+export const SERVER_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+export const PANE_URI = `ui://pdlc/document-pane-${SERVER_VERSION}.html`;
 const kind = z.enum(['proposal', 'spec']);
 const draftId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).describe('A proposal draft not yet filed, from show_document');
 const paneRef = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).describe('The proposal or spec issue number, or a draft id');
