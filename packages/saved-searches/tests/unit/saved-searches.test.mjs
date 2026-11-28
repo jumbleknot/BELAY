@@ -12,6 +12,7 @@ import {
   fromJSON,
   renameSearch,
   deleteSearch,
+  emptyStateMessage,
 } from '../../src/saved-searches.mjs';
 
 const refusedWith = (code) => (e) => e instanceof SavedSearchError && e.code === code;
@@ -158,4 +159,18 @@ test('renaming and deleting never change the collection they were given', () => 
   renameSearch(c, 'ana', 's1', 'Other');
   deleteSearch(c, 'ana', 's1');
   assert.deepEqual(c, copy);
+});
+
+// ── User Story 3: first-time experience ─────────────────────────────────────────────────────────────────────────
+
+test('a user with no saved searches gets an explanation of how to save one (US3-AC1, FR-007)', () => {
+  const message = emptyStateMessage(createCollection('ana'), 'ana');
+  assert.equal(typeof message, 'string');
+  assert.match(message, /save/i);
+  assert.match(message, /filters/i);
+});
+
+test('the explanation goes once a search is saved, and only the owner can ask for it', () => {
+  assert.equal(emptyStateMessage(saved(['Sci-fi']), 'ana'), null);
+  assert.throws(() => emptyStateMessage(createCollection('ana'), 'ben'), refusedWith('not_owner'));
 });

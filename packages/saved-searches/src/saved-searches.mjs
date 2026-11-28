@@ -109,3 +109,10 @@ export function deleteSearch(collection, requesterId, id) {
   findSearch(collection, id);
   return { ...collection, searches: collection.searches.filter((s) => s.id !== id) };
 }
+
+/** FR-007: what a user with no saved searches is told; null once they have one. */
+export function emptyStateMessage(collection, requesterId) {
+  requireOwner(collection, requesterId);
+  if (collection.searches.length > 0) return null;
+  return 'You have no saved searches yet. Set the filters you use often, then save them under a name to rerun them in one step.';
+}

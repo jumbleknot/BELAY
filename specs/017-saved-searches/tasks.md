@@ -171,16 +171,18 @@ function with those filters directly.
 
 **Independent Test**: an empty collection gives the explanatory message, and a non-empty one gives `null`.
 
-- [ ] T010 [US3] Tests in `packages/saved-searches/tests/unit/saved-searches.test.mjs`:
+- [X] T010 [US3] Tests in `packages/saved-searches/tests/unit/saved-searches.test.mjs`:
   - `emptyStateMessage` on a new collection is a non-empty string that mentions saving the current filters;
   - after one save it is `null`;
   - another user is refused `not_owner`.
   - **Scenarios covered**: US3-AC1, FR-007
   - **Verify RED**: `node --test packages/saved-searches/tests/unit/saved-searches.test.mjs` → expected: the T010
     tests fail — `does not provide an export named 'emptyStateMessage'`
-- [ ] T011 [US3] Implement `emptyStateMessage` in `packages/saved-searches/src/saved-searches.mjs`. Prerequisite: T010
+- [X] T011 [US3] Implement `emptyStateMessage` in `packages/saved-searches/src/saved-searches.mjs`. Prerequisite: T010
   verified RED
   - **Verify GREEN**: `node --test packages/saved-searches/tests/unit/saved-searches.test.mjs` → expected: 0 failures
+  - **Done 2026-11-28**: RED: the file failed to load (`does not provide an export named 'emptyStateMessage'`); GREEN
+    21/0/0
 
 **Checkpoint**: all three stories work.
 
