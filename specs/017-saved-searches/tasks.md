@@ -210,9 +210,10 @@ function with those filters directly.
   - **Verify GREEN**: the T012 command → expected: 0 failures; then `pnpm nx run scripts:test` passes with 0 skipped
   - **Done 2026-11-28**: GREEN 24/0/0; `pnpm nx run scripts:test --skip-nx-cache` 1663 passed, 0 failed, 0 skipped.
     No openwiki page cites `guardrails.yml` or the config as its `resource` (`wiki-refresh.mjs --stale` printed nothing)
-- [ ] T014 Write the package README in `packages/saved-searches/README.md`: the exported operations and error codes as
+- [X] T014 Write the package README in `packages/saved-searches/README.md`: the exported operations and error codes as
   a link to `specs/017-saved-searches/contracts/saved-searches-api.md`, and the scope note
   - **Done when**: the README names both Nx targets and links the contract
+  - **Done 2026-11-28**: both targets named; the contract linked; the six error codes listed
 - [ ] T015 **Close-out re-search**: re-run T002's searches. Nothing was renamed, so check only that every list of CI's
   targets found in T002 now includes `saved-searches:lint` and `saved-searches:test`
   - **Done when**: the result is recorded here
