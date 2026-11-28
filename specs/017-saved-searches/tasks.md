@@ -190,7 +190,7 @@ function with those filters directly.
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T012 Test the CI wiring first. Update both guards at the cause, so each asserts the new premise:
+- [X] T012 Test the CI wiring first. Update both guards at the cause, so each asserts the new premise:
   - `scripts/__tests__/feature-merged-workflow.guard.test.mjs`: `TEST_TARGETS` gains `saved-searches:test`, so the
     config and `guardrails` must both list it;
   - `scripts/__tests__/guardrails-workflow.test.mjs`: a new test asserts `saved-searches:lint` then
@@ -198,13 +198,18 @@ function with those filters directly.
     after `pdlc:integration` and before the outcomes step.
   - **Verify RED**: `node --test scripts/__tests__/feature-merged-workflow.guard.test.mjs scripts/__tests__/guardrails-workflow.test.mjs`
     → expected: failing — `guardrails runs the … test targets` and the new step assertion
-- [ ] T013 Wire CI:
+  - **Done 2026-11-28**: RED 21 passed, 3 failed, 0 skipped: `guardrails runs the four test targets`, the new step
+    order test, and the step-count test (`the contract defines exactly fourteen steps`; the count went from 12 to 14,
+    a third guard updated at the cause that this task did not name)
+- [X] T013 Wire CI:
   - `.forgejo/workflows/guardrails.yml`: add the two steps (`guardrails-saved-searches-lint`,
     `guardrails-saved-searches-test`), placed where T012 asserts;
   - `scripts/feature-merged.config.json`: add `{ "target": "saved-searches:test", "report": "saved-searches-test.jsonl" }`.
 
   Prerequisite: T012 verified RED
   - **Verify GREEN**: the T012 command → expected: 0 failures; then `pnpm nx run scripts:test` passes with 0 skipped
+  - **Done 2026-11-28**: GREEN 24/0/0; `pnpm nx run scripts:test --skip-nx-cache` 1663 passed, 0 failed, 0 skipped.
+    No openwiki page cites `guardrails.yml` or the config as its `resource` (`wiki-refresh.mjs --stale` printed nothing)
 - [ ] T014 Write the package README in `packages/saved-searches/README.md`: the exported operations and error codes as
   a link to `specs/017-saved-searches/contracts/saved-searches-api.md`, and the scope note
   - **Done when**: the README names both Nx targets and links the contract
