@@ -32,7 +32,15 @@ Today the workspace has two projects. `scripts` (`scripts/project.json`) has thr
 | `pnpm nx run pdlc:integration-forge` | the real forge and `ci-smoke`; operator-run, never in CI, fails without `FORGE_ISSUE_TOKEN` |
 | `pnpm nx run pdlc:pack` | the Claude Desktop Extension and the skill zip, under `target/pdlc/` |
 
-**`scripts:lint`, `scripts:test`, `pdlc:lint`, `pdlc:test` and `pdlc:integration` are exactly what CI runs**
+`saved-searches` (`packages/saved-searches/project.json`, the saved-search domain package of feature 017) has two:
+
+| Target | What it runs |
+| --- | --- |
+| `pnpm nx run saved-searches:lint` | `node --check` over its source |
+| `pnpm nx run saved-searches:test` | its unit tests |
+
+**`scripts:lint`, `scripts:test`, `pdlc:lint`, `pdlc:test`, `pdlc:integration`, `saved-searches:lint` and
+`saved-searches:test` are exactly what CI runs**
 (see [CI guardrails](../runbooks/ci.md)), so running them locally reproduces the required check.
 
 ## Gotchas

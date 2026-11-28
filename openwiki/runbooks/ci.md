@@ -4,8 +4,8 @@ title: CI guardrails, the failure digest, and the PR loop
 description: The single guardrails Forgejo Actions workflow required on main — what it runs and how to reproduce it locally, how a failure is read back from the redacted digest and its package bundle with ci-status.mjs, the dedicated repository runner and the one exception to it (the dev-container image job, which never runs pull-request code), the sast job beside guardrails, the report-only registry-retention job, branch protection, the terminal PR loop through forge-pr.mjs, and the rule every new job must follow.
 tags: [ci, forgejo, pull-requests, runbook]
 resource: docs/runbooks/ci.md
-resource-sha256: 6e6de74f123e59c6b8c94f864207c3f051996d6667be901fe9c04b9a575b4c92
-timestamp: 2026-11-28T15:25:35.973Z
+resource-sha256: 9d990065b76079c153639b5d55a9150b3ac0a6cdea3aecf5875c4243296f8310
+timestamp: 2026-11-28T22:49:39.244Z
 ---
 
 # CI guardrails, the failure digest, and the PR loop
@@ -24,8 +24,9 @@ resource naming, OpenWiki OKF and governance, each after its selftest) and `pnpm
 tests under coverage, then the 70% line-coverage gate, whose verdict is the step's last line), then the `pdlc`
 server's three targets: `pdlc:lint`, `pdlc:test` (unit and contract tests, its own 70% gate) and
 `pdlc:integration` (real git, and BELAY's real Spec Kit scripts under a pinned, checksum-verified `pwsh` that the job
-installs just before it). So **those five commands, run locally, reproduce the required check**. The
-server's live-forge tier, `pdlc:integration-forge`, is operator-run and never in CI. On a push to `main` the three test
+installs just before it), then the saved-searches domain package's `saved-searches:lint` and `saved-searches:test`
+(feature 017). So **those seven commands, run locally, reproduce the required check**. The
+server's live-forge tier, `pdlc:integration-forge`, is operator-run and never in CI. On a push to `main` the four test
 steps also write per-test reports, and a step that can never change the result posts the merged commit's suite
 outcomes on the proposal it completed. A failure-digest step always runs last and never changes the result.
 Full detail is in [docs/runbooks/ci.md](../../docs/runbooks/ci.md).

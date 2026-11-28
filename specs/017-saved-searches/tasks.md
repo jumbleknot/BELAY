@@ -223,7 +223,7 @@ function with those filters directly.
 - [ ] T017 **Record the test count** (feature 016, FR-040), after the last code commit and immediately before opening
   the PR: run `node scripts/backlog.mjs record-tests --spec specs/017-saved-searches --point close-out` and record the
   count, the delta since the merge base and the exit code here
-- [ ] T018 [P] Update the documents that list CI's targets (T002 hits) so they include `saved-searches:lint` and
+- [X] T018 [P] Update the documents that list CI's targets (T002 hits) so they include `saved-searches:lint` and
   `saved-searches:test`:
   - `AGENTS.md:17`;
   - `docs/runbooks/ci.md` (the step list and the local-run block);
@@ -232,6 +232,10 @@ function with those filters directly.
   - `openwiki/runbooks/ci.md`, refreshed with `node scripts/wiki-refresh.mjs --diff/--record` because its
     `resource` changed.
   - **Done when**: `node scripts/wiki-refresh.mjs --stale` prints nothing, and `pnpm nx run scripts:lint` passes
+  - **Done 2026-11-28**: all five updated. `docs/runbooks/ci.md` also renumbered its step list (11–14) and its
+    `Steps 3 to 13` and `step 13` references. `nx-task-runner.md` gained a `saved-searches` targets table, and the
+    validation checklist gained a `packages/saved-searches/` line. `openwiki/runbooks/ci.md` recorded; `--stale`
+    printed nothing; `scripts:lint` exit 0
 - [ ] T019 **Open the PR** from a real branch, with the repository's PR tools (`docs/runbooks/ci.md`):
   1. `git push origin HEAD:017-saved-searches`
   2. `node scripts/forge-pr.mjs open --head 017-saved-searches --title "Feature 017: Saved searches (proposal item #88)" --body-file <file>`
