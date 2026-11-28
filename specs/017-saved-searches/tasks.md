@@ -28,7 +28,7 @@ storage.
 
 ## Phase 1: Setup (Shared Infrastructure)
 
-- [ ] T001 Create the package skeleton:
+- [X] T001 Create the package skeleton:
   - `packages/saved-searches/package.json`: `@belay/saved-searches`, `"private": true`, `"type": "module"`,
     `"engines": { "node": ">=20" }`, no dependencies, and no `packageManager` field (ADR-0001)
   - `packages/saved-searches/project.json`: Nx project `saved-searches`, with targets:
@@ -44,6 +44,9 @@ storage.
   - **Done when**: `pnpm nx show project saved-searches` lists `lint` and `test`; `pnpm nx run saved-searches:lint`
     exits 0; `git diff pnpm-lock.yaml` adds only the `packages/saved-searches` importer; `CI=true pnpm install
     --frozen-lockfile` then passes
+  - **Done 2026-11-28, as built**: both targets listed, lint exits 0, frozen install passes. Deviation: `pnpm install`
+    left `pnpm-lock.yaml` unchanged. pnpm 12 lists no importer for a workspace package with no dependencies (only
+    `mcp-servers/pdlc` appears), so there is no lockfile change at all
 - [X] T002 **Doc-impact sweep** (constitution "Documentation"). This feature renames, removes or redefines nothing. It
   **adds** the Nx project `saved-searches` (targets `saved-searches:lint` and `saved-searches:test`), two
   `guardrails` steps, and an outcomes target in `scripts/feature-merged.config.json`. So the searches look for every
@@ -68,9 +71,10 @@ storage.
     - `docs/runbooks/pdlc.md`, `mcp-servers/pdlc/README.md`, `openwiki/runbooks/pdlc.md`,
       `openwiki/decisions/adr-0006-pdlc-spec-intake.md`, `openwiki/invariants/testing-tiers.md`,
       `openwiki/invariants/secrets-management.md`: no change. They describe the pdlc server's own tiers, not CI's list
-- [ ] T003 **Record the test baseline** (feature 016, FR-040): before T005, run
+- [X] T003 **Record the test baseline** (feature 016, FR-040): before T005, run
   `node scripts/backlog.mjs record-tests --spec specs/017-saved-searches --point baseline` and record the count, the
   commit and the exit code here. The spec came from proposal item #88, so the baseline is also commented on #88
+  - **Done 2026-11-28**: 1989 test declarations at `246e789`; "posted on proposal #88"; exit 0
 
 ---
 

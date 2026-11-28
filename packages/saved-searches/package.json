@@ -1,0 +1,11 @@
+{
+  "name": "@belay/saved-searches",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Saved-search domain rules: save, list, run, rename and delete, 25 per user, private to their owner (feature 017)",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": "./src/saved-searches.mjs"
+}
