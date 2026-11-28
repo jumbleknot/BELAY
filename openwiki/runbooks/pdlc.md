@@ -4,8 +4,8 @@ title: The pdlc server — proposal intake from Claude Desktop
 description: How the pdlc operator-tool MCP server lets a Claude Desktop session on the workstation file and refine feature proposals as forge issues, write each one's spec with the repository's own Spec Kit and publish it on a feature branch, and show a proposal or spec in the right-hand pane — the default branch read-only, building and installing the .mcpb with its four settings, the dedicated pdlc token and its two scopes (write:repository since feature 016), the measured host facts, the skill update rule, the audit trail in the host's stderr log joined to the forge timeline by correlation_id, the refusal codes, and the hand-off that makes another repository (MCM) accept proposals and specs.
 tags: [pdlc, mcp, claude-desktop, proposals, runbook]
 resource: docs/runbooks/pdlc.md
-resource-sha256: 1d056a9108484591cc2fbd99d2e81773b55394fd41b6460e5c9a21737e0e1442
-timestamp: 2026-11-28T16:55:06.739Z
+resource-sha256: d6ccd4e6ac5befc74ee7475faa12dac2c56a395460b4da1863e6b324503cbccc
+timestamp: 2026-11-28T17:21:59.960Z
 ---
 
 # The pdlc server — proposal intake from Claude Desktop

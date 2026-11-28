@@ -1019,6 +1019,17 @@ FR-036.
     heading, so the session count did not grow; the session worked around it with a second heading. Fixed: approval
     also accepts more answer lines in `## Clarifications` than at the start or reopen (`clarify_entries_at_start_or_reopen`,
     data-model.md; research R15 amended). RED/GREEN in `spec-approval.test.mjs` and `spec-tools.test.mjs`
+  - **Observed 2026-11-28 (0.2.2 on `ci-smoke`)**:
+    - the tabs stand out, and spec files open in Preview;
+    - the page still opened inline: Claude Desktop ignored both automatic `fullscreen` requests (on load, and on the
+      first document), and the button, a click, moved it. Recorded in the runbook as host behaviour; the button is the
+      way;
+    - the author reopened #39 and edited in the preview (a sentence with bold, an italic word, a two-item bullet list).
+      The published commit `d79e0ea2d2` changes only those two paragraphs and the new clarification, so no other line
+      moved;
+    - approval was refused `spec_not_clarified` after the reopen (as designed), clarify ran, and approval passed;
+    - **open**: `get_spec` failed once, when the author asked whether the session could see the pane edits; the
+      refusal code is not known yet
 - [ ] T082a **Record the test count**: `node scripts/backlog.mjs record-tests --spec specs/016-pdlc-spec-intake --point close-out`
   after the last code commit. Expected: counts printed, "not an open proposal (#91 is closed); nothing posted", exit 0.
   - **Done when**: the counts, the delta and the exit code are recorded in this task
