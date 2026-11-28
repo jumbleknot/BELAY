@@ -108,7 +108,7 @@ storage.
 **Independent Test**: save filters, list them, run the saved search, and get the same result as calling the search
 function with those filters directly.
 
-- [ ] T006 [US1] Tests in `packages/saved-searches/tests/unit/saved-searches.test.mjs`:
+- [X] T006 [US1] Tests in `packages/saved-searches/tests/unit/saved-searches.test.mjs`:
   - save then list shows `{ id, name }` in saved order;
   - `saveSearch` does not change its input collection;
   - `runSearch` passes the stored filters to the caller's search function and returns its result unchanged, so items
@@ -127,10 +127,12 @@ function with those filters directly.
     FR-009, and the edge cases for an empty name, a duplicate name, removed items and sign-out
   - **Verify RED**: `node --test packages/saved-searches/tests/unit/saved-searches.test.mjs` → expected: the T006
     tests fail — `does not provide an export named 'saveSearch'`
-- [ ] T007 [US1] Implement `saveSearch`, `listSearches`, `runSearch`, `toJSON` and `fromJSON` in
+- [X] T007 [US1] Implement `saveSearch`, `listSearches`, `runSearch`, `toJSON` and `fromJSON` in
   `packages/saved-searches/src/saved-searches.mjs` (research R2, R3, R4, R6, R7; contracts/saved-searches-api.md).
   Prerequisite: T006 verified RED
   - **Verify GREEN**: `node --test packages/saved-searches/tests/unit/saved-searches.test.mjs` → expected: 0 failures
+  - **Done 2026-11-28**: RED: the file failed to load (`does not provide an export named 'fromJSON'`); GREEN 14/0/0.
+    The owner check from T005 landed here
 
 **Checkpoint**: User Story 1 works on its own.
 
