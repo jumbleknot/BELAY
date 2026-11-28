@@ -10,6 +10,8 @@ import {
   runSearch,
   toJSON,
   fromJSON,
+  renameSearch,
+  deleteSearch,
 } from '../../src/saved-searches.mjs';
 
 const refusedWith = (code) => (e) => e instanceof SavedSearchError && e.code === code;
@@ -120,4 +122,40 @@ test('a stored value that breaks the rules is refused on load', () => {
     null,
   ];
   for (const value of cases) assert.throws(() => fromJSON(value), refusedWith('invalid_collection'));
+});
+
+// ── User Story 2: manage saved searches ─────────────────────────────────────────────────────────────────────────
+
+test('a renamed search shows its new name in the list (US2-AC1, FR-004)', () => {
+  const c = renameSearch(saved(['Sci-fi', 'Shorts']), 'ana', 's1', '  Unwatched sci-fi ');
+  assert.deepEqual(listSearches(c, 'ana'), [{ id: 's1', name: 'Unwatched sci-fi' }, { id: 's2', name: 'Shorts' }]);
+});
+
+test('a search cannot take another search\'s name, but can change the case of its own', () => {
+  const c = saved(['Sci-fi', 'Shorts']);
+  assert.throws(() => renameSearch(c, 'ana', 's1', 'shorts'), refusedWith('name_taken'));
+  assert.throws(() => renameSearch(c, 'ana', 's1', ' '), refusedWith('name_required'));
+  assert.equal(listSearches(renameSearch(c, 'ana', 's1', 'SCI-FI'), 'ana')[0].name, 'SCI-FI');
+});
+
+test('a deleted search leaves the list, and its id is never reused (US2-AC2, FR-004)', () => {
+  const c = deleteSearch(saved(['Sci-fi', 'Shorts']), 'ana', 's2');
+  assert.deepEqual(listSearches(c, 'ana'), [{ id: 's1', name: 'Sci-fi' }]);
+  assert.equal(saveSearch(c, 'ana', { name: 'Docs', filters: {} }).search.id, 's3');
+});
+
+test('renaming or deleting an unknown search, or someone else\'s, is refused (FR-005)', () => {
+  const c = saved(['Sci-fi']);
+  assert.throws(() => renameSearch(c, 'ana', 's9', 'X'), refusedWith('not_found'));
+  assert.throws(() => deleteSearch(c, 'ana', 's9'), refusedWith('not_found'));
+  assert.throws(() => renameSearch(c, 'ben', 's1', 'X'), refusedWith('not_owner'));
+  assert.throws(() => deleteSearch(c, 'ben', 's1'), refusedWith('not_owner'));
+});
+
+test('renaming and deleting never change the collection they were given', () => {
+  const c = saved(['Sci-fi']);
+  const copy = structuredClone(c);
+  renameSearch(c, 'ana', 's1', 'Other');
+  deleteSearch(c, 'ana', 's1');
+  assert.deepEqual(c, copy);
 });

@@ -144,7 +144,7 @@ function with those filters directly.
 
 **Independent Test**: rename one and see the new name in the list; delete one and see it gone.
 
-- [ ] T008 [US2] Tests in `packages/saved-searches/tests/unit/saved-searches.test.mjs`:
+- [X] T008 [US2] Tests in `packages/saved-searches/tests/unit/saved-searches.test.mjs`:
   - rename shows the new name in the list;
   - renaming to another search's name is refused `name_taken`;
   - renaming a search to its own name in a different case is allowed;
@@ -156,9 +156,10 @@ function with those filters directly.
   - **Scenarios covered**: US2-AC1, US2-AC2, FR-004, FR-005
   - **Verify RED**: `node --test packages/saved-searches/tests/unit/saved-searches.test.mjs` → expected: the T008
     tests fail — `does not provide an export named 'renameSearch'`
-- [ ] T009 [US2] Implement `renameSearch` and `deleteSearch` in `packages/saved-searches/src/saved-searches.mjs`.
+- [X] T009 [US2] Implement `renameSearch` and `deleteSearch` in `packages/saved-searches/src/saved-searches.mjs`.
   Prerequisite: T008 verified RED
   - **Verify GREEN**: `node --test packages/saved-searches/tests/unit/saved-searches.test.mjs` → expected: 0 failures
+  - **Done 2026-11-28**: RED: the file failed to load (`does not provide an export named 'deleteSearch'`); GREEN 19/0/0
 
 **Checkpoint**: User Stories 1 and 2 both work.
 

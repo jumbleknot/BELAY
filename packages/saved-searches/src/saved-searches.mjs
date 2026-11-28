@@ -94,3 +94,18 @@ export function fromJSON(value) {
   }
   return structuredClone({ ownerId, nextId, searches });
 }
+
+/** FR-004: a search may keep its own name in another case (research R3). */
+export function renameSearch(collection, requesterId, id, newName) {
+  requireOwner(collection, requesterId);
+  findSearch(collection, id);
+  const accepted = acceptName(collection, newName, id);
+  return { ...collection, searches: collection.searches.map((s) => (s.id === id ? { ...s, name: accepted } : s)) };
+}
+
+/** FR-004: nextId is left alone, so a deleted search's id is never reused (research R7). */
+export function deleteSearch(collection, requesterId, id) {
+  requireOwner(collection, requesterId);
+  findSearch(collection, id);
+  return { ...collection, searches: collection.searches.filter((s) => s.id !== id) };
+}
