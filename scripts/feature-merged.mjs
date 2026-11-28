@@ -63,7 +63,11 @@ export function createFeatureMerged({ request, git, measure, log, tokens, defaul
   const pullOf = async (sha) => {
     try {
       const pr = await call(`${repoPath}/commits/${sha}/pull`);
-      if (pr?.number && pr?.head?.ref) return { number: pr.number, branch: pr.head.ref };
+      // forge-pr.mjs deletes the branch at merge, and then the forge reports head.ref as `refs/pull/<n>/head`, with the
+      // branch only in head.label (measured 2026-11-28 on PR #96). A fork's label is `owner:branch`.
+      const ref = pr?.head?.ref ?? '';
+      const branch = ref && !ref.startsWith('refs/') ? ref : String(pr?.head?.label ?? '').split(':').pop();
+      if (pr?.number && branch) return { number: pr.number, branch };
     } catch (e) { if (e?.status !== 404) throw e; }
     let subject = '';
     try { subject = git(['log', '-1', '--format=%s', sha]).trim(); } catch { /* no history */ }
@@ -185,13 +189,21 @@ export function createFeatureMerged({ request, git, measure, log, tokens, defaul
   };
 }
 
-function parseArgs(argv) {
+// Both `--flag value` and `--flag=value`: the workflow calls this through its Nx target, which forwards `--sha=<x>`
+// (T082 finding 2026-11-28: the first merge on main stopped here with "unknown argument --sha=<x>").
+export function parseArgs(argv) {
   const out = {};
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    const val = () => { const v = argv[++i]; if (v === undefined) throw new Error(`${a} needs a value`); return v; };
+    const eq = argv[i].startsWith('--') ? argv[i].indexOf('=') : -1;
+    const a = eq === -1 ? argv[i] : argv[i].slice(0, eq);
+    const inline = eq === -1 ? undefined : argv[i].slice(eq + 1);
+    const val = () => {
+      const v = inline ?? argv[++i];
+      if (v === undefined || v === '') throw new Error(`${a} needs a value`);
+      return v;
+    };
     if (a === '--sha') out.sha = val();
-    else if (a === '--dry-run') out.dryRun = true;
+    else if (a === '--dry-run') { if (inline !== undefined) throw new Error('--dry-run takes no value'); out.dryRun = true; }
     else if (a === '--outcomes') out.outcomes = val();
     else if (a === '--job-status') out.jobStatus = val();
     else throw new Error(`unknown argument ${a}`);
