@@ -538,32 +538,95 @@ test('empty registries skip extension checks', () => {
   assert.deepEqual(codes(checkSpeckitOverrides({ root, extensions: [], extensionHooks: [] })), []);
 });
 
-// ── feature 014: the hand-added close-proposal hook and its project-owned skill ──────────────────
-const CLOSE_HOOK = { event: 'after_specify', extension: 'belay', command: 'speckit.belay.close-proposal' };
-const CLOSE_SKILL = '.claude/skills/speckit-belay-close-proposal/SKILL.md';
-const isCloseHook = (h) => h.event === CLOSE_HOOK.event && h.extension === CLOSE_HOOK.extension && h.command === CLOSE_HOOK.command;
+// ── feature 016: the hand-added spec-stage hooks (replacing 014's close-proposal) and their project-owned skill ──────
+const STAGE_HOOKS = ['after_specify', 'after_plan'].map((event) => ({ event, extension: 'belay', command: 'speckit.belay.spec-stage' }));
+const STAGE_SKILL = '.claude/skills/speckit-belay-spec-stage/SKILL.md';
+const isStageHook = (want) => (h) => h.event === want.event && h.extension === want.extension && h.command === want.command;
 
-test('close-proposal: EXTENSION_HOOKS registers the after_specify belay hook, mandatory and hand-added', () => {
-  const h = EXTENSION_HOOKS.find(isCloseHook);
-  assert.ok(h, 'the close-proposal hook is not registered');
+for (const want of STAGE_HOOKS) {
+  test(`spec-stage: EXTENSION_HOOKS registers the ${want.event} belay hook, mandatory and hand-added`, () => {
+    const h = EXTENSION_HOOKS.find(isStageHook(want));
+    assert.ok(h, `the ${want.event} spec-stage hook is not registered`);
+    assert.equal(h.optional, false);
+    assert.equal(h.local, true);
+  });
+
+  test(`spec-stage: a tree whose extensions.yml lost the ${want.event} hook reports hook-lost`, () => {
+    assert.ok(EXTENSION_HOOKS.some(isStageHook(want)), 'precondition: the hook is registered');
+    const yml = extensionFixtureFiles({ extensions: EXTENSIONS, hooks: EXTENSION_HOOKS.filter((h) => !isStageHook(want)(h)) })[EXTENSIONS_YML];
+    const r = checkSpeckitOverrides({ root: fixture({ files: { [EXTENSIONS_YML]: yml } }) });
+    assert.ok(codes(r).includes('hook-lost'), JSON.stringify(r.failures));
+    assert.ok(r.failures.some((f) => /speckit\.belay\.spec-stage/.test(f.message) && f.message.includes(want.event)), JSON.stringify(r.failures));
+  });
+}
+
+test('spec-stage: the hook skill is PROJECT_OWNED, and the 014 close-proposal hook and skill are gone', () => {
+  assert.ok(PROJECT_OWNED.some((e) => e.file === STAGE_SKILL), `${STAGE_SKILL} is not in PROJECT_OWNED`);
+  assert.ok(!PROJECT_OWNED.some((e) => /close-proposal/.test(e.file)));
+  assert.ok(!EXTENSION_HOOKS.some((h) => h.command === 'speckit.belay.close-proposal'));
+});
+
+test('spec-stage: a tree missing the hook skill fails project-file-lost', () => {
+  assert.ok(PROJECT_OWNED.some((e) => e.file === STAGE_SKILL), 'precondition: the skill is project-owned');
+  const r = checkSpeckitOverrides({ root: fixture({ files: { [STAGE_SKILL]: null } }) });
+  assert.ok(codes(r).includes('project-file-lost'), JSON.stringify(r.failures));
+});
+
+
+// ── feature 016 (T042): the hand-added before_plan feature-dir hook and its project-owned skill ─────────────────────
+const DIR_HOOK = { event: 'before_plan', extension: 'belay', command: 'speckit.belay.feature-dir' };
+const DIR_SKILL = '.claude/skills/speckit-belay-feature-dir/SKILL.md';
+
+test('feature-dir: EXTENSION_HOOKS registers the before_plan belay hook, mandatory and hand-added, and its skill is PROJECT_OWNED', () => {
+  const h = EXTENSION_HOOKS.find(isStageHook(DIR_HOOK));
+  assert.ok(h, 'the before_plan feature-dir hook is not registered');
   assert.equal(h.optional, false);
   assert.equal(h.local, true);
+  assert.ok(PROJECT_OWNED.some((e) => e.file === DIR_SKILL && e.marker === 'scripts/feature-dir.mjs'), `${DIR_SKILL} is not in PROJECT_OWNED`);
 });
 
-test('close-proposal: the hook skill is PROJECT_OWNED', () => {
-  assert.ok(PROJECT_OWNED.some((e) => e.file === CLOSE_SKILL), `${CLOSE_SKILL} is not in PROJECT_OWNED`);
-});
-
-test('close-proposal: a tree whose extensions.yml lost the hook reports hook-lost', () => {
-  assert.ok(EXTENSION_HOOKS.some(isCloseHook), 'precondition: the hook is registered');
-  const yml = extensionFixtureFiles({ extensions: EXTENSIONS, hooks: EXTENSION_HOOKS.filter((h) => !isCloseHook(h)) })[EXTENSIONS_YML];
+test('feature-dir: a tree whose extensions.yml lost the hook reports hook-lost', () => {
+  assert.ok(EXTENSION_HOOKS.some(isStageHook(DIR_HOOK)), 'precondition: the hook is registered');
+  const yml = extensionFixtureFiles({ extensions: EXTENSIONS, hooks: EXTENSION_HOOKS.filter((h) => !isStageHook(DIR_HOOK)(h)) })[EXTENSIONS_YML];
   const r = checkSpeckitOverrides({ root: fixture({ files: { [EXTENSIONS_YML]: yml } }) });
-  assert.ok(codes(r).includes('hook-lost'), JSON.stringify(r.failures));
-  assert.ok(r.failures.some((f) => /speckit\.belay\.close-proposal/.test(f.message)));
+  assert.ok(r.failures.some((f) => f.code === 'hook-lost' && /speckit\.belay\.feature-dir/.test(f.message)), JSON.stringify(r.failures));
 });
 
-test('close-proposal: a tree missing the hook skill fails project-file-lost', () => {
-  assert.ok(PROJECT_OWNED.some((e) => e.file === CLOSE_SKILL), 'precondition: the skill is project-owned');
-  const r = checkSpeckitOverrides({ root: fixture({ files: { [CLOSE_SKILL]: null } }) });
-  assert.ok(codes(r).includes('project-file-lost'), JSON.stringify(r.failures));
+// ── feature 016 (FR-040): the tasks-template override's two required test-count tasks ──────────────────────────
+import { readFileSync as readFileSync016 } from 'node:fs';
+const override016 = () => readFileSync016(new URL('../../.specify/templates/overrides/tasks-template.md', import.meta.url), 'utf8');
+
+test('FR-040: the override has a REQUIRED "Record the test baseline" task in Phase 1, running record-tests --point baseline', () => {
+  const t = override016();
+  const phase1 = t.slice(t.indexOf('## Phase 1:'), t.indexOf('## Phase 2:'));
+  assert.ok(phase1.includes('**Record the test baseline**'), 'tasks-template override has no "Record the test baseline" task');
+  assert.match(phase1, /node scripts\/backlog\.mjs record-tests --spec specs\/\[###-feature-name\] --point baseline/);
+});
+
+test('FR-040: a REQUIRED "Record the test count" task comes immediately before "Open the PR", running record-tests --point close-out', () => {
+  const t = override016();
+  const count = t.indexOf('- [ ] TXXX **Record the test count**');
+  const pr = t.indexOf('- [ ] TXXX **Open the PR**');
+  assert.ok(count > 0 && pr > count, 'the count task comes before Open the PR');
+  const between = t.slice(count, pr);
+  assert.equal((between.match(/^- \[ \] TXXX/gm) ?? []).length, 1, 'nothing between the count task and Open the PR');
+  assert.match(between, /record-tests --spec specs\/\[###-feature-name\] --point close-out/);
+});
+
+test('FR-040: both count tasks say a spec with no proposal posts nothing and is not a failure, and a non-zero exit is recorded and implementation continues', () => {
+  const t = override016();
+  for (const name of ['- [ ] T00X **Record the test baseline**', '- [ ] TXXX **Record the test count**']) {
+    const at = t.indexOf(name);
+    assert.ok(at > 0, name);
+    const task = t.slice(at, t.indexOf('\n- [ ]', at + 1));
+    assert.match(task, /not\s+from\s+a\s+proposal[^.]*nothing\s+is\s+posted[^.]*not\s+a\s+failure/i, name);
+    assert.match(task, /non-zero\s+exit[^.]*record\s+the\s+counts\s+and\s+the\s+exit\s+code[^.]*continue/i, name);
+  }
+});
+
+test('FR-040: the EXCEPTION comment lists both count tasks as required', () => {
+  const t = override016();
+  const exception = t.slice(t.indexOf('EXCEPTION (project override)'), t.indexOf('-->', t.indexOf('EXCEPTION (project override)')));
+  assert.match(exception, /\*\*Record the test baseline\*\*/);
+  assert.match(exception, /\*\*Record the test count\*\*/);
 });
