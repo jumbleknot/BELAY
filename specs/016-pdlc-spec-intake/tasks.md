@@ -1092,8 +1092,21 @@ FR-036.
       21/0/0/0 and `saved-searches:test` 21/0/0/0. These are the same counts as the local run.
     - §4 is complete. Feature 017 was test data, so it was then removed from `main` by revert (branch
       `remove-017-test-feature`) with the operator's OK, and #88 was cleaned up.
-  - **Still open**: §5
-    (`branch_changed`), §6 (no Spec Kit) and §7 (server absent). `ci-smoke`'s §2 artefacts (item #39, branch
+  - **Observed 2026-11-29 (§5, on ci-smoke)**: proposal item #40 was approved on branch `002-pinned-notes`
+    (`758dbfe`), reopened and edited in Claude Desktop; the coding session then pushed `0a8b20e` (a README line, no
+    spec file) to the branch. Asked to approve, the session's `get_spec` reported the new forge commit before
+    `approve_spec` ran, so the `branch_changed` refusal from approve itself was not seen. The author chose **Take
+    latest**: `0a8b20e` came in with no conflict, a backup was made and the edit was kept. Re-approval needed a new
+    clarification answer, then published `8deaecd` on top of `0a8b20e`; #40 returned to `status/ready-to-plan`.
+    SC-011 (no edit lost) holds. UX note: the choice was not offered as a button; the author typed "approve". #40 and
+    the branch were deleted on 2026-11-29 with the operator's OK
+  - **Finding 2026-11-29 (§6, on ci-smoke)**: with ci-smoke's default branch switched to `no-spec-kit` (no
+    `.specify/`) and the local copy deleted, `sync_repo` still cloned `main` (`ecad3ad`), so "Start the spec" was
+    offered and §6 tested nothing. The forge was right (`/repos/search` reported `no-spec-kit`); the server's
+    repository list was cached for the life of the process and refreshed only on a miss, so a changed default branch
+    went unseen until Claude Desktop restarted. Fixed in server 0.2.6: the list is read fresh on every call.
+    RED/GREEN: 2 tests in `repo-allowlist.test.mjs` (the caching test was replaced). §6 to be re-run on 0.2.6
+  - **Still open**: §6 (no Spec Kit, re-run on 0.2.6) and §7 (server absent). `ci-smoke`'s §2 artefacts (item #39, branch
     `001-smoke-test-summary`) were deleted on 2026-11-28 with the operator's OK
 - [x] T082a **Record the test count**: `node scripts/backlog.mjs record-tests --spec specs/016-pdlc-spec-intake --point close-out`
   after the last code commit. Expected: counts printed, "not an open proposal (#91 is closed); nothing posted", exit 0.
