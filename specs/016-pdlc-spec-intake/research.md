@@ -572,6 +572,8 @@ ran as before (exit 0).
 with `ENOENT: … open 'coverage/pdlc.lcov'` because `coverage/` does not exist and `node --test` does not create a
 reporter destination's folder. In `guardrails` it passes only because `scripts:test` runs first and
 `check-coverage.mjs --run` creates `coverage/`.
+Fixed 2026-11-29 (item #94): `pdlc:test` creates `coverage/` itself, and `scripts/__tests__/nx-report-dirs.guard.test.mjs`
+fails any Nx target that writes a reporter file without creating its folder first.
 
 **When a count cannot be read**, the comment says which count is unknown and why, and never reports 0 (FR-039,
 AGENTS.md: "a tool's no is about the tool"):
