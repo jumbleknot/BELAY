@@ -1,9 +1,9 @@
 ---
 type: Gotcha
 title: Instrument traps — a tool's answer is about the tool, not your question
-description: Measured cases where a command ignored an argument it did not recognise, acted on one it should not have, or answered a different question — node --test flag order, rg -r, a forge empty list or 404, an empty search, git grep and new files, node's test reporter, spawnSync input encoding, a persistent cd — and the habit of checking the instrument before believing a result in either direction.
+description: Measured cases where a command ignored an argument it did not recognise, acted on one it should not have, or answered a different question — node --test flag order, rg -r, a forge empty list or 404, an empty search, git grep and new files, node's test reporter, Nx's default output hiding test counts, spawnSync input encoding, a persistent cd — and the habit of checking the instrument before believing a result in either direction.
 tags: [tooling, testing, verification, forge]
-timestamp: 2026-11-25
+timestamp: 2026-11-29
 ---
 
 # Instrument traps — a tool's answer is about the tool, not your question
@@ -60,6 +60,12 @@ Most of these were measured in MovieCollectionManager, using the same tools BELA
   `ℹ pass 26`, not TAP's `# tests 27`. A grep for `^# tests` matches nothing and looks like "no output"; feature
   013's first RED check hit this. Grep for `^ℹ (tests|pass|fail|skipped)`, or pass `--test-reporter=tap` when a
   script needs TAP.
+- **`pnpm nx run <target>` hides the task's own output unless `--output-style=static`.** In its default style Nx
+  prints only its run summary into a pipe ("Re-run with --output-style=static to inline logs", run duration, cache),
+  so `| tail` or a grep for `ℹ tests` finds nothing, and a lint failure or the test counts never show. Measured
+  2026-11-29 in feature 016: this was blamed on RTK and worked around with `rtk proxy`, but under RTK the same run with
+  `--output-style=static` kept every `ℹ tests/pass/fail/skipped` line. Pass `--output-style=static`; `rtk proxy` is
+  not needed for it, and it costs RTK's compression.
 - **`spawnSync`'s `encoding` option also applies to `input`.** With `encoding: 'buffer'`, a string `input` throws
   `Unknown encoding: buffer`. Pass `input` as a `Buffer`. Measured in feature 013.
 - **`cd` persists between shell calls in an agent session.** A `cd` into a subdirectory breaks later
