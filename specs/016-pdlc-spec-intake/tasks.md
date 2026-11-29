@@ -1113,7 +1113,24 @@ FR-036.
     "Start the spec" was offered. On the forge afterwards: branches `main` and `no-spec-kit` only (no new branch), and
     #42 still at `status/needs-spec` with no stage comment. SC-005 holds. With the operator's OK, ci-smoke's default
     was set back to `main` and #41, #42 and `no-spec-kit` were deleted
-  - **Still open**: §7 (server absent). `ci-smoke`'s §2 artefacts (item #39, branch
+  - **Observed 2026-11-29 (§7, BELAY, pdlc extension disabled)**: the operator marked proposal item #87 ready; in
+    Claude Code, `/speckit-specify` created branch `017-central-usage-tracking` and the `after_specify` hook moved #87
+    to `status/spec-in-progress` (exit 0); `/speckit-plan` ran with no fix-up (the `before_plan` hook found the folder)
+    and the `after_plan` hook moved it to `status/in-engineering` (exit 0), after which `ready` hid it. PR #108 (spec
+    and plan only, by the operator's choice) merged as `4f72579`; `feature-merged` passed, commented "0 test
+    declarations (1993 at 4cb5379 → 1993 at 4f72579)", set `status/merged` and closed #87 at 16:37:53Z; `guardrails`
+    posted `scripts:test` 1665/0/0/0, `pdlc:test` 418/0/0/0, `pdlc:integration` 21/0/0/0. SC-008 holds. Deviation:
+    this session's skill list predated the hook skills, so both stage hooks' steps were run by hand (the same
+    `backlog.mjs stage` command). The branch number 017 was reused, the earlier 017 having been reverted
+  - **Close-out runs 2026-11-29 at `4f72579`**: `pdlc:test` 418 passed, 0 failed, 0 skipped, 97.45% lines (lowest
+    module `server.mjs` 74.67%, every module ≥ 70%); `pdlc:integration` 21/0/0; `pdlc:integration-forge` 8/0/0 with
+    `start_spec` at 2856 ms against the 30 s target (it left branch `001-pdlc-it-mx22hd47-life` on `ci-smoke`, kept until
+    the operator agrees to delete it); `scripts:lint`, `pdlc:lint` and `scripts:test` (1665/0/0) pass. All 30 test
+    tasks carry a Verify RED checkpoint. `rtk gain`: **15.0%** (178.1K of 1.2M tokens over 2652 commands), below the
+    80% target; most commands in this feature's sessions ran through `rtk proxy` or `node`, which RTK does not
+    compress
+  - **Still open**: SC-009's proposal half (a pane edit of a proposal reaching the saved issue was not noted on its own)
+    and the `rtk gain` target. `ci-smoke`'s §2 artefacts (item #39, branch
     `001-smoke-test-summary`) were deleted on 2026-11-28 with the operator's OK
 - [x] T082a **Record the test count**: `node scripts/backlog.mjs record-tests --spec specs/016-pdlc-spec-intake --point close-out`
   after the last code commit. Expected: counts printed, "not an open proposal (#91 is closed); nothing posted", exit 0.
@@ -1207,25 +1224,25 @@ and CI only) is the natural candidate to split if `guardrails` results would oth
 
 Before marking `016-pdlc-spec-intake` complete, verify every success criterion from [spec.md](spec.md):
 
-- [ ] **SC-001**: proposal → approved, committed spec on a published branch, zero visits to VS Code, the forge or a
+- [x] **SC-001**: proposal → approved, committed spec on a published branch, zero visits to VS Code, the forge or a
   terminal (quickstart §2)
-- [ ] **SC-002**: `/speckit-plan` on the branch with zero fix-ups (quickstart §3; T042)
-- [ ] **SC-003**: `ready` shows 100% of ready-to-plan specs with branch, and 0% of the others (T036)
-- [ ] **SC-004**: one issue through every stage, closing only on merge (quickstart §4; T050)
-- [ ] **SC-005**: no Spec Kit → plain message, zero branches, commits or files (T057, quickstart §6)
-- [ ] **SC-006**: every guard in FR-020 to FR-024 has an observed refusal (Phases 2, 3 and 6)
-- [ ] **SC-007**: zero server commits on the default branch; zero other branches (T022, T032, T045)
-- [ ] **SC-008**: server absent → the VS Code route moves through every stage; lint and test pass with no skip
+- [x] **SC-002**: `/speckit-plan` on the branch with zero fix-ups (quickstart §3; T042)
+- [x] **SC-003**: `ready` shows 100% of ready-to-plan specs with branch, and 0% of the others (T036)
+- [x] **SC-004**: one issue through every stage, closing only on merge (quickstart §4; T050)
+- [x] **SC-005**: no Spec Kit → plain message, zero branches, commits or files (T057, quickstart §6)
+- [x] **SC-006**: every guard in FR-020 to FR-024 has an observed refusal (Phases 2, 3 and 6)
+- [x] **SC-007**: zero server commits on the default branch; zero other branches (T022, T032, T045)
+- [x] **SC-008**: server absent → the VS Code route moves through every stage; lint and test pass with no skip
   (quickstart §7; T069)
 - [ ] **SC-009**: a chat edit and a pane edit of each document reach the saved proposal and committed spec
   (quickstart §2 step 3; T060)
-- [ ] **SC-010**: the created count matches `count-repo-metrics.mjs` at the merge and its parent, the outcomes match
+- [x] **SC-010**: the created count matches `count-repo-metrics.mjs` at the merge and its parent, the outcomes match
   the `guardrails` log, and no second test run happened (quickstart §4; T050, T051)
-- [ ] **SC-011**: take latest keeps 100% of unpublished edits or shows them as conflicts (T043, T045)
-- [ ] All test tasks used the TDD checkpoint format (Verify RED confirmed before implementation)
-- [ ] `pnpm nx run pdlc:test`: unit and contract tests pass, at or above 70% line coverage
-- [ ] `pnpm nx run pdlc:integration`: real git and real Spec Kit scripts pass, 0 skipped
-- [ ] `pnpm nx run pdlc:integration-forge`: operator-run, passes, 0 skipped
-- [ ] `pnpm nx run pdlc:lint` and `pnpm nx run scripts:lint`: no errors
-- [ ] `pnpm nx run scripts:test`: passes
-- [ ] `rtk gain`: above 80% token compression confirmed (run last)
+- [x] **SC-011**: take latest keeps 100% of unpublished edits or shows them as conflicts (T043, T045)
+- [x] All test tasks used the TDD checkpoint format (Verify RED confirmed before implementation)
+- [x] `pnpm nx run pdlc:test`: unit and contract tests pass, at or above 70% line coverage
+- [x] `pnpm nx run pdlc:integration`: real git and real Spec Kit scripts pass, 0 skipped
+- [x] `pnpm nx run pdlc:integration-forge`: operator-run, passes, 0 skipped
+- [x] `pnpm nx run pdlc:lint` and `pnpm nx run scripts:lint`: no errors
+- [x] `pnpm nx run scripts:test`: passes
+- [ ] `rtk gain`: above 80% token compression confirmed (run last). **Measured 15.0% on 2026-11-29: not met** (T082 notes)
