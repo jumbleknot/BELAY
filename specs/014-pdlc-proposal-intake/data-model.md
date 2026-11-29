@@ -30,8 +30,8 @@ Derived: `apiBase = forgeUrl + /api/v1`.
 | `has_clone` | Whether `<cloneRoot>/<name>/.git` exists | Existence only; `repo_status` does the full check |
 
 Kept only when `owner.login` equals the configured owner, compared case-insensitively. This is the
-**owner-and-repository guard's allowlist** (FR-012). It is cached for the life of the process and refreshed once on a
-miss before the server refuses.
+**owner-and-repository guard's allowlist** (FR-012). It is read fresh from the forge on every call (amended 2026-11-29, feature 016 T082:
+a copy cached for the life of the process kept a changed default branch until restart).
 
 ## Local proposal copy
 
