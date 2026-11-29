@@ -25,7 +25,7 @@
         "parallel": false,
         "commands": [
           {
-            "command": "node -e \"require('node:fs').rmSync('coverage/pdlc.lcov', {force: true})\"",
+            "command": "node -e \"const fs = require('node:fs'); fs.mkdirSync('coverage', { recursive: true }); fs.rmSync('coverage/pdlc.lcov', {force: true})\"",
             "forwardAllArgs": false
           },
           {
