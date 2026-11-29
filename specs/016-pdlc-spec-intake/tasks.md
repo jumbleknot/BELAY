@@ -1106,7 +1106,14 @@ FR-036.
     repository list was cached for the life of the process and refreshed only on a miss, so a changed default branch
     went unseen until Claude Desktop restarted. Fixed in server 0.2.6: the list is read fresh on every call.
     RED/GREEN: 2 tests in `repo-allowlist.test.mjs` (the caching test was replaced). §6 to be re-run on 0.2.6
-  - **Still open**: §6 (no Spec Kit, re-run on 0.2.6) and §7 (server absent). `ci-smoke`'s §2 artefacts (item #39, branch
+  - **Observed 2026-11-29 (§6 re-run on 0.2.6, on ci-smoke)**: with ci-smoke's default branch `no-spec-kit` and no
+    local copy, the session offered to clone "the forge's latest (no-spec-kit branch)" and synced it. A new proposal,
+    item #42, was filed as ready; the session then said it could not start a spec because ci-smoke "has no
+    .specify/init-options.json", and that the spec would have to be written in Claude Code in that repository. No
+    "Start the spec" was offered. On the forge afterwards: branches `main` and `no-spec-kit` only (no new branch), and
+    #42 still at `status/needs-spec` with no stage comment. SC-005 holds. With the operator's OK, ci-smoke's default
+    was set back to `main` and #41, #42 and `no-spec-kit` were deleted
+  - **Still open**: §7 (server absent). `ci-smoke`'s §2 artefacts (item #39, branch
     `001-smoke-test-summary`) were deleted on 2026-11-28 with the operator's OK
 - [x] T082a **Record the test count**: `node scripts/backlog.mjs record-tests --spec specs/016-pdlc-spec-intake --point close-out`
   after the last code commit. Expected: counts printed, "not an open proposal (#91 is closed); nothing posted", exit 0.
