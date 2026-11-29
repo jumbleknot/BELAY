@@ -35,7 +35,7 @@ test('a dispatch defaults to a dry run (FR-016)', () => {
   assert.match(job().env.RENOVATE_DRY_RUN, /workflow_dispatch.*inputs\.dryRun.*'full'/);
 });
 
-test('runs on the belay runner, never kvm, one run at a time', () => {
+test('runs on the belay container runner, never the belay-host host runner, one run at a time', () => {
   assert.equal(job()['runs-on'], 'belay');
   assert.deepEqual(wf().concurrency, { group: 'renovate', 'cancel-in-progress': false });
 });
@@ -68,7 +68,8 @@ test('the validator and the run use the same version expression, installed --bef
 
 test('the run environment: platform, endpoint, no autodiscover, no onboarding, docker pages, allowed commands, JSON log', () => {
   const env = stepEnv(/^Run Renovate /);
-  assert.equal(env.RENOVATE_PLATFORM, 'gitea');
+  // `forgejo`, never `gitea`: Renovate is removing Forgejo support from its gitea platform (item #70).
+  assert.equal(env.RENOVATE_PLATFORM, 'forgejo', 'the gitea platform is losing Forgejo support upstream');
   assert.equal(env.RENOVATE_ENDPOINT, '${{ github.server_url }}/api/v1/');
   assert.equal(env.RENOVATE_REPOSITORIES, '${{ github.repository }}');
   assert.equal(String(env.RENOVATE_AUTODISCOVER), 'false');

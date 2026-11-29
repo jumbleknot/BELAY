@@ -100,9 +100,14 @@ export const PROJECT_OWNED = [
     why: 'fans tasks out to the Forgejo backlog through scripts/backlog.mjs; project-owned because Spec Kit 1.x has no core taskstoissues command',
   },
   {
-    file: '.claude/skills/speckit-belay-close-proposal/SKILL.md',
-    marker: 'backlog.mjs close-proposal',
-    why: 'the after_specify hook (feature 014): closes the proposal a spec came from; BELAY\'s own, in no manifest',
+    file: '.claude/skills/speckit-belay-spec-stage/SKILL.md',
+    marker: 'backlog.mjs stage',
+    why: 'the after_specify and after_plan hook (feature 016, replacing 014\'s close-proposal): moves the proposal a spec came from to spec in progress, then in engineering; BELAY\'s own, in no manifest',
+  },
+  {
+    file: '.claude/skills/speckit-belay-feature-dir/SKILL.md',
+    marker: 'scripts/feature-dir.mjs',
+    why: 'the before_plan hook (feature 016): writes the gitignored .specify/feature.json from the branch, so a fresh checkout of a published spec plans with no fix-up; BELAY\'s own, in no manifest',
   },
 ];
 
@@ -149,10 +154,16 @@ export const EXTENSION_HOOKS = [
   // commit offer every other command makes. A reinstall drops these two.
   { event: 'before_converge', extension: 'git', command: 'speckit.git.commit', optional: true, local: true },
   { event: 'after_converge', extension: 'git', command: 'speckit.git.commit', optional: true, local: true },
-  // Hand-added (feature 014): after /speckit-specify, close the proposal the spec came from, through
-  // .claude/skills/speckit-belay-close-proposal/ and `backlog.mjs close-proposal`. Mandatory, so a
-  // proposal never stays open beside its own spec. A reinstall drops it.
-  { event: 'after_specify', extension: 'belay', command: 'speckit.belay.close-proposal', optional: false, local: true },
+  // Hand-added (feature 016, replacing 014's close-proposal): after /speckit-specify the proposal the spec came from
+  // moves to spec in progress, and after /speckit-plan to in engineering, through
+  // .claude/skills/speckit-belay-spec-stage/ and `backlog.mjs stage`. Mandatory, so the backlog always says where a
+  // feature is. A proposal now closes only when its feature branch merges (in CI). A reinstall drops both.
+  { event: 'after_specify', extension: 'belay', command: 'speckit.belay.spec-stage', optional: false, local: true },
+  { event: 'after_plan', extension: 'belay', command: 'speckit.belay.spec-stage', optional: false, local: true },
+  // Hand-added (feature 016, T042): Spec Kit 1.4.2 plans only from SPECIFY_FEATURE_DIRECTORY or the gitignored
+  // .specify/feature.json (measured), which a fresh checkout of a feature branch lacks. Before /speckit-plan, this
+  // writes it from the branch through .claude/skills/speckit-belay-feature-dir/ and scripts/feature-dir.mjs. A reinstall drops it.
+  { event: 'before_plan', extension: 'belay', command: 'speckit.belay.feature-dir', optional: false, local: true },
 ];
 
 /** `speckit.git.feature` → `.claude/skills/speckit-git-feature/SKILL.md`. */

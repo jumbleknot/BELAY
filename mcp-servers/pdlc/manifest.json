@@ -2,9 +2,9 @@
   "manifest_version": "0.3",
   "name": "pdlc",
   "display_name": "pdlc proposal intake",
-  "version": "0.1.0",
-  "description": "File and refine feature proposals as forge issues, and keep read-only local copies of the repositories, for the proposal-intake skill.",
-  "long_description": "An operator-tool MCP server for one operator (BELAY constitution 1.1.0, ADR-0005). It reads and writes only issues labelled type/proposal in repositories under the configured owner, and fast-forwards read-only local copies. It never closes, deletes or relabels arbitrary issues, and never commits, branches or pushes.",
+  "version": "0.2.6",
+  "description": "File and refine feature proposals as forge issues, write each one's spec with the repository's own Spec Kit and publish it on its feature branch, and keep local copies whose default branch is read-only, for the proposal-intake skill.",
+  "long_description": "An operator-tool MCP server for one operator (BELAY constitution 1.1.0, ADR-0005, ADR-0006). It reads and writes only issues labelled type/proposal in repositories under the configured owner, and keeps a local copy of each repository whose default branch is read-only and fast-forward only. From a ready proposal it writes a spec with the repository's own Spec Kit, in a worktree on that feature's own branch, and on the author's approval commits the spec folder and publishes that feature branch only: never the default branch, never a force push. It moves the proposal through its stage labels, and shows the proposal or spec in a pane beside the chat. It never closes, deletes or relabels arbitrary issues.",
   "author": {
     "name": "BELAY"
   },
@@ -43,7 +43,7 @@
     },
     {
       "name": "list_proposals",
-      "description": "List proposals (issues labelled type/proposal) by status (draft, ready or all), optional search query, and issue state (default open)."
+      "description": "List proposals (issues labelled type/proposal) by status (draft, ready, a later stage such as ready-to-plan, or all), optional search query, and issue state (default open)."
     },
     {
       "name": "get_proposal",
@@ -60,6 +60,54 @@
     {
       "name": "add_comment",
       "description": "Add a comment to a proposal. Returns the comment's url and the issue's new updated_at."
+    },
+    {
+      "name": "check_spec_kit",
+      "description": "Check the repository's Spec Kit in its local copy: initialised, version, supported, script flavour, numbering, and how each specify and clarify hook is handled. Reports; changes nothing. ok:false is a result, not an error."
+    },
+    {
+      "name": "start_spec",
+      "description": "Start the spec for a ready proposal: run the repository's own branch script as a dry run, create the feature branch in its own worktree, write spec.md from the repository's template with the Input line filled, and move the proposal to spec in progress."
+    },
+    {
+      "name": "get_spec",
+      "description": "Read a proposal's spec in progress: stage, lock, branch, folder, files, revision, open [NEEDS CLARIFICATION] markers, whether clarify has run since the start or reopen, and whether the proposal changed since the start."
+    },
+    {
+      "name": "write_spec_file",
+      "description": "Write one file of the spec in progress: spec.md or checklists/<name>.md, inside the spec folder only, against the revision last read. Refuses outside spec in progress and when the spec changed since that revision."
+    },
+    {
+      "name": "approve_spec",
+      "description": "Approve the spec in progress: refuse while [NEEDS CLARIFICATION] markers remain or clarification has not run, then commit the spec folder, publish the feature branch, and move the proposal to ready to plan with a comment linking the folder."
+    },
+    {
+      "name": "take_latest_spec",
+      "description": "When the feature branch changed on the forge, bring the published branch into the spec in progress: back up first, keep the author's edits by a three-way merge per file, and list any conflicts for the author to resolve. Publishes nothing and changes no stage."
+    },
+    {
+      "name": "reopen_spec",
+      "description": "Reopen an approved spec (ready to plan) for editing, until planning starts: the proposal moves back to spec in progress and leaves the ready list. Approving again needs a new clarification session and publishes on the same branch."
+    },
+    {
+      "name": "withdraw_spec",
+      "description": "Withdraw a spec in progress or ready to plan, until planning starts: the proposal goes back to the stage the author chooses (ready or draft), with a comment naming the branch, which is kept and never reused. Deletes nothing."
+    },
+    {
+      "name": "show_document",
+      "description": "Open the right-hand pane on a proposal (by number, or a new draft, refreshed from the chat with sections and priority) or a spec in progress (by number). Returns the document, its revision and whether it is read-only. Call it again after each chat edit of an unsaved proposal so the pane shows it."
+    },
+    {
+      "name": "get_proposal_draft",
+      "description": "Read the pane's draft of a proposal: its sections, priority and revision, and pane_changes, the sections the author edited in the pane since you last read it."
+    },
+    {
+      "name": "save_pane_edit",
+      "description": "App only: the pane page saves what the author typed, against the revision it last read."
+    },
+    {
+      "name": "read_pane_document",
+      "description": "App only: the pane page reads the document and its revision (it polls while on screen, every 2 seconds, backing off to 30 while nothing changes)."
     }
   ],
   "user_config": {
@@ -78,14 +126,14 @@
     "forge_token": {
       "type": "string",
       "title": "Forge token (pdlc)",
-      "description": "A dedicated forge token named pdlc, with write:issue and read:repository only, used by nothing else.",
+      "description": "A dedicated forge token named pdlc, with write:issue and write:repository only (write:repository publishes a spec's own feature branch; the server never pushes anything else), used by nothing else.",
       "sensitive": true,
       "required": true
     },
     "clone_root": {
       "type": "directory",
       "title": "Clone folder",
-      "description": "An existing folder for the read-only local copies, one sub-folder per repository. Connect it to the Claude Desktop project.",
+      "description": "An existing folder for the local copies (one sub-folder per repository, default branch read-only), and the server's spec worktrees (.pdlc-specs) and pane drafts (.pdlc-drafts).",
       "required": true
     }
   },

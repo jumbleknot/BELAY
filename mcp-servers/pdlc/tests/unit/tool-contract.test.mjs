@@ -15,18 +15,31 @@ const CONTRACT = {
   sync_repo: { props: ['repo'], required: ['repo'] },
   check_setup: { props: ['repo'], required: ['repo'] },
   list_proposals: { props: ['repo', 'status', 'query', 'state'], required: ['repo', 'status'],
-    enums: { status: ['draft', 'ready', 'all'], state: ['open', 'closed', 'all'] } },
+    enums: { status: ['draft', 'ready', 'spec-in-progress', 'ready-to-plan', 'in-engineering', 'merged', 'all'], state: ['open', 'closed', 'all'] } },
   get_proposal: { props: ['repo', 'number'], required: ['repo', 'number'] },
-  create_proposal: { props: ['repo', 'title', 'sections', 'priority', 'status'], required: ['repo', 'title', 'sections', 'priority', 'status'],
+  create_proposal: { props: ['repo', 'title', 'sections', 'priority', 'status', 'draft_id', 'draft_revision'], required: ['repo', 'title', 'sections', 'priority', 'status'],
     enums: { priority: ['p1', 'p2', 'p3'], status: ['draft', 'ready'] }, sections: { required: ['feature_name'] } },
-  update_proposal: { props: ['repo', 'number', 'expected_updated_at', 'title', 'sections', 'priority', 'status'],
+  update_proposal: { props: ['repo', 'number', 'expected_updated_at', 'title', 'sections', 'priority', 'status', 'draft_revision'],
     required: ['repo', 'number', 'expected_updated_at'], enums: { priority: ['p1', 'p2', 'p3'], status: ['draft', 'ready'] }, sections: { required: [] } },
   add_comment: { props: ['repo', 'number', 'body'], required: ['repo', 'number', 'body'] },
+  // Feature 016 (specs/016-pdlc-spec-intake/contracts/tools.md), added as each user story lands.
+  check_spec_kit: { props: ['repo'], required: ['repo'] },
+  start_spec: { props: ['repo', 'number', 'short_name'], required: ['repo', 'number', 'short_name'] },
+  get_spec: { props: ['repo', 'number'], required: ['repo', 'number'] },
+  write_spec_file: { props: ['repo', 'number', 'path', 'content', 'base_revision'], required: ['repo', 'number', 'path', 'content', 'base_revision'] },
+  approve_spec: { props: ['repo', 'number', 'base_revision'], required: ['repo', 'number', 'base_revision'] },
+  take_latest_spec: { props: ['repo', 'number'], required: ['repo', 'number'] },
+  reopen_spec: { props: ['repo', 'number'], required: ['repo', 'number'] },
+  withdraw_spec: { props: ['repo', 'number', 'to'], required: ['repo', 'number', 'to'], enums: { to: ['ready', 'draft'] } },
+  show_document: { props: ['repo', 'kind', 'number', 'draft_id', 'sections', 'priority', 'base_revision'], required: ['repo', 'kind'], enums: { kind: ['proposal', 'spec'], priority: ['p1', 'p2', 'p3'] } },
+  get_proposal_draft: { props: ['repo', 'draft_id', 'number'], required: ['repo'] },
+  save_pane_edit: { props: ['repo', 'kind', 'ref', 'base_revision', 'path', 'content', 'sections', 'priority'], required: ['repo', 'kind', 'ref', 'base_revision'], enums: { kind: ['proposal', 'spec'], priority: ['p1', 'p2', 'p3'] } },
+  read_pane_document: { props: ['repo', 'kind', 'ref'], required: ['repo', 'kind', 'ref'], enums: { kind: ['proposal', 'spec'] } },
 };
 
 const sorted = (a) => [...a].sort();
 
-test('tools/list names exactly the nine contract tools', async () => {
+test('tools/list names exactly the contract tools (tools/list differs from the contract otherwise)', async () => {
   const c = await connect();
   try {
     const { tools } = await c.client.listTools();
@@ -63,7 +76,12 @@ test('no tool name offers a close, reopen, delete, label, milestone, assignee, b
   const c = await connect();
   try {
     const { tools } = await c.client.listTools();
-    for (const t of tools) assert.doesNotMatch(t.name, /close|reopen|delete|label|milestone|assign|bulk|write_file/);
+    // Feature 016: `reopen_spec` is the one contract name containing "reopen". It reopens a SPEC for editing (ready to
+    // plan → spec in progress) and never an issue, which stays open until merge; FR-027 still forbids an issue reopen.
+    const SPEC_LIFECYCLE = new Set(['reopen_spec']);
+    for (const t of tools.filter((x) => !SPEC_LIFECYCLE.has(x.name))) {
+      assert.doesNotMatch(t.name, /close|reopen|delete|label|milestone|assign|bulk|write_file/);
+    }
   } finally { await c.close(); }
 });
 
@@ -122,5 +140,28 @@ test('every call writes exactly one audit line before its result reaches the cli
     const ids = c.audits().map((a) => a.correlation_id);
     assert.ok(ids.every((id) => id !== null && id !== undefined), 'the request id is the correlation_id');
     assert.equal(new Set(ids).size, 3);
+  } finally { await c.close(); }
+});
+
+test('016: start_spec.short_name is 2 to 4 kebab words of [a-z0-9], at most 40 characters; write_spec_file.content at most 256 KiB', async () => {
+  const c = await connect();
+  try {
+    const { tools } = await c.client.listTools();
+    const short = tools.find((t) => t.name === 'start_spec').inputSchema.properties.short_name;
+    assert.equal(short.maxLength, 40);
+    assert.equal(short.pattern, '^[a-z0-9]+(?:-[a-z0-9]+){1,3}$');
+    const w = tools.find((t) => t.name === 'write_spec_file').inputSchema.properties;
+    assert.equal(w.base_revision.pattern, '^[0-9a-f]{64}$');
+    assert.equal(w.path.maxLength, 200);
+    assert.equal(w.number.type, 'integer');
+  } finally { await c.close(); }
+});
+
+test('016: list_proposals.status takes the four stage ids too', async () => {
+  const c = await connect();
+  try {
+    const { tools } = await c.client.listTools();
+    const status = tools.find((t) => t.name === 'list_proposals').inputSchema.properties.status;
+    assert.deepEqual([...status.enum].sort(), ['all', 'draft', 'in-engineering', 'merged', 'ready', 'ready-to-plan', 'spec-in-progress'].sort());
   } finally { await c.close(); }
 });

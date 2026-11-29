@@ -4,16 +4,18 @@ title: CI guardrails, the failure digest, and the PR loop
 description: The single guardrails Forgejo Actions workflow required on main — what it runs and how to reproduce it locally, how a failure is read back from the redacted digest and its package bundle with ci-status.mjs, the dedicated repository runner and the one exception to it (the dev-container image job, which never runs pull-request code), the sast job beside guardrails, the report-only registry-retention job, branch protection, the terminal PR loop through forge-pr.mjs, and the rule every new job must follow.
 tags: [ci, forgejo, pull-requests, runbook]
 resource: docs/runbooks/ci.md
-resource-sha256: 6c6e747366f1d08eb1ff338d0fff044396cc9716c6811d49a30b3d284ee99277
-timestamp: 2026-11-25T18:50:42.212Z
+resource-sha256: 6e6de74f123e59c6b8c94f864207c3f051996d6667be901fe9c04b9a575b4c92
+timestamp: 2026-11-28T15:25:35.973Z
 ---
 
 # CI guardrails, the failure digest, and the PR loop
 
-BELAY's required CI is one workflow, `.forgejo/workflows/guardrails.yml`. Three others are not merge
+BELAY's required CI is one workflow, `.forgejo/workflows/guardrails.yml`. Four others are not merge
 checks: `devcontainer-image.yml` publishes the dev-container image after scanning it,
-`registry-retention.yml` reports which old package versions would be deleted, and `image-scan.yml`
-sweeps third-party images for CVEs ([image scanning](image-scanning.md)). Guardrails runs on every pull request,
+`registry-retention.yml` reports which old package versions would be deleted, `image-scan.yml`
+sweeps third-party images for CVEs ([image scanning](image-scanning.md)), and `feature-merged.yml` closes
+the proposal a merged feature branch came from, with the test declarations it created counted from git
+(no test run; re-run by `workflow_dispatch` with the merge `sha`). Guardrails runs on every pull request,
 every push to `main` and manual dispatch, and branch protection on `main` requires its
 `guardrails / guardrails (pull_request)` and `guardrails / sast (pull_request)` contexts. Its `guardrails` job installs Node and the pinned pnpm, then
 runs `pnpm nx run scripts:lint` (every gate: Spec Kit overrides, digest coverage, egress allowlist,
@@ -21,9 +23,11 @@ secret scan, topology scrub, toolchain consistency, inline and argv secrets, ove
 resource naming, OpenWiki OKF and governance, each after its selftest) and `pnpm nx run scripts:test` (the unit
 tests under coverage, then the 70% line-coverage gate, whose verdict is the step's last line), then the `pdlc`
 server's three targets: `pdlc:lint`, `pdlc:test` (unit and contract tests, its own 70% gate) and
-`pdlc:integration` (real git). So **those five commands, run locally, reproduce the required check**. The
-server's live-forge tier, `pdlc:integration-forge`, is operator-run and never in CI. A failure-digest step always
-runs last and never changes the result.
+`pdlc:integration` (real git, and BELAY's real Spec Kit scripts under a pinned, checksum-verified `pwsh` that the job
+installs just before it). So **those five commands, run locally, reproduce the required check**. The
+server's live-forge tier, `pdlc:integration-forge`, is operator-run and never in CI. On a push to `main` the three test
+steps also write per-test reports, and a step that can never change the result posts the merged commit's suite
+outcomes on the proposal it completed. A failure-digest step always runs last and never changes the result.
 Full detail is in [docs/runbooks/ci.md](../../docs/runbooks/ci.md).
 
 The whole PR loop runs from a terminal:
@@ -57,37 +61,41 @@ node scripts/forge-pr.mjs merge <n> --expect-head "$(git rev-parse HEAD)"
   <name>` has a sample even for a job that has never failed.
 - **A dispatched run posts no commit status.** Follow a `forge-pr.mjs dispatch` run in the Actions
   tab, because `ci-status` cannot see it.
-- **Never dispatch over a queued run (item #81).** A run waiting for the shared host runner is in
+- **Never dispatch over a queued run (item #81).** A run waiting for its runner is in
   `/actions/runs` but not in `/actions/tasks`, which lists only picked-up jobs. A dispatch on the same
   branch cancels it through the workflow's `cancel-in-progress`. On 2026-11-25 that cancelled the
   queued image push run that a session wrongly thought was never created. `forge-pr.mjs dispatch` now
   refuses while a run of the same workflow and branch is waiting, running or blocked, and fails closed
   when it cannot list runs; `--supersede` replaces the run on purpose.
-- **The runner is BELAY's own, with one exception.** Jobs use `runs-on: belay`, served by a
-  repository runner that maps it to a Node 26 container with no host Docker access. The global
-  runner is shared with MovieCollectionManager and runs one job at a time, and BELAY's first run
-  waited about 36 minutes behind it. A run stuck on "Waiting for a runner with the following label:
-  belay" means that runner is offline. The label is pinned by `guardrails-workflow.test.mjs`, so
+- **BELAY has two runners of its own, each under its own Unix user with its own Docker daemon**
+  (item #92). `ci-belay` (`belay-ci`) serves `runs-on: belay`, a fresh Node 26 container per job with
+  no host Docker access. `ci-belay-host` (`belay-host-ci`) serves `runs-on: belay-host`, directly on
+  the host. Both run one job at a time. A run stuck on "Waiting for a runner with the following label"
+  means that runner is offline. The `belay` label is pinned by `guardrails-workflow.test.mjs`, so
   change both together.
   - **The exception is `devcontainer-image`**, which builds the dev-container toolchain image and so
-    needs a Docker daemon. It runs on the shared host runner (`runs-on: kvm`), which has the host's
-    Docker, so it **must never run pull-request code**. Its triggers are push to `main`, dispatch and
-    the weekly schedule, and a guard test fails on any `pull_request` trigger.
-  - **A host-runner job never writes shared host state, and never runs a tool from it.** The host
-    runner shares its home folder, Actions tool cache and Docker daemon with MovieCollectionManager's
-    runner. On 2026-11-25:
+    needs a Docker daemon. It runs on `belay-host`, on the host, so it **must never run pull-request
+    code**. Its triggers are push to `main`, dispatch and the weekly schedule, and a guard test fails
+    on any `pull_request` trigger. Its `DOCKER_HOST` is derived from `id -u`, never a literal uid.
+  - **`kvm` is retired.** It was the instance-wide runner shared with MovieCollectionManager, now
+    scoped to that repository. A job left on it waits for ever, so a guard fails any workflow naming it.
+  - **A PR can still target `belay-host`**, and its workflow runs before any guard can fail it. The
+    separate Unix user is what keeps such a job away from the container jobs' daemon and `ci-belay`'s
+    token; one user for both was rejected for that reason.
+  - **A host job never leaves state behind on the host, and never runs a tool from there.** Before
+    item #92 the host runner shared its home folder, tool cache and Docker daemon with
+    MovieCollectionManager's runner. On 2026-11-25:
     - a global pnpm install broke MovieCollectionManager's pnpm check (item #79);
     - the shared `~/.local/bin/trivy`, `~/.cache/trivy` and a registry login in `~/.docker/config.json`
       turned out to be shared too (item #84).
 
-    So pnpm, Trivy and its cache, and `DOCKER_CONFIG` all live under `runner.temp`, and one
-    `if: always()` step removes them. `scripts/lib/host-runner-rules.mjs` fails a `kvm` job that
-    installs globally, adds to PATH from outside `runner.temp`, runs Trivy without a private cache,
-    logs in to Docker without a private config, uses `pnpm/action-setup` or setup-node's `cache:`,
-    names a home-folder path in a command, or leaves a private path unremoved.
-  - **The Docker daemon is still shared.** MovieCollectionManager's host jobs prune it, so one that
-    overlaps `build-publish` can make a build, scan or push fail ("image not found"). It fails closed,
-    because nothing unscanned is published. Check for an overlapping job, then re-run.
+    The runner user's home still outlives every job, so pnpm, Trivy and its cache, and `DOCKER_CONFIG`
+    all live under `runner.temp`, and one `if: always()` step removes them.
+    `scripts/lib/host-runner-rules.mjs` fails a `belay-host` job that installs globally, adds to PATH
+    from outside `runner.temp`, runs Trivy without a private cache, logs in to Docker without a private
+    config, uses `pnpm/action-setup` or setup-node's `cache:`, names a home-folder path in a command,
+    or leaves a private path unremoved.
+  - **Its build cache is its own**, so the first build after the move, or after a daemon reset, is cold.
   - **Its result is not readable from the run.** The forge cannot read back the step summary, so the
     published digest is resolved from the registry (see the [dev container](./devcontainer.md)). It scans the
     built image **before** `Push`, and a fixable Critical publishes nothing ([image scanning](image-scanning.md)).

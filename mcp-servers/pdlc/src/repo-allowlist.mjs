@@ -11,8 +11,9 @@ import { Refusal } from './refusal.mjs';
  */
 export function createRepoAllowlist({ forge, config, existsSync = realExistsSync }) {
   const owner = config.owner.toLowerCase();
-  let cache = null;
 
+  // Read fresh on every call, never cached: a repository's default branch can change on the forge while the server
+  // runs, and a cached copy made sync_repo clone the old branch until Claude Desktop restarted (T082 §6, 2026-11-29).
   const load = async () => {
     const { items, truncated } = await forge.getAll('/repos/search', {
       capability: 'list repositories',
@@ -21,11 +22,8 @@ export function createRepoAllowlist({ forge, config, existsSync = realExistsSync
     const repos = items
       .filter((r) => String(r?.owner?.login ?? '').toLowerCase() === owner)
       .map((r) => ({ name: r.name, description: r.description ?? '', default_branch: r.default_branch }));
-    cache = { repos, truncated };
-    return cache;
+    return { repos, truncated };
   };
-
-  const find = (name) => cache.repos.find((r) => r.name.toLowerCase() === name.toLowerCase());
 
   return {
     async list() {
@@ -41,9 +39,8 @@ export function createRepoAllowlist({ forge, config, existsSync = realExistsSync
       if (requested.includes('/')) {
         throw new Refusal('unknown_repo', `"${requested}" names an owner; give only the repository name, which must be under ${config.owner}`);
       }
-      if (!cache) await load();
-      let hit = find(requested);
-      if (!hit) { await load(); hit = find(requested); }
+      const { repos } = await load();
+      const hit = repos.find((r) => r.name.toLowerCase() === requested.toLowerCase());
       if (!hit) throw new Refusal('unknown_repo', `"${requested}" is not a repository under ${config.owner}; call list_repos for the names`);
       return { ...hit };
     },

@@ -23,7 +23,7 @@
 # lookup, or a repository that never finished `done` fails the run. It posts renovate/verdict on the
 # commit, because a scheduled run has no other readable record.
 #
-# The belay runner, never kvm: the bot runs no PR code, but it holds a token that can push branches.
+# The belay container runner, never belay-host: the bot runs no PR code, but it holds a token that can push branches.
 #
 # OPERATOR PREREQUISITES (one time, never in git): the Actions secret RENOVATE_TOKEN (the bot account's
 # token) and, optionally, RENOVATE_GITHUB_COM_TOKEN (a github.com read token). See docs/runbooks/renovate.md.
@@ -85,7 +85,8 @@ jobs:
         run: bash scripts/ci-log-step.sh renovate-validate-config npx --yes --before="$(node -e 'process.stdout.write(new Date(Date.now()-3*864e5).toISOString())')" --package renovate@$(node scripts/check-renovate-config.mjs --print-renovate-version) -- renovate-config-validator --strict --no-global renovate.json
       - name: Run Renovate
         env:
-          RENOVATE_PLATFORM: gitea
+          # `forgejo`, not `gitea`: Renovate is removing Forgejo support from its gitea platform (item #70).
+          RENOVATE_PLATFORM: forgejo
           RENOVATE_ENDPOINT: ${{ github.server_url }}/api/v1/
           RENOVATE_REPOSITORIES: ${{ github.repository }}
           RENOVATE_AUTODISCOVER: 'false'
@@ -99,7 +100,7 @@ jobs:
           # "pending" for ever (MCM). It is a global-only option, so it can only be set here.
           RENOVATE_DOCKER_MAX_PAGES: '10'
           # The only post-upgrade task: the checksum refresh for a version-and-sha256 pair (rule C8).
-          RENOVATE_ALLOWED_COMMANDS: '["^node scripts/refresh-pin-checksum\\.mjs (trivy|rustup-init|cargo-audit)$"]'
+          RENOVATE_ALLOWED_COMMANDS: '["^node scripts/refresh-pin-checksum\\.mjs (trivy|rustup-init|cargo-audit|pwsh)$"]'
           LOG_FORMAT: json
           LOG_LEVEL: info
           RENOVATE_LOG_FILE: renovate-log.ndjson

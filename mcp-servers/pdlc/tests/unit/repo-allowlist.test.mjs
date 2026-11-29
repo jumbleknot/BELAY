@@ -48,15 +48,25 @@ test('resolve returns the canonical name for a case-different request', async ()
   assert.equal(r.default_branch, 'main');
 });
 
-test('the list is cached: a second resolve makes no request', async () => {
-  const { f, allowlist } = setup([repoRow('BELAY'), repoRow('mcm')]);
-  await allowlist.resolve('BELAY');
-  const before = f.calls.length;
-  await allowlist.resolve('mcm');
-  assert.equal(f.calls.length, before);
+// T082 §6 finding (2026-11-29): a cached list kept the default branch from when the server started, so after the
+// forge's default changed, sync_repo cloned the old branch until Claude Desktop restarted. Nothing is cached now.
+test('every resolve re-reads the list, so a default branch changed on the forge is seen at once', async () => {
+  const { f, allowlist, state } = setup([repoRow('ci-smoke')]);
+  assert.equal((await allowlist.resolve('ci-smoke')).default_branch, 'main');
+  state.rows = [repoRow('ci-smoke', { default_branch: 'no-spec-kit' })];
+  assert.equal((await allowlist.resolve('ci-smoke')).default_branch, 'no-spec-kit');
+  assert.equal(f.calls.length, 2);
 });
 
-test('a miss refreshes the list once, then finds a repository created since', async () => {
+test('list then resolve reads the forge each time, so neither answers from the other\'s copy', async () => {
+  const { f, allowlist, state } = setup([repoRow('ci-smoke')]);
+  await allowlist.list();
+  state.rows = [repoRow('ci-smoke', { default_branch: 'no-spec-kit' })];
+  assert.equal((await allowlist.resolve('ci-smoke')).default_branch, 'no-spec-kit');
+  assert.equal(f.calls.length, 2);
+});
+
+test('resolve finds a repository created since the last read', async () => {
   const { f, allowlist, state } = setup([repoRow('BELAY')]);
   await allowlist.resolve('BELAY');
   state.rows = [repoRow('BELAY'), repoRow('fresh')];
@@ -65,7 +75,7 @@ test('a miss refreshes the list once, then finds a repository created since', as
   assert.equal(f.calls.length, 2);
 });
 
-test('an unknown name refuses with unknown_repo after exactly one refresh', async () => {
+test('an unknown name refuses with unknown_repo after exactly one read', async () => {
   const { f, allowlist } = setup([repoRow('BELAY')]);
   await allowlist.resolve('BELAY');
   await refusedUnknown(allowlist.resolve('nope'));

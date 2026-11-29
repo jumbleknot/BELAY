@@ -1,11 +1,11 @@
 ---
 type: Runbook
 title: "Spec Kit: this repository's customisations, and upgrading it"
-description: The one inventory of every way BELAY changes or adds to GitHub Spec Kit — the tasks-template override (doc-impact sweep, required RED/GREEN tests, the Open the PR task), the registered local edits to /speckit-tasks and /speckit-converge, the git and agent-context extensions and their hooks, the project-owned /speckit-taskstoissues and the after_specify close-proposal hook and skill — with who owns which file, the gate and its failure codes, and the upgrade procedure.
+description: The one inventory of every way BELAY changes or adds to GitHub Spec Kit — the tasks-template override (doc-impact sweep, required RED/GREEN tests, the two test-count tasks, the Open the PR task), the registered local edits to /speckit-tasks and /speckit-converge, the git and agent-context extensions and their hooks, the project-owned /speckit-taskstoissues the after_specify and after_plan spec-stage hooks and skill, and the before_plan feature-dir hook — with who owns which file, the gate and its failure codes, and the upgrade procedure.
 tags: [spec-kit, sdd, gates, upgrade, runbook]
 resource: docs/runbooks/spec-kit.md
-resource-sha256: 8f8200c28aaac051156ce12b5ee26ff8f5704439d118e9036e8232f5773dad14
-timestamp: 2026-11-25T04:06:27.771Z
+resource-sha256: 151ca0d49a609abba5d250f48b938229a5197b39f2906f001360bfd2aa55ef7c
+timestamp: 2026-11-28T01:51:07.029Z
 ---
 
 # Spec Kit: this repository's customisations, and upgrading it
@@ -38,12 +38,19 @@ owns `.specify/templates/overrides/` and the constitution. In order of preferenc
 - **The override is a fork.** Its first line records the fork point's hash and Spec Kit version.
   After an upgrade, merge the core template's change into it, then run `--record`. Never hand-type
   the hash, and `--record` refuses an override that lost the sweep or the TDD sample.
-- **An extension reinstall drops the three hand-added hooks.** Expect `hook-lost` for
-  `before_converge`, `after_converge` and the mandatory `after_specify` → `belay`
-  `speckit.belay.close-proposal`, and re-add them.
-- **The close-proposal hook closes the proposal a new spec came from** (feature 014). Its skill,
-  `.claude/skills/speckit-belay-close-proposal/`, is project-owned. It finds one `Proposal #<n>` in the
-  spec's Input line and runs `backlog.mjs close-proposal`; no marker means nothing to close.
+- **An extension reinstall drops the five hand-added hooks.** Expect `hook-lost` for
+  `before_converge`, `after_converge`, the two mandatory `belay` `speckit.belay.spec-stage` hooks
+  (`after_specify` and `after_plan`) and the mandatory `before_plan` `speckit.belay.feature-dir`, and
+  re-add them.
+- **A fresh checkout of a feature branch cannot plan without the feature-dir hook** (feature 016,
+  measured 2026-11-28). Spec Kit 1.4.2 finds the feature only from `SPECIFY_FEATURE_DIRECTORY` or the
+  gitignored `.specify/feature.json`; the `before_plan` hook runs `scripts/feature-dir.mjs`, which writes
+  that file from the branch.
+- **The spec-stage hooks move the proposal a spec came from through its stages** (feature 016, replacing
+  014's close-proposal hook). Its skill, `.claude/skills/speckit-belay-spec-stage/`, is project-owned. It
+  finds one `Proposal #<n>` in the spec's Input line, picks `in-engineering` when `plan.md` exists and
+  `spec-in-progress` otherwise, and runs `backlog.mjs stage`. It never closes the proposal (CI does, on
+  merge); no marker means nothing to record, and that is not a failure.
 - **agent-context writes to `AGENTS.md`, never `CLAUDE.md`** (`context_file: AGENTS.md`). Leave
   `context_files: []`, because it takes precedence and the gate checks only the marker.
 - **The CLI version is pinned in two places:** `speckit_version` in `.specify/init-options.json` and
