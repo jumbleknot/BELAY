@@ -18,6 +18,15 @@ one install step in a repository's dev container; updates arrive automatically w
 match the current MCM tool. Out of scope: new reports, changes to what is measured, any link to the learnings
 ledger (spec 013), and repositories where Claude Code sessions are not run. Priority p2." (full text in item #87)
 
+## Clarifications
+
+### Session 2026-11-29
+
+- Q: Are the spec's four assumptions right (the existing store stays and is shared; pre-move sessions are MCM's;
+  "automatically" means the next dev-container rebuild; MCM's half is a follow-up change in MCM)? → A: Yes, all four.
+- Q: How far does this feature go? → A: Spec and plan only. The plan names the way the tracker is published from
+  BELAY as an open structural decision for the maintainer (ADR), and nothing is implemented here.
+
 ## Context
 
 MCM's tracker (MCM feature 105, `docs/runbooks/dev-usage.md` in MCM) does four things today:
