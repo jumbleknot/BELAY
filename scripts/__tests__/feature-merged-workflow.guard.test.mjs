@@ -1,7 +1,7 @@
 // Guards on closing at merge (feature 016; contracts/feature-merged.md "Triggers"; FR-014, FR-039; decision M10):
 //   - feature-merged.yml runs only on a push to main (a PR closed without merging never pushes, so never runs it) or
 //     by hand with a sha, on BELAY's runner, briefly, never cancelled, and runs no test target;
-//   - guardrails attaches the collector to its test steps (four since feature 017 added saved-searches:test) and posts the outcomes from its own run on main, in a
+//   - guardrails attaches the collector to its three test steps and posts the outcomes from its own run on main, in a
 //     step that can never change the job's result, inside its unchanged 10-minute budget;
 //   - the config's targets are exactly guardrails' test steps.
 import { test } from 'node:test';
@@ -14,12 +14,12 @@ const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8')
 const merged = () => parse(read('.forgejo/workflows/feature-merged.yml'));
 const guardrails = () => parse(read('.forgejo/workflows/guardrails.yml'));
 const config = JSON.parse(read('scripts/feature-merged.config.json'));
-const TEST_TARGETS = ['scripts:test', 'pdlc:test', 'pdlc:integration', 'saved-searches:test'];
+const TEST_TARGETS = ['scripts:test', 'pdlc:test', 'pdlc:integration'];
 
 test('the config counts exactly the test targets guardrails runs, each with its own report', () => {
   const steps = guardrails().jobs.guardrails.steps.map((s) => s.run ?? '');
   const run = TEST_TARGETS.filter((t) => steps.some((r) => r.includes(`pnpm nx run ${t} `) || r.endsWith(`pnpm nx run ${t}`)));
-  assert.deepEqual(run, TEST_TARGETS, 'guardrails runs the four test targets');
+  assert.deepEqual(run, TEST_TARGETS, 'guardrails runs the three test targets');
   assert.deepEqual(config.targets.map((t) => t.target), TEST_TARGETS);
   assert.equal(new Set(config.targets.map((t) => t.report)).size, TEST_TARGETS.length);
 });

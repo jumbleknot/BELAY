@@ -3,7 +3,6 @@
   "targets": [
     { "target": "scripts:test", "report": "scripts-test.jsonl" },
     { "target": "pdlc:test", "report": "pdlc-test.jsonl" },
-    { "target": "pdlc:integration", "report": "pdlc-integration.jsonl" },
-    { "target": "saved-searches:test", "report": "saved-searches-test.jsonl" }
+    { "target": "pdlc:integration", "report": "pdlc-integration.jsonl" }
   ]
 }

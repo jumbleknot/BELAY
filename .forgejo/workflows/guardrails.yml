@@ -75,11 +75,6 @@ jobs:
           CI_LOG_STEP
       - name: pdlc server real-git integration (pdlc:integration)
         run: bash scripts/ci-log-step.sh guardrails-pdlc-integration pnpm nx run pdlc:integration --results=target/test-results/pdlc-integration.jsonl
-      # Feature 017: the saved-searches domain package (packages/saved-searches/).
-      - name: saved-searches lint (saved-searches:lint)
-        run: bash scripts/ci-log-step.sh guardrails-saved-searches-lint pnpm nx run saved-searches:lint
-      - name: saved-searches unit tests (saved-searches:test)
-        run: bash scripts/ci-log-step.sh guardrails-saved-searches-test pnpm nx run saved-searches:test --results=target/test-results/saved-searches-test.jsonl
       # Feature 016 (contracts/feature-merged.md, decision M10): on a push to main, the merged commit's suite outcomes
       # (passed, failed, skipped, todo per target) from THIS run's collector reports, as a comment on the proposal the
       # merge completed. No test runs twice. always() + continue-on-error + an unconditional exit 0 in the script: it

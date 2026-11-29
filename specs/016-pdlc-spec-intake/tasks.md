@@ -1083,7 +1083,16 @@ FR-036.
     chat. The log shows the page backed off to one read every 30 s; an edit made from the chat (`write_spec_file`)
     never reaches the page, so only the next read shows it, up to 30 s later. Fixed in server 0.2.5: the ceiling is
     8 s. RED/GREEN: 2 tests (`document-pane-behaviour.test.mjs`, `document-pane-page.test.mjs`)
-  - **Still open**: §4's comment and label swap (on #88's merge, feature 017's PR), §5
+  - **Observed 2026-11-28 (§4)**: PR #102 (feature 017, from #88) merged as `78a52c1` at 23:35:04Z.
+    - `feature-merged` ran 23:35:07–23:35:17Z. It commented on #88 (merge commit, PR, branch, and "22 test
+      declarations (1989 at f336b41 → 2011 at 78a52c1)"), swapped the stage label to `status/merged` and closed it.
+      `count-repo-metrics --rev` gives 2011 at the merge and 1989 at `^1`, a difference of 22, matching the comment.
+    - `guardrails` on `main` ran 23:35:19–23:37:43Z, inside its 10-minute budget. It posted the outcomes for all four
+      targets (passed, failed, skipped, todo): `scripts:test` 1663/0/0/0, `pdlc:test` 417/0/0/0, `pdlc:integration`
+      21/0/0/0 and `saved-searches:test` 21/0/0/0. These are the same counts as the local run.
+    - §4 is complete. Feature 017 was test data, so it was then removed from `main` by revert (branch
+      `remove-017-test-feature`) with the operator's OK, and #88 was cleaned up.
+  - **Still open**: §5
     (`branch_changed`), §6 (no Spec Kit) and §7 (server absent). `ci-smoke`'s §2 artefacts (item #39, branch
     `001-smoke-test-summary`) were deleted on 2026-11-28 with the operator's OK
 - [x] T082a **Record the test count**: `node scripts/backlog.mjs record-tests --spec specs/016-pdlc-spec-intake --point close-out`
