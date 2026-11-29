@@ -62,7 +62,7 @@ Most of these were measured in MovieCollectionManager, using the same tools BELA
   script needs TAP.
 - **`pnpm nx run <target>` hides the task's own output unless `--output-style=static`.** In its default style Nx
   prints only its run summary into a pipe ("Re-run with --output-style=static to inline logs", run duration, cache),
-  so `| tail` or a grep for `ℹ tests` finds nothing, and a lint failure or the test counts never show. Measured
+  so `| tail` or a grep for `ℹ tests` finds nothing and the test counts never show. Measured
   2026-11-29 in feature 016: this was blamed on RTK and worked around with `rtk proxy`, but under RTK the same run with
   `--output-style=static` kept every `ℹ tests/pass/fail/skipped` line. Pass `--output-style=static`; `rtk proxy` is
   not needed for it, and it costs RTK's compression.
