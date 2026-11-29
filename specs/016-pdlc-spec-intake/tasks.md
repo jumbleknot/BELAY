@@ -969,7 +969,7 @@ FR-036.
   - **Done when**: all exit 0, with 0 skipped (watch the skip count)
   - **Done 2026-11-28**: both lints clean; `scripts:test` 1654 passed, 0 failed, 0 skipped, 0 todo; `pdlc:test` 389
     passed, 0 failed, 0 skipped; `pdlc:integration` 21 passed, 0 failed, 0 skipped; the overrides gate passed
-- [ ] T082 Run [quickstart.md](quickstart.md) §2 to §7 on the workstation and BELAY after the bundle is rebuilt and
+- [x] T082 Run [quickstart.md](quickstart.md) §2 to §7 on the workstation and BELAY after the bundle is rebuilt and
   re-uploaded. §4 (merge) and §7 (server absent) complete only after this PR merges and with the next proposal; record
   them on the backlog item that tracks this feature's acceptance.
   - **Done when**: each section's expected outcome is observed and noted with its date. Note the observed
@@ -1129,8 +1129,18 @@ FR-036.
     tasks carry a Verify RED checkpoint. `rtk gain`: **15.0%** (178.1K of 1.2M tokens over 2652 commands), below the
     80% target; most commands in this feature's sessions ran through `rtk proxy` or `node`, which RTK does not
     compress
-  - **Still open**: SC-009's proposal half (a pane edit of a proposal reaching the saved issue was not noted on its own)
-    and the `rtk gain` target. `ci-smoke`'s §2 artefacts (item #39, branch
+  - **Observed 2026-11-29 (SC-009, proposal half, on `ci-smoke`)**: the operator edited proposal item #46 in the pane
+    and asked the session to publish; the change showed on the forge (#46's timeline: the priority moved p3 → p2 at
+    16:56:33Z with the body edit). SC-009 holds for both documents. #46 was a closed issue left by that day's
+    `pdlc:integration-forge` run, reopened for the check
+  - **Accepted 2026-11-29 (`rtk gain`)**: the operator accepted 15.0% against the 80% target. Correction to the reason
+    given: RTK did not hide test counts in these sessions. Nx's default output style did (it prints only its own
+    summary into a pipe); `--output-style=static` alone shows the counts under RTK, measured on `pdlc:integration`
+    (21/0/0/0). The `rtk proxy` used as a workaround also switched compression off, which is most of the low figure.
+    Recorded in `openwiki/gotchas/instrument-traps.md`
+  - **Done 2026-11-29**: §2 to §7 observed and dated above. `start_spec`: 2.5 to 3.0 s over four runs (T068) and 2856
+    ms at close-out, live forge, against the 30 s target; the workstation run was not timed separately. `feature-merged`
+    10 s (§4: 23:35:07–23:35:17Z) against the one-minute target; the `guardrails` outcomes step 0 s `ci-smoke`'s §2 artefacts (item #39, branch
     `001-smoke-test-summary`) were deleted on 2026-11-28 with the operator's OK
 - [x] T082a **Record the test count**: `node scripts/backlog.mjs record-tests --spec specs/016-pdlc-spec-intake --point close-out`
   after the last code commit. Expected: counts printed, "not an open proposal (#91 is closed); nothing posted", exit 0.
@@ -1234,7 +1244,7 @@ Before marking `016-pdlc-spec-intake` complete, verify every success criterion f
 - [x] **SC-007**: zero server commits on the default branch; zero other branches (T022, T032, T045)
 - [x] **SC-008**: server absent → the VS Code route moves through every stage; lint and test pass with no skip
   (quickstart §7; T069)
-- [ ] **SC-009**: a chat edit and a pane edit of each document reach the saved proposal and committed spec
+- [x] **SC-009**: a chat edit and a pane edit of each document reach the saved proposal and committed spec
   (quickstart §2 step 3; T060)
 - [x] **SC-010**: the created count matches `count-repo-metrics.mjs` at the merge and its parent, the outcomes match
   the `guardrails` log, and no second test run happened (quickstart §4; T050, T051)
@@ -1245,4 +1255,5 @@ Before marking `016-pdlc-spec-intake` complete, verify every success criterion f
 - [x] `pnpm nx run pdlc:integration-forge`: operator-run, passes, 0 skipped
 - [x] `pnpm nx run pdlc:lint` and `pnpm nx run scripts:lint`: no errors
 - [x] `pnpm nx run scripts:test`: passes
-- [ ] `rtk gain`: above 80% token compression confirmed (run last). **Measured 15.0% on 2026-11-29: not met** (T082 notes)
+- [x] `rtk gain`: above 80% token compression confirmed (run last). **Measured 15.0% on 2026-11-29, below target;
+  accepted by the operator** (T082 notes give the cause)
