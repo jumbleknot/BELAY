@@ -19,8 +19,11 @@
 // The proposal is the one `Proposal #<n>` on the **Input** line of the merged branch's spec at the merge commit. The
 // folder is found by scripts/lib/spec-for-branch.mjs (feature 020): the folder named after the branch's last segment,
 // else the one sharing its feature number, so every branch of a feature shipped in several pull requests reaches it.
-// The pull request's title marker decides what the merge does (020, MCM's convention): `[Partial Feature]` posts one
-// "partly merged" comment and leaves the proposal open; `[Full Feature]`, or no marker, closes it.
+// The pull request's title marker (scripts/lib/title-marker.mjs) decides what the merge does: `[Full Feature]` closes
+// the proposal. `[Partial Feature]` posts one "partly merged" comment and leaves it open, and so does a title with
+// neither marker (feature 023, MCM's rule, adopted 2026-11-30: a forgotten marker must never close a proposal early).
+// `forge-pr.mjs open` refuses an unmarked title for a proposal's branch, so the closing pull request is deliberate.
+// The `pdlc-partial` tag is read only here, for idempotency; no pdlc tool reads it.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -32,6 +35,7 @@ import { isMain } from './lib/is-main.mjs';
 import { findProposalNumbers } from './lib/proposal-marker.mjs';
 import { specForBranch } from './lib/spec-for-branch.mjs';
 import { STAGE_LABELS, renderTrailer, stageFromLabels } from './lib/stage-trailer.mjs';
+import { titleMarker } from './lib/title-marker.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CONFIG = join(REPO_ROOT, 'scripts', 'feature-merged.config.json');
@@ -40,15 +44,8 @@ const MERGED = STAGE_LABELS.merged;
 // The marker parser is shared with backlog.mjs record-tests (scripts/lib/proposal-marker.mjs).
 export { findProposalNumbers };
 
-/** 'partial' | 'full' | 'none': the marker at the END of a pull request title, ignoring case (feature 020, R2). */
-export function titleMarker(title) {
-  const t = String(title ?? '').trim().toLowerCase();
-  if (t.endsWith('[partial feature]')) return 'partial';
-  if (t.endsWith('[full feature]')) return 'full';
-  return 'none';
-}
-
-const NO_MARKER_LINE = 'The pull request\'s title had no [Full Feature] or [Partial Feature] marker, so this merge was taken as the whole feature.';
+// The title-marker rule is shared with forge-pr.mjs open (scripts/lib/title-marker.mjs).
+export { titleMarker };
 
 const names = (issue) => (issue.labels ?? []).map((l) => l.name);
 const short = (sha) => String(sha).slice(0, 7);
@@ -136,11 +133,13 @@ export function createFeatureMerged({ request, git, measure, log, tokens, defaul
         let from;
         try { from = stageFromLabels(labels); } catch (e) { log(`feature-merged: warning: proposal #${number}: ${e.message}; nothing written`); return 0; }
         const marker = titleMarker(pr.title);
-        if (marker === 'partial') {
+        if (marker !== 'full') {
           const tag = `<!-- pdlc-partial: sha=${sha} -->`;
+          const by = `Partly merged into \`${defaultBranch}\` in ${short(sha)} by pull request #${pr.number} from branch \`${pr.branch}\``;
           const partial = [
-            `Partly merged into \`${defaultBranch}\` in ${short(sha)} by pull request #${pr.number} from branch \`${pr.branch}\` ([Partial Feature]).`,
-            'The proposal stays open; it closes when a pull request whose title ends in `[Full Feature]` merges.',
+            ...(marker === 'partial'
+              ? [`${by} ([Partial Feature]).`, 'The proposal stays open; it closes when a pull request whose title ends in `[Full Feature]` merges.']
+              : [`${by}.`, 'The pull request\'s title had neither [Full Feature] nor [Partial Feature], so the proposal stays open; it closes when a pull request whose title ends in `[Full Feature]` merges.']),
             '',
             tag,
           ].join('\n');
@@ -156,7 +155,6 @@ export function createFeatureMerged({ request, git, measure, log, tokens, defaul
           '',
           createdLine(sha),
           '',
-          ...(marker === 'none' ? [NO_MARKER_LINE, ''] : []),
           'Suite outcomes follow from this commit\'s `guardrails` run. If none follows, that run was cancelled or did not report.',
           '',
           renderTrailer({ stage: 'merged', branch: pr.branch, spec: specFolder }),

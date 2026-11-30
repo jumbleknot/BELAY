@@ -957,7 +957,8 @@ const COMMANDS = {
     const c = connect({ write: true, intendedRepo: opts.repo });
     let result;
     try { result = await moveProposalStage(forgePort(c), { number: n, target, branch: opts.branch, spec }); } catch (e) { throw refused(e); }
-    const status = result.status === 'already' ? `already ${target}` : `moved to ${target}`;
+    // `resumed` (feature 023): an earlier run posted the comment and stopped; this one made the missing label writes.
+    const status = result.status === 'already' ? `already ${target}` : result.status === 'resumed' ? `finished the move to ${target}` : `moved to ${target}`;
     emit(opts.json ? JSON.stringify({ number: n, stage: target, branch: opts.branch, spec: `${spec}/`, status }) : `proposal #${n} ${status} (branch ${opts.branch}, ${spec}/)`);
   },
 

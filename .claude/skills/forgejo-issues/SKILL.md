@@ -110,8 +110,8 @@ hook moves the proposal to in engineering, which locks the spec from Claude Desk
 
 **Closing**: a proposal closes only when its feature branch merges into `main`. The `feature-merged` workflow
 comments (with the tests the feature created), swaps the label to `status/merged` and closes it. A feature shipped in
-several pull requests marks each title: `[Partial Feature]` leaves the proposal open with a "partly merged" comment,
-`[Full Feature]` (or no marker) closes it; every branch sharing the feature's number reaches its spec; `guardrails` adds the
+several pull requests marks each title: `[Partial Feature]` (or no marker) leaves the proposal open with a "partly merged"
+comment, `[Full Feature]` closes it, and `forge-pr.mjs open` refuses an unmarked title on a proposal's branch; every branch sharing the feature's number reaches its spec; `guardrails` adds the
 suite's outcomes. **Never close a proposal any other way**: not `update --state closed`, not the web UI, and never a
 stage-label change by hand. A spec withdrawn from Claude Desktop goes back to ready or draft and its branch is never
 reused. Proposals closed before feature 016 (under its old close-on-spec rule) stay closed.

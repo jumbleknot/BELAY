@@ -163,6 +163,27 @@ test('020 US3-AC3: a configured branch_prefix or branch_template silences the nu
   }
 });
 
+// Feature 023 (backlog item #124, item 3): a repository that patched Spec Kit's branch script declares it.
+test('023 US4-AC1: pdlc_numbering_patched: true silences the numbering warning, and the branches are not listed', async () => {
+  for (const config of ['branch_numbering: sequential\npdlc_numbering_patched: true\n', "pdlc_numbering_patched: 'true'   # MCM feature 108\n"]) {
+    const r = rig({ labels: REQUIRED, form: MASTER });
+    r.forge.state.files[`belay:${GIT_CONFIG}`] = config;
+    r.forge.state.branches = ['chore/1129-security-cadence'];
+    assert.deepEqual(codes(await r.check.check({ repo: 'BELAY' })), [], config);
+  }
+});
+
+test('023 US4-AC2: the declaration set to false, or absent, still warns, and the warning names the declaration', async () => {
+  for (const config of ['pdlc_numbering_patched: false\n', 'pdlc_numbering_patched:\n', 'branch_numbering: sequential\n']) {
+    const r = rig({ labels: REQUIRED, form: MASTER });
+    r.forge.state.files[`belay:${GIT_CONFIG}`] = config;
+    r.forge.state.branches = ['chore/1129-security-cadence'];
+    const res = await r.check.check({ repo: 'BELAY' });
+    assert.deepEqual(codes(res), ['numbered_branches_unscoped'], config);
+    assert.match(res.warnings[0].message, /pdlc_numbering_patched: true/);
+  }
+});
+
 test('020 US3-AC4: branches that cannot be listed are reported as not checked, never as clean', async () => {
   const r = rig({ labels: REQUIRED, form: MASTER });
   r.forge.state.branchesAnswer = { status: 403, body: { message: 'token lacks read:repository' } };

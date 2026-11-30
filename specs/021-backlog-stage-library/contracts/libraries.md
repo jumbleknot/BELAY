@@ -1,5 +1,8 @@
 # Contract: feature 021 libraries
 
+> **Amended by feature 023** (`specs/023-adopter-followups/contracts/changes.md`): `moveProposalStage` can return
+> `resumed`, and `testCountBody`/`postTestCount` take an optional `detail`.
+
 ## `scripts/lib/proposal-stage.mjs`
 
 `moveProposalStage(port, { number, target, branch, spec })`, `spec` like `specs/NNN-slug` (no trailing slash):

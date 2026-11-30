@@ -289,9 +289,14 @@ test('020: the marker is read at the end of the title only, ignoring case and tr
   const partial = world({ title: 'x [partial feature]  ' });
   await partial.fm.close({ sha: MERGE });
   assert.equal(partial.state.issue.state, 'open');
+  // A marker that is not at the end is no marker: since 023 that leaves the proposal open too, saying neither was there.
   const middle = world({ title: '[Partial Feature] then more words' });
   await middle.fm.close({ sha: MERGE });
-  assert.equal(middle.state.issue.state, 'closed');
+  assert.equal(middle.state.issue.state, 'open');
+  assert.match(middle.state.comments.at(-1).body, /had neither \[Full Feature\] nor \[Partial Feature\]/);
+  const full = world({ title: 'x [FULL feature] ' });
+  await full.fm.close({ sha: MERGE });
+  assert.equal(full.state.issue.state, 'closed');
 });
 
 test('020 US1-AC3: [Full Feature] closes with today\'s comment', async () => {
@@ -301,14 +306,22 @@ test('020 US1-AC3: [Full Feature] closes with today\'s comment', async () => {
   assert.equal(w.state.issue.state, 'closed');
 });
 
-test('020 US1-AC4: no marker closes as today, and the closing comment says the title had none', async () => {
+// 023 US1-AC1 replaces 020 US1-AC4 (no marker closed): the maintainer adopted MCM's rule (backlog item #124, item 1).
+test('023 US1-AC1: no marker posts one partly-merged comment saying neither marker was there, changes no label, does not close; a re-run posts nothing', async () => {
   for (const pullApi of [true, false]) {
     const w = world({ pullApi, title: 'Feature 017' });
     assert.equal(await w.fm.close({ sha: MERGE }), 0);
-    assert.equal(w.state.issue.state, 'closed');
-    const body = w.state.comments.at(-1).body;
-    assert.match(body, /The pull request's title had no \[Full Feature\] or \[Partial Feature\] marker, so this merge was taken as the whole feature\./);
-    assert.ok(body.endsWith(`<!-- pdlc-stage: stage=merged branch=${BRANCH} spec=${SPEC_FOLDER} -->`));
+    assert.deepEqual(w.state.writes.map((x) => `${x.method} ${x.path.replace('/repos/op/BELAY', '')}`), ['POST /issues/42/comments'], `pullApi=${pullApi}`);
+    assert.equal(w.state.comments.at(-1).body, [
+      `Partly merged into \`main\` in 9999999 by pull request #77 from branch \`${BRANCH}\`.`,
+      'The pull request\'s title had neither [Full Feature] nor [Partial Feature], so the proposal stays open; it closes when a pull request whose title ends in `[Full Feature]` merges.',
+      '',
+      `<!-- pdlc-partial: sha=${MERGE} -->`,
+    ].join('\n'));
+    assert.equal(w.state.issue.state, 'open');
+    assert.ok(w.state.issue.labels.some((l) => l.name === 'status/in-engineering'));
+    assert.equal(await w.fm.close({ sha: MERGE }), 0);
+    assert.equal(w.state.writes.length, 1, 'the re-run wrote nothing');
   }
 });
 

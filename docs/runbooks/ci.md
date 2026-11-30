@@ -204,9 +204,10 @@ merge, on every push to `main`, on the `belay` runner, in at most 5 minutes, and
   reads the one `Proposal #<n>` on the Input line of the branch's spec. The spec folder is the one named after the
   branch, else the one sharing its feature number (`scripts/lib/spec-for-branch.mjs`, feature 020), so every branch of
   a feature shipped in several pull requests reaches it; two candidates are refused. No marker: one log line, exit 0.
-- **The title marker** decides what the merge does (feature 020). A title ending in `[Partial Feature]` posts one
-  "partly merged" comment and leaves the proposal open, labels unchanged. `[Full Feature]` closes it. No marker also
-  closes it, and the closing comment says the title had none.
+- **The title marker** decides what the merge does (`scripts/lib/title-marker.mjs`). `[Full Feature]` closes the
+  proposal. `[Partial Feature]` posts one "partly merged" comment and leaves it open, labels unchanged; so does a title
+  with **neither** marker, and its comment says so (feature 023, MCM's rule: a forgotten marker never closes a proposal
+  early). `forge-pr.mjs open` refuses an unmarked title on a branch whose spec comes from a proposal.
 - It counts the test declarations the feature created: `count-repo-metrics.mjs` at the merge commit minus its first
   parent (the checkout is `fetch-depth: 2`). A count it cannot read is written `unknown` with its reason, never 0.
 - On a close, it posts the closing comment, swaps the issue's stage label to `status/merged`, and closes it. Comment first, so a
@@ -304,7 +305,9 @@ node scripts/forge-pr.mjs merge <n> --expect-head "$(git rev-parse HEAD)"       
 ```
 
 A pull request that ships part of a proposal's feature ends its title with `[Partial Feature]`, and the one that
-finishes it with `[Full Feature]`; see [the feature-merged workflow](#the-feature-merged-workflow).
+finishes it with `[Full Feature]`; see [the feature-merged workflow](#the-feature-merged-workflow). `open` refuses a
+title with neither when the branch's spec comes from a proposal (feature 023): an unmarked merge would leave the
+proposal open.
 
 ### `ci-status.mjs` (reads, `FORGE_TOKEN`)
 
