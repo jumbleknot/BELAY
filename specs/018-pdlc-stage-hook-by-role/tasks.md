@@ -134,16 +134,18 @@ Commands run from `mcp-servers/pdlc/` unless stated. Node's own flags go **befor
   `pdlc:test`, `pdlc:integration` (all `--output-style=static`). Read the skip count, not only the exit code.
   - **Result**: `scripts:lint` ok; `scripts:test` 1665/1665, 0 skipped; `pdlc:lint` ok; `pdlc:test` 422/422, 0
     skipped (418 before plus 4 new); `pdlc:integration` 21/21, 0 skipped. `node scripts/wiki-refresh.mjs --stale` is clean.
-- [ ] T014 **Record the test count**: run, from the repository root,
+- [x] T014 **Record the test count**: run, from the repository root,
   `node scripts/backlog.mjs record-tests --spec specs/018-pdlc-stage-hook-by-role --point close-out`, and record the
   count, the delta and the exit code here.
-- [ ] T015 **Open the PR** from a real branch (`openwiki/runbooks/ci.md`):
+  - **Recorded**: 1997 test declarations at `a65bf45`, 1993 at the merge base `a90584f` (+4), exit 0, nothing posted
+    (not from a proposal)
+- [x] T015 **Open the PR** from a real branch (`openwiki/runbooks/ci.md`):
   1. `git push origin HEAD:018-pdlc-stage-hook-by-role`
   2. `node scripts/forge-pr.mjs open --head 018-pdlc-stage-hook-by-role --title "…" --body-file <file>`
   3. `node scripts/ci-status.mjs watch --pr <n>`, until it exits 0
   4. `node scripts/forge-pr.mjs merge <n> --expect-head <full sha>` (only when the maintainer asks)
 
-  Tick this task in the branch's last commit and quote the branch and the PR number. CI evidence goes in the PR's
+  Tick this task in the branch's last commit and quote the branch and the PR number. **Opened**: branch `018-pdlc-stage-hook-by-role`, PR #113. CI evidence goes in the PR's
   closing comment, never here.
 
 ---
