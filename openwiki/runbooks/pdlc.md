@@ -4,8 +4,8 @@ title: The pdlc server — proposal intake from Claude Desktop
 description: How the pdlc operator-tool MCP server lets a Claude Desktop session on the workstation file and refine feature proposals as forge issues, write each one's spec with the repository's own Spec Kit and publish it on a feature branch, and show a proposal or spec in the right-hand pane — the default branch read-only, building and installing the .mcpb with its four settings, the dedicated pdlc token and its two scopes (write:repository since feature 016), the measured host facts, the skill update rule, the audit trail in the host's stderr log joined to the forge timeline by correlation_id, the refusal codes, and the hand-off that makes another repository (MCM) accept proposals and specs.
 tags: [pdlc, mcp, claude-desktop, proposals, runbook]
 resource: docs/runbooks/pdlc.md
-resource-sha256: 569bcea17d6ea64972f3aab150d45f2fcd2b43c0d1e2a0859588413d60fd7b96
-timestamp: 2026-11-30T11:58:02.826Z
+resource-sha256: 1fb0d6d283aca0fb762163c536e9e49f80efb4007972af350b425f9c11b5d17f
+timestamp: 2026-11-30T12:04:34.054Z
 ---
 
 # The pdlc server — proposal intake from Claude Desktop
@@ -78,3 +78,7 @@ Full detail is in [docs/runbooks/pdlc.md](../../docs/runbooks/pdlc.md).
   hand-off guide lists the traps MCM hit adopting the intake (#116). An adopter imports the stage change and the
   test-count comment (`scripts/lib/proposal-stage.mjs`, `proposal-test-count.mjs`, feature 021) instead of porting
   them, passing its own forge access.
+- **`check_setup` also verifies the copied contract libraries and fixtures** (feature 022, server 0.2.10) against
+  `mcp-servers/pdlc/contract/library-files.json` (sha256, line endings normalised): `contract_files` lists each as in
+  step, missing, out of step or unchecked, with a warning that never changes `ok`. In BELAY, changing a listed file
+  fails `pdlc:test` until `node mcp-servers/pdlc/scripts/contract-manifest.mjs --write` regenerates the list.

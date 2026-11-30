@@ -14,9 +14,16 @@ const MASTER = readFileSync(new URL('../../contract/proposal.yaml', import.meta.
 const MASTER_LABELS = JSON.parse(readFileSync(new URL('../../contract/proposal-labels.json', import.meta.url), 'utf8'));
 const REQUIRED = MASTER_LABELS.map((l) => l.name).filter((n) => n !== 'status/bot-managed');
 
-function rig({ labels, form, inEffect = true, branch = 'main' }) {
+// Feature 022: the contract files an adopter copies. The rig seeds in-step copies (BELAY's own) unless copies: false.
+const LIST = JSON.parse(readFileSync(new URL('../../contract/library-files.json', import.meta.url), 'utf8'));
+const PATHS = LIST.files.map((f) => f.path);
+const BELAY_COPY = (path) => readFileSync(new URL(`../../../../${path}`, import.meta.url), 'utf8');
+const IN_STEP = { in_step: PATHS, missing: [], out_of_step: [], unchecked: [] };
+
+function rig({ labels, form, inEffect = true, branch = 'main', copies = true }) {
   const forge = fakeForge({ labels });
   forge.state.repos[0].default_branch = branch;
+  if (copies) for (const p of PATHS) forge.state.files[`belay:${p}`] = BELAY_COPY(p);
   if (form !== undefined) forge.state.files[`belay:${FORM_PATH}`] = form;
   // Measured 2026-11-25: issue_templates answers file_name as the FULL path in the repository.
   if (inEffect) forge.state.templates.belay = [{ name: 'Backlog item', file_name: '.forgejo/issue_template/backlog-item.yaml' }, { name: 'Proposal', file_name: '.forgejo/issue_template/proposal.yaml' }];
@@ -27,9 +34,12 @@ function rig({ labels, form, inEffect = true, branch = 'main' }) {
 }
 
 test('nothing set up: every required label is missing, the form is missing, ok false, and nothing is created', async () => {
-  const r = rig({ labels: ['type/bug'], form: undefined, inEffect: false });
+  const r = rig({ labels: ['type/bug'], form: undefined, inEffect: false, copies: false });
   const res = await r.check.check({ repo: 'belay' });
-  assert.deepEqual(res, { repo: 'BELAY', ok: false, default_branch: 'main', missing_labels: REQUIRED, form: 'missing', fix_hint: FIX_HINT, default_branch_protected: 'unknown', warnings: [] });
+  const { warnings, ...rest } = res;
+  assert.deepEqual(rest, { repo: 'BELAY', ok: false, default_branch: 'main', missing_labels: REQUIRED, form: 'missing', fix_hint: FIX_HINT, default_branch_protected: 'unknown',
+    contract_files: { in_step: [], missing: PATHS, out_of_step: [], unchecked: [] } });
+  assert.deepEqual(warnings.map((w) => w.code), ['contract_files_out_of_step']);
   assert.deepEqual(r.forge.writes(), []);
 });
 
@@ -70,7 +80,7 @@ test('bytes that differ from the master are out_of_step; CRLF-only differences a
 
 test('all set up: ok true, fix_hint null', async () => {
   const r = rig({ labels: [...REQUIRED, 'type/bug'], form: MASTER });
-  assert.deepEqual(await r.check.check({ repo: 'BELAY' }), { repo: 'BELAY', ok: true, default_branch: 'main', missing_labels: [], form: 'ok', fix_hint: null, default_branch_protected: 'unknown', warnings: [] });
+  assert.deepEqual(await r.check.check({ repo: 'BELAY' }), { repo: 'BELAY', ok: true, default_branch: 'main', missing_labels: [], form: 'ok', fix_hint: null, default_branch_protected: 'unknown', warnings: [], contract_files: IN_STEP });
 });
 
 test('over the protocol, ok:false is a normal result, not isError', async () => {
@@ -167,4 +177,41 @@ test('020: a clean repository has no warnings, and nothing is written', async ()
   const res = await r.check.check({ repo: 'BELAY' });
   assert.deepEqual(res.warnings, []);
   assert.deepEqual(r.forge.writes(), []);
+});
+
+// Feature 022 (contracts/check-setup-contract-files.md): the copied contract files, compared with contract/library-files.json.
+test('022 US1-AC1: every copy in step: all listed in in_step, no warning', async () => {
+  const res = await rig({ labels: REQUIRED, form: MASTER }).check.check({ repo: 'BELAY' });
+  assert.deepEqual(res.contract_files, IN_STEP);
+  assert.deepEqual(res.warnings, []);
+});
+
+test('022 US1-AC2: a changed copy and a missing copy are named, with one warning; ok unchanged', async () => {
+  const r = rig({ labels: REQUIRED, form: MASTER });
+  r.forge.state.files['belay:scripts/lib/stage-trailer.mjs'] += '\n// local edit\n';
+  delete r.forge.state.files['belay:scripts/lib/proposal-stage.mjs'];
+  const res = await r.check.check({ repo: 'BELAY' });
+  assert.deepEqual(res.contract_files.out_of_step, ['scripts/lib/stage-trailer.mjs']);
+  assert.deepEqual(res.contract_files.missing, ['scripts/lib/proposal-stage.mjs']);
+  assert.equal(res.contract_files.in_step.length, PATHS.length - 2);
+  assert.deepEqual(res.warnings.map((w) => w.code), ['contract_files_out_of_step']);
+  assert.match(res.warnings[0].message, /scripts\/lib\/stage-trailer\.mjs/);
+  assert.match(res.warnings[0].message, /scripts\/lib\/proposal-stage\.mjs/);
+  assert.match(res.warnings[0].message, /copy BELAY's current file/i);
+  assert.equal(res.ok, true);
+});
+
+test('022 US1-AC3: a copy that differs only in line endings is in step', async () => {
+  const r = rig({ labels: REQUIRED, form: MASTER });
+  r.forge.state.files['belay:scripts/lib/proposal-marker.mjs'] = BELAY_COPY('scripts/lib/proposal-marker.mjs').replace(/\n/g, '\r\n');
+  const res = await r.check.check({ repo: 'BELAY' });
+  assert.deepEqual(res.contract_files, IN_STEP);
+});
+
+test('022: a copy whose read is refused is unchecked, never in step', async () => {
+  const r = rig({ labels: REQUIRED, form: MASTER });
+  r.forge.state.refuseRaw = 'scripts/lib/spec-for-branch.mjs';
+  const res = await r.check.check({ repo: 'BELAY' });
+  assert.deepEqual(res.contract_files.unchecked, ['scripts/lib/spec-for-branch.mjs']);
+  assert.deepEqual(res.warnings.map((w) => w.code), ['contract_files_out_of_step']);
 });

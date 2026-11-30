@@ -75,6 +75,8 @@ The contract test reads `tools/list` over the real protocol and fails on any dif
   `status/bot-managed` is never required. Feature 016 adds `default_branch_protected`; feature 020 adds
   `warnings: [{code, message}]` (`feature_json_tracked`, `numbered_branches_unscoped`, `branches_unchecked`), always
   present and never changing `ok` ([020 contract](../../020-adopter-spec-resolution/contracts/merge-plan-and-setup.md)).
+  Feature 022 adds `contract_files: {in_step, missing, out_of_step, unchecked}` and the warning
+  `contract_files_out_of_step` ([022 contract](../../022-contract-file-checksums/contracts/check-setup-contract-files.md)).
 
 ### `list_proposals`
 

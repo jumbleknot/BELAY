@@ -313,7 +313,7 @@ FR-026, 016 FR-033). It states what the target must do. BELAY's own adoption is 
 ### Before starting in the target
 
 1. Features 014 and 016 have merged in BELAY, so the master form, labels and trailer are final.
-2. The `pdlc` server 0.2.9 or later is installed (above), with the `write:repository` token, and the full loop has been proven
+2. The `pdlc` server 0.2.10 or later is installed (above), with the `write:repository` token, and the full loop has been proven
    on BELAY ([016 quickstart](../../specs/016-pdlc-spec-intake/quickstart.md) §2 to §4).
 3. The target's default branch is protected (no direct push): `check_setup` reports `default_branch_protected: true`.
    The server relies on the forge to refuse a push to it.
@@ -388,8 +388,8 @@ FR-026, 016 FR-033). It states what the target must do. BELAY's own adoption is 
 
 ### Confirm the hand-off
 
-1. In Claude Desktop, run `check_setup` for the target: `ok: true`, `default_branch_protected: true`, and `warnings`
-   empty (or each one understood). Run
+1. In Claude Desktop, run `check_setup` for the target: `ok: true`, `default_branch_protected: true`, `warnings`
+   empty (or each one understood), and every file in `contract_files.in_step`. Run
    `check_spec_kit`: `supported`.
 2. File a proposal into the target from Claude Desktop and confirm it as ready.
 3. Start its spec, clarify it, and approve it: the issue shows `spec in progress`, then `ready to plan` with a link to
@@ -405,6 +405,14 @@ FR-026, 016 FR-033). It states what the target must do. BELAY's own adoption is 
 
 ### Keeping in step
 
-When BELAY's master form or labels change, `check_setup` reports the target's copy as `out_of_step`. The copy is
-refreshed by hand in a pull request in the target. A change to the trailer or the transition table changes BELAY's
-fixtures first; copy them across in the same way.
+When BELAY's master form changes, `check_setup` reports the target's copy as `out_of_step`; a new label shows in
+`missing_labels`. The copy is refreshed by hand in a pull request in the target.
+
+**The copied libraries and fixtures are checked too** (feature 022, server 0.2.10). `check_setup` compares each file
+listed in `mcp-servers/pdlc/contract/library-files.json` (the six `scripts/lib/` contract libraries and the three
+stage-trailer fixtures) at the same path on the target's default branch, by sha256 with line endings normalised, and
+reports it in `contract_files` as `in_step`, `missing`, `out_of_step` or `unchecked` (the read was refused). Any file
+not in step adds the warning `contract_files_out_of_step`; `ok` is unchanged. **To fix it**, copy BELAY's current file
+to the same path in the target, in a pull request there. **In BELAY**, a change to a listed file fails `pdlc:test`
+until the list is regenerated with `node mcp-servers/pdlc/scripts/contract-manifest.mjs --write` (`--check` only
+reports); add a file adopters must copy to `CONTRACT_FILES` in that script and to the table above.
