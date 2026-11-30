@@ -15,12 +15,25 @@ import { join } from 'node:path';
 import { Refusal } from './refusal.mjs';
 import { SECTION_IDS } from './tool-contract.mjs';
 import { stageFromLabels } from './stages.mjs';
+import { sha256 } from './spec-lifecycle.mjs';
 
 const LOCKED = new Set(['in-engineering', 'merged']);
 const REF = /^[A-Za-z0-9_-]{1,64}$/;
 const names = (issue) => (issue.labels ?? []).map((l) => l.name);
 const hash = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const pick = (sections) => Object.fromEntries(SECTION_IDS.map((id) => [id, String(sections?.[id] ?? '')]));
+
+/**
+ * A spec's files as the pane shows them (feature 019; contracts/start-and-pane.md). While spec.md is still exactly what
+ * start_spec wrote (the unfilled template), it is sent as `drafting` with no content, so the author never reads the
+ * scaffold as if it were the spec. A state written before 0.2.8 has no fingerprint, and nothing is masked. The revision
+ * is the folder's real one, so the page reloads the moment the first draft lands. get_spec never masks.
+ */
+export function paneFiles(state, list) {
+  const scaffold = state?.scaffold_sha256;
+  if (typeof scaffold !== 'string') return list;
+  return list.map((f) => (f.path === 'spec.md' && sha256(f.content) === scaffold ? { path: f.path, content: '', drafting: true } : f));
+}
 
 /**
  * @param {{allowlist: object, proposals: object, localCopy: object, worktree: object, files: object, cloneRoot: string, randomId?: () => string}} deps
@@ -89,7 +102,7 @@ export function createDocumentPane({ allowlist, proposals, localCopy, worktree, 
         if (!Number.isInteger(number)) throw new Refusal('invalid_input', 'show_document on a spec needs its proposal number');
         const { repo, state, stage, specDir } = await specOf(repoArg, number);
         const { files: list, revision } = await files.read({ worktree: state.worktree_path, specDir });
-        return { repo: repo.name, kind, ref: number, branch: state.branch, revision, read_only: LOCKED.has(stage) || stage !== 'spec-in-progress', document: { files: list } };
+        return { repo: repo.name, kind, ref: number, branch: state.branch, revision, read_only: LOCKED.has(stage) || stage !== 'spec-in-progress', document: { files: paneFiles(state, list) } };
       }
       const ref = Number.isInteger(number) ? String(number) : (draftIdArg ?? randomId());
       const { repo, closed: readOnly } = await proposalRepo(repoArg, ref);
@@ -168,7 +181,7 @@ export function createDocumentPane({ allowlist, proposals, localCopy, worktree, 
         const number = Number(ref);
         const { repo, state, stage, specDir } = await specOf(repoArg, number);
         const { files: list, revision } = await files.read({ worktree: state.worktree_path, specDir });
-        return { repo: repo.name, kind, ref: number, revision, read_only: LOCKED.has(stage) || stage !== 'spec-in-progress', document: { files: list } };
+        return { repo: repo.name, kind, ref: number, revision, read_only: LOCKED.has(stage) || stage !== 'spec-in-progress', document: { files: paneFiles(state, list) } };
       }
       const at = follow(await allowlist.resolve(repoArg), ref);
       const { repo, closed: readOnly } = await proposalRepo(repoArg, at);

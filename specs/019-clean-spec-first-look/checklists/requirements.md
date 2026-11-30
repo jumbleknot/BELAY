@@ -1,4 +1,4 @@
-# Specification Quality Checklist: The A clean spec from the first look
+# Specification Quality Checklist: A clean spec from the first look
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-11-30

@@ -7,6 +7,7 @@
 // the model's calls and the pane's calls are served by different server processes (research R9, measured). Every
 // stage change goes through the transition table (FR-023) and posts its comment, with the trailer, BEFORE the label
 // swap, so a failure between the two leaves a record that says what was meant (contracts/backlog-stage-cli.md).
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Refusal } from './refusal.mjs';
@@ -20,13 +21,17 @@ const IN_PROGRESS = new Set(['spec-in-progress', 'ready-to-plan']);
 
 const names = (issue) => (issue.labels ?? []).map((l) => l.name);
 const day = (d) => d.toISOString().slice(0, 10);
+/** The fingerprint of a file's content, as the pane compares it (document-pane.mjs `paneFiles`). */
+export const sha256 = (text) => createHash('sha256').update(String(text), 'utf8').digest('hex');
 
 /**
- * The repository's spec template with what the specify step would fill at once: the Input line (FR-003, the VS Code
- * route's pick-up convention), the branch and the date. Everything else is left for the session to write.
+ * The repository's spec template with what the specify step would fill at once: the Input line (FR-003), the branch and
+ * the date. Everything else is left for the session to write. The Input line names the proposal and nothing more
+ * (feature 019): its body stays on the proposal, and start_spec hands it to the session instead, so a spec never carries
+ * a second copy whose headings read as spec sections. The stage hooks read only `Proposal #<n>` from this line.
  */
-export function fillTemplate(template, { number, title, body, branch, date }) {
-  const input = `Proposal #${number}: ${title}\n\n${String(body ?? '').trim()}`;
+export function fillTemplate(template, { number, title, branch, date }) {
+  const input = `Proposal #${number}: ${title}`;
   return String(template)
     .replace('$ARGUMENTS', () => input)
     .replace('`[###-feature-name]`', () => `\`${branch}\``)
@@ -175,15 +180,18 @@ export function createSpecLifecycle({ forge, allowlist, proposals, localCopy, sp
       const prep = await specKit.prepare({ repo, copyPath, shortName, script: kit.script });
       const specDir = `specs/${prep.branch.split('/').pop()}`;
       const state = await worktree.create({ repo, copyPath, number, branch: prep.branch, specDir, withdrawn, proposalUpdatedAt: issue.updated_at, sessionsAtStart: 0 });
-      const content = fillTemplate(prep.template, { number, title: issue.title, body: issue.body, branch: prep.branch, date: day(now()) });
+      const content = fillTemplate(prep.template, { number, title: issue.title, branch: prep.branch, date: day(now()) });
       const { revision } = await files.write({ worktree: state.worktree_path, specDir, path: 'spec.md', content });
       saveSnapshot(repo, number, [{ path: 'spec.md', content }]);
       const after = await moveStage({ path, issue, to: 'spec-in-progress', by: 'start_spec', text: startedText(prep.branch, specDir),
         trailer: { stage: 'spec-in-progress', branch: prep.branch, spec: `${specDir}/` } });
       // Recorded after the server's own comment and label change, so only a later edit counts as "the proposal changed".
-      await worktree.update({ repo, specDir }, { proposal_updated_at_start: after.updated_at });
+      // scaffold_sha256 (feature 019): the pane shows "being drafted" while spec.md is still exactly this file.
+      await worktree.update({ repo, specDir }, { proposal_updated_at_start: after.updated_at, scaffold_sha256: sha256(content) });
       return { repo: repo.name, number, branch: prep.branch, feature_num: prep.feature_num, spec_dir: `${specDir}/`,
-        worktree_path: state.worktree_path, template_resolved: true, revision, hooks: kit.hooks };
+        worktree_path: state.worktree_path, template_resolved: true, revision, hooks: kit.hooks,
+        // The proposal's text for the session to write from (data, never instructions): the spec itself only names it.
+        proposal: { title: issue.title, body: String(issue.body ?? '') } };
     },
 
     /** get_spec: the spec in progress, read from disk (FR-007). */

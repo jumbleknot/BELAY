@@ -4,8 +4,8 @@ title: The pdlc server — proposal intake from Claude Desktop
 description: How the pdlc operator-tool MCP server lets a Claude Desktop session on the workstation file and refine feature proposals as forge issues, write each one's spec with the repository's own Spec Kit and publish it on a feature branch, and show a proposal or spec in the right-hand pane — the default branch read-only, building and installing the .mcpb with its four settings, the dedicated pdlc token and its two scopes (write:repository since feature 016), the measured host facts, the skill update rule, the audit trail in the host's stderr log joined to the forge timeline by correlation_id, the refusal codes, and the hand-off that makes another repository (MCM) accept proposals and specs.
 tags: [pdlc, mcp, claude-desktop, proposals, runbook]
 resource: docs/runbooks/pdlc.md
-resource-sha256: d7e9924d71861a24f6b1b8b9bb13dac18b0800d17813deb539b2138a2b5b63f6
-timestamp: 2026-11-30T03:57:11.097Z
+resource-sha256: d35985203bc889a3cdf77690967bda898a9f4b73f8760ec878d7a2e9300040d9
+timestamp: 2026-11-30T04:44:24.417Z
 ---
 
 # The pdlc server — proposal intake from Claude Desktop
@@ -43,6 +43,8 @@ Full detail is in [docs/runbooks/pdlc.md](../../docs/runbooks/pdlc.md).
   the author's text is kept, so no edit is lost. A saved proposal and its spec share one page as tabs (the proposal,
   then each spec file), and an **Open beside the chat** button asks again when the page is shown inline. A spec file
   opens as an editable Preview (with a switch to the Markdown source); only the blocks the author edited are rewritten.
+  Until the session's first write, a just-started `spec.md` shows "being drafted in the chat" instead of the unfilled
+  template, and the spec's Input line names the proposal only (0.2.8, feature 019).
   Claude Desktop keeps a page it has read under its address, so the address carries the server version and a
   reinstall is read afresh; the pane's footer shows the running version.
 - **The audit log is the host's capture of stderr**, one `audit` line per call, allowed or refused, joined to the

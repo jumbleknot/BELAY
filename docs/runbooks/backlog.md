@@ -120,7 +120,8 @@ trailer, `<!-- pdlc-stage: stage=… branch=… spec=specs/NNN-slug/ -->`; `read
 and `spec:`.
 
 **Pick-up of a ready proposal** (no spec yet): `show <n>`, then `/speckit-specify` started with
-`Proposal #<n>: <title>` followed by its body. The mandatory `after_specify` hook (`/speckit-belay-spec-stage`,
+`Proposal #<n>: <title>` followed by its body. The spec's **Input** line keeps only that first line; the body is the
+feature description and stays on the proposal ([spec-kit.md](spec-kit.md), row 2c). The mandatory `after_specify` hook (`/speckit-belay-spec-stage`,
 [spec-kit.md](spec-kit.md), row 7) runs `stage <n> spec-in-progress --spec specs/NNN-slug --branch <branch>`.
 
 **Pick-up of a ready-to-plan spec** (written in Claude Desktop): check out the branch `ready` names in a worktree, then

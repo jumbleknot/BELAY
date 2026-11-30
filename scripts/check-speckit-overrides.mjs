@@ -78,6 +78,11 @@ export const LOCAL_EDITS = [
     marker: '**Convergence tasks follow the project\'s task format**',
     why: 'appended Convergence tasks use Verify RED / Verify GREEN pairs and a doc-impact sweep; upstream writes one-line tasks that bypass the tasks-template override',
   },
+  {
+    file: '.claude/skills/speckit-specify/SKILL.md',
+    marker: '**Proposal pick-up: the Input line names the proposal only**',
+    why: 'a proposal pick-up puts only `Proposal #<n>: <title>` on the spec\'s Input line (feature 019); upstream copies the whole description there, so the proposal body reads as spec sections',
+  },
 ];
 
 /**

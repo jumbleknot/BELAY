@@ -1,11 +1,11 @@
 ---
 type: Runbook
 title: "Spec Kit: this repository's customisations, and upgrading it"
-description: The one inventory of every way BELAY changes or adds to GitHub Spec Kit — the tasks-template override (doc-impact sweep, required RED/GREEN tests, the two test-count tasks, the Open the PR task), the registered local edits to /speckit-tasks and /speckit-converge, the git and agent-context extensions and their hooks, the project-owned /speckit-taskstoissues the after_specify and after_plan spec-stage hooks and skill, and the before_plan feature-dir hook — with who owns which file, the gate and its failure codes, and the upgrade procedure.
+description: The one inventory of every way BELAY changes or adds to GitHub Spec Kit — the tasks-template override (doc-impact sweep, required RED/GREEN tests, the two test-count tasks, the Open the PR task), the registered local edits to /speckit-tasks, /speckit-converge and /speckit-specify (a proposal pick-up's Input line names only the proposal), the git and agent-context extensions and their hooks, the project-owned /speckit-taskstoissues the after_specify and after_plan spec-stage hooks and skill, and the before_plan feature-dir hook — with who owns which file, the gate and its failure codes, and the upgrade procedure.
 tags: [spec-kit, sdd, gates, upgrade, runbook]
 resource: docs/runbooks/spec-kit.md
-resource-sha256: 151ca0d49a609abba5d250f48b938229a5197b39f2906f001360bfd2aa55ef7c
-timestamp: 2026-11-28T01:51:07.029Z
+resource-sha256: de9675744b93dcdc63a90544015acfc23723e6f9bd9848b255465f890881143f
+timestamp: 2026-11-30T04:44:24.322Z
 ---
 
 # Spec Kit: this repository's customisations, and upgrading it

@@ -98,7 +98,9 @@ Each stage change posts a comment whose last line is a machine-readable trailer
    <body>
    ```
 
-   The mandatory `after_specify` hook (`/speckit-belay-spec-stage`) moves the proposal to spec in progress. The
+   The spec's Input line keeps only the first line, `Proposal #<n>: <title>`; the body is the feature description and
+   stays on the proposal (`/speckit-specify`'s registered local edit, feature 019). The mandatory `after_specify` hook
+   (`/speckit-belay-spec-stage`) moves the proposal to spec in progress. The
    author may instead write and approve the spec from Claude Desktop (the `pdlc` server), which ends at ready to plan.
 
 **Pick-up of a spec ready to plan** (the Architect's side): `ready` names its `branch:` and `spec:`. Check the branch out
