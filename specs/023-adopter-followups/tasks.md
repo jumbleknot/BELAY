@@ -83,6 +83,7 @@ repository root unless stated.
 - [x] T016 Run `scripts:lint`, `scripts:test`, `pdlc:lint`, `pdlc:test`, `pdlc:integration` (`--output-style=static`).
   **Done when**: all pass with 0 skipped.
   - **Result**: override gate passed; `scripts:lint`, `pdlc:lint` passed; `scripts:test` 1727/1727, `pdlc:test` 441/441, `pdlc:integration` 21/21, 0 skipped
-- [ ] T017 **Record the test count**: `node scripts/backlog.mjs record-tests --spec specs/023-adopter-followups
+- [x] T017 **Record the test count**: `node scripts/backlog.mjs record-tests --spec specs/023-adopter-followups
   --point close-out`.
+  - **Recorded**: 2078 test declarations at `4ccd704` (+12 vs the merge base `5519379`); not from a proposal
 - [ ] T018 **Open the PR** from a real branch (`openwiki/runbooks/ci.md`).
