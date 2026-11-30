@@ -66,3 +66,4 @@ description: "Tasks: the proposal stage change and test-count comment as importa
   --point close-out`.
   - **Recorded**: 2032 test declarations at `f98eece` (+8 vs the merge base `0325e82`, which is 2024 after feature 020); not from a proposal, nothing posted
 - [x] T012 **Open the PR** from a real branch (`openwiki/runbooks/ci.md`).
+  - **Opened**: branch `021-backlog-stage-library`, PR #121
