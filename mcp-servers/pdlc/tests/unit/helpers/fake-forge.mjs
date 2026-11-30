@@ -53,6 +53,8 @@ export function fakeForge({ owner = 'operator', repos = ['BELAY'], labels = LABE
     ['GET', /^\/repos\/([^/]+)\/([^/]+)\/branches$/, ({ query }) => state.branchesAnswer ?? page((state.branches ?? ['main']).map((name) => ({ name })), query)],
     ['GET', /^\/repos\/([^/]+)\/([^/]+)\/issue_templates$/, ({ m }) => ({ status: 200, body: state.templates[m[2].toLowerCase()] ?? [] })],
     ['GET', /^\/repos\/([^/]+)\/([^/]+)\/raw\/(.+)$/, ({ m }) => {
+      // Feature 022: a test sets state.refuseRaw to a path to have that read refused (403).
+      if (state.refuseRaw === decodeURIComponent(m[3])) return { status: 403, body: { message: 'forbidden' } };
       const t = state.files[`${m[2].toLowerCase()}:${decodeURIComponent(m[3])}`];
       return t === undefined ? { status: 404, body: { message: 'not found' } } : { status: 200, text: t };
     }],
