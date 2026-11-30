@@ -218,6 +218,29 @@ merge, on every push to `main`, on the `belay` runner, in at most 5 minutes, and
   with `node scripts/feature-merged.mjs --sha <merge sha> --dry-run`, which writes nothing.
 - Its own concurrency group never cancels a run in progress, because `guardrails`' runs on `main` cancel each other.
 
+## The pdlc-release workflow
+
+[`.forgejo/workflows/pdlc-release.yml`](../../.forgejo/workflows/pdlc-release.yml) publishes the `pdlc` server's two
+install files as a forge release (backlog item #105). `pdlc-release` is its own workflow and not a required check: it
+runs after the merge, on every push to `main`, on the `belay` runner, in at most 15 minutes.
+
+- **The version check:** [`scripts/pdlc-release.mjs`](../../scripts/pdlc-release.mjs) `plan` compares
+  `mcp-servers/pdlc/manifest.json`'s `version` at the push's `before` commit (else the first parent) and at this commit.
+  Unchanged, or already released with both files: one log line, and the install, pack and publish steps are skipped. A
+  version it cannot read on both sides releases nothing, with a warning; dispatch to release it.
+- **The release:** `pdlc:pack` builds both files from this commit, then `publish` creates the release `pdlc-v<version>`
+  on that commit (the notes name it) and attaches exactly `pdlc-<version>.mcpb` and `proposal-intake-<version>.zip`.
+  It refuses when `mcp-servers/pdlc/package.json` (which names the files) disagrees with the manifest.
+- **Idempotent:** a re-run for a released version changes nothing and exits 0. A partial release on the same commit
+  gets only its missing file; a partial release on another commit is refused, because files built from a different
+  commit are never attached.
+- **Credential:** the run token. `PDLC_RELEASE_TOKEN` (`write:repository`) is used only when the run token is refused
+  with 401 or 403, and the failure names it when it is needed but unset.
+- **First release, a missed one, or a re-run:** dispatch it on `main` (`node scripts/forge-pr.mjs dispatch
+  pdlc-release.yml --ref main`), optionally with `sha=<full commit on main>`. A dispatch skips the version comparison but
+  not the already-released check; from any other branch it does nothing.
+- Its own concurrency group never cancels a run in progress, so two version bumps in quick succession queue.
+
 ## The registry-retention workflow
 
 [`.forgejo/workflows/registry-retention.yml`](../../.forgejo/workflows/registry-retention.yml) runs
@@ -231,9 +254,9 @@ registry. It is not a merge check.
   - `belay-devcontainer`: the newest 4, or anything younger than 21 days, plus every digest under
     `protect:`.
   - `belay-ci-failures`: failure bundles, plus a durations-only version for every green job (feature 008).
-    At least 200 versions and 45 days, the floor `ci-status durations` needs. The
-    floor is 25 runs × 8 bundle-publishing jobs (guardrails, sast, devcontainer-image,
-    registry-retention, image-scan, renovate, renovate-health, branch-reaper), so a new job that publishes a bundle makes the config fail until the number
+    At least 250 versions and 45 days, the floor `ci-status durations` needs. The
+    floor is 25 runs × 10 bundle-publishing jobs (guardrails, sast, devcontainer-image,
+    registry-retention, image-scan, renovate, renovate-health, branch-reaper, feature-merged, pdlc-release), so a new job that publishes a bundle makes the config fail until the number
     is raised.
   - A package the file does not list (another repository's, under the same owner) is reported and
     never deleted.
@@ -252,6 +275,7 @@ registry. It is not a merge check.
 | Name | Where | Scopes | Used by |
 | --- | --- | --- | --- |
 | `CI_DIGEST_TOKEN` | Repository **Settings → Actions → Secrets** | `write:issue`, `write:package`, `read:repository` | The failure-digest step; the weekly dependency-bot health report (`renovate-health.yml`, which also creates its tracking issue); and, read-only, `/branch_protections` for that report and `branch-reaper.yml`, because the run token gets 403 there |
+| `PDLC_RELEASE_TOKEN` | Repository **Settings → Actions → Secrets** | `write:repository` | Optional. The `pdlc-release` workflow's plan and publish steps, only when the run token is refused with 401/403. Create it only if a run fails naming it |
 | `REGISTRY_TOKEN` | Repository **Settings → Actions → Secrets** | `write:package` | The `devcontainer-image` push step only |
 | `REGISTRY_CLEANUP_TOKEN` | Repository **Settings → Actions → Secrets** | `write:package` | The `registry-retention` report step only. Without it, the job fails loudly rather than reporting an empty registry |
 | `RENOVATE_TOKEN` | Repository **Settings → Actions → Secrets** | `read:user`, `read:organization`, `write:repository`, `write:issue`, on the restricted `belay-renovate` account | The `renovate` workflow's preflight and run steps only. Without it, the preflight fails the run by name ([renovate.md](renovate.md#the-token)) |

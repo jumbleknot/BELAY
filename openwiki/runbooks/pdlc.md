@@ -4,8 +4,8 @@ title: The pdlc server — proposal intake from Claude Desktop
 description: How the pdlc operator-tool MCP server lets a Claude Desktop session on the workstation file and refine feature proposals as forge issues, write each one's spec with the repository's own Spec Kit and publish it on a feature branch, and show a proposal or spec in the right-hand pane — the default branch read-only, building and installing the .mcpb with its four settings, the dedicated pdlc token and its two scopes (write:repository since feature 016), the measured host facts, the skill update rule, the audit trail in the host's stderr log joined to the forge timeline by correlation_id, the refusal codes, and the hand-off that makes another repository (MCM) accept proposals and specs.
 tags: [pdlc, mcp, claude-desktop, proposals, runbook]
 resource: docs/runbooks/pdlc.md
-resource-sha256: 1fb0d6d283aca0fb762163c536e9e49f80efb4007972af350b425f9c11b5d17f
-timestamp: 2026-11-30T12:04:34.054Z
+resource-sha256: 1d995acd24acf1184b167ec397b8d1374f8d802fd5804eb0370d656fd2b48322
+timestamp: 2026-11-30T12:32:58.884Z
 ---
 
 # The pdlc server — proposal intake from Claude Desktop
@@ -16,7 +16,8 @@ default branch is read-only, check that a repository is set up for proposals and
 update and comment on proposals (issues labelled `type/proposal`). Since feature 016
 ([ADR-0006](../decisions/adr-0006-pdlc-spec-intake.md)) they also write a proposal's spec in a worktree of its own
 with the repository's own Spec Kit scripts, commit it under the author's git identity on approval, publish **only its
-feature branch**, move the proposal through its stages, and show a proposal or a spec in the right-hand pane. It is built with `pnpm nx run pdlc:pack` into a `.mcpb` extension and a skill zip.
+feature branch**, move the proposal through its stages, and show a proposal or a spec in the right-hand pane. It is built with `pnpm nx run pdlc:pack` into a `.mcpb` extension and a skill zip; every version merged to `main` is
+published as a release `pdlc-v<version>` carrying both, which is where the operator downloads them (item #105).
 Full detail is in [docs/runbooks/pdlc.md](../../docs/runbooks/pdlc.md).
 
 ## Gotchas

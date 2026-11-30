@@ -55,12 +55,36 @@ export function findPdlcDependencies(root) {
   return hits;
 }
 
+/**
+ * Backlog item #105: the files that PUBLISH the server may name its folder, and nothing else in them is exempt. They
+ * package it (manifest version, pdlc:pack's output) and run only after a merge, never as part of the tooling FR-035
+ * protects; with the server absent they read no version and release nothing (pdlc-release.test.mjs). An import of the
+ * server's code, a tool call or a presence check in them still fails.
+ */
+export const PUBLISHERS = new Set(['scripts/pdlc-release.mjs', '.forgejo/workflows/pdlc-release.yml']);
+const FOLDER_RULE = DEPENDENCIES[2].why;
+const exempt = (h) => PUBLISHERS.has(h.file) && h.why === FOLDER_RULE;
+
 const describe = (hits) => hits.map((h) => `${h.file}:${h.line} ${h.why}`).join('\n');
 
 test('nothing BELAY runs depends on the pdlc server', () => {
   const files = scannedFiles(ROOT);
   assert.ok(files.includes('scripts/backlog.mjs') && files.some((f) => f.startsWith('.claude/skills/')), 'the guard is scanning the real tree');
-  assert.deepEqual(findPdlcDependencies(ROOT), [], describe(findPdlcDependencies(ROOT)));
+  const hits = findPdlcDependencies(ROOT).filter((h) => !exempt(h));
+  assert.deepEqual(hits, [], describe(hits));
+});
+
+test('item #105: the publishers are exempt from the folder rule only, and exist (a stale exemption fails)', () => {
+  const files = scannedFiles(ROOT);
+  for (const f of PUBLISHERS) assert.ok(files.includes(f), `${f} is scanned`);
+  const root = mkdtempSync(join(tmpdir(), 'pdlc-independence-'));
+  try {
+    const put = (rel, text) => { mkdirSync(dirname(join(root, rel)), { recursive: true }); writeFileSync(join(root, rel), text); };
+    put('scripts/pdlc-release.mjs', "const M = 'mcp-servers/pdlc/manifest.json';\nimport '../mcp-servers/pdlc/src/tools.mjs';\n");
+    put('scripts/other.mjs', "const M = 'mcp-servers/pdlc/manifest.json';\n");
+    const left = findPdlcDependencies(root).filter((h) => !exempt(h));
+    assert.deepEqual(left.map((h) => `${h.file}:${h.line}`).sort(), ['scripts/other.mjs:1', 'scripts/pdlc-release.mjs:2']);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
 test('the matcher catches a planted import, tool call and presence check, naming the file', () => {
