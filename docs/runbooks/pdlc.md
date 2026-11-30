@@ -299,7 +299,8 @@ FR-026, 016 FR-033). It states what the target must do. BELAY's own adoption is 
 | BELAY file | What it shows |
 | --- | --- |
 | `.forgejo/issue_template/proposal.yaml` | The form copy, byte-identical to `mcp-servers/pdlc/contract/proposal.yaml` |
-| `scripts/backlog.mjs` (`TAXONOMY`, `selectReadyItems`, `stage`, `record-tests`) | The labels, the ready listing by stage, the stage verb, the count comments |
+| `scripts/backlog.mjs` (`TAXONOMY`, `selectReadyItems`, `stage`, `record-tests`) | The labels, the ready listing by stage, and the two verbs as thin wrappers |
+| `scripts/lib/proposal-stage.mjs`, `scripts/lib/proposal-test-count.mjs` | The stage change and the count comment as libraries (feature 021): copy them and call them from the target's own backlog tool with a six-function forge port (`getIssue`, `listComments`, `listLabels`, `comment`, `removeLabel`, `addLabel`); the target keeps its own credentials, guard, counter and output |
 | `scripts/lib/stage-trailer.mjs`, `scripts/__tests__/fixtures/stage-trailer/` | The trailer grammar and the transition table, shared with the server through fixtures |
 | `.specify/extensions.yml` (`after_specify` and `after_plan` → `speckit.belay.spec-stage`; `before_plan` → `speckit.belay.feature-dir`), their skills under `.claude/skills/speckit-belay-*/`, and `scripts/feature-dir.mjs` | The two stage hooks, and the hook that lets `/speckit-plan` find a folder on a checked-out branch (the branch decides, then `.specify/feature.json`; feature 020); registered in the Spec Kit gate. A target names its stage hook `speckit.<its extension id>.spec-stage` (MCM: `speckit.mcm.spec-stage`), never BELAY's name; hand-off item 4 |
 | `.specify/templates/overrides/tasks-template.md` | The two count tasks: **Record the test baseline** first, **Record the test count** second to last |
@@ -336,7 +337,7 @@ FR-026, 016 FR-033). It states what the target must do. BELAY's own adoption is 
       with its `branch:` and `spec:` from the latest trailer; drafts, specs in progress and items in engineering are
       hidden and counted.
    4. **The stage verb and both hooks**: a verb equal to `backlog.mjs stage` (comment with trailer first, label second,
-      refusing any move outside the stage table, idempotent), run by a mandatory `after_specify` hook
+      refusing any move outside the stage table, idempotent), best built on `scripts/lib/proposal-stage.mjs`, run by a mandatory `after_specify` hook
       (`spec-in-progress`) and a mandatory `after_plan` hook (`in-engineering`), both reading `Proposal #<n>` from the
       spec's **Input** line. **Name the stage hook `speckit.<the target's extension id>.spec-stage`** (for MCM,
       `speckit.mcm.spec-stage`; the id is lowercase letters, digits and hyphens). The name is part of the contract:
@@ -359,7 +360,8 @@ FR-026, 016 FR-033). It states what the target must do. BELAY's own adoption is 
       passed/failed/skipped/todo counts from that same run on a push to the default branch, never failing the job.
       Its target list lives in one config file, guarded against the CI steps.
    7. **The count tasks**: the target's tasks-template override gains the two tasks that run its equivalent of
-      `record-tests` (`baseline`, then `close-out`), which warn and continue when there is no open proposal.
+      `record-tests` (`baseline`, then `close-out`), which warn and continue when there is no open proposal. Its
+      decision and wording are `scripts/lib/proposal-test-count.mjs`; the target passes the counts from its own counter.
    8. **Docs**: the target's backlog runbook (labels, stages, form, both pick-ups, close on merge) and its lifecycle
       page, with the wiki pages that summarise them refreshed in the same pull request.
    9. **Tests and gates**: tests for the labels, the ready listing, the verb, the trailer (BELAY's fixtures can be
