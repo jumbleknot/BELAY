@@ -145,7 +145,9 @@ The skill drives this; the tools refuse anything out of order. For a **ready** p
 
 1. `start_spec` runs the repository's own branch script as a **dry run** in a credential-free scratch clone (under
    `.pdlc-scratch/`), creates the branch it named in a worktree at `<clone folder>\.pdlc-specs\<Repo>\<NNN-slug>\`,
-   writes `spec.md` from the repository's own template, and moves the proposal to `spec-in-progress`. Several specs
+   writes `spec.md` from the repository's own template with an **Input** line naming the proposal
+   (`Proposal #<n>: <title>`, never its body, which `start_spec` returns to the session instead), and moves the
+   proposal to `spec-in-progress`. Several specs
    can be in progress at once, one per proposal. The default-branch copy is never switched.
 2. The session writes and clarifies with `get_spec` and `write_spec_file` (`spec.md` and `checklists/*.md` inside the
    folder only; `path_outside_feature` otherwise). Edits stay uncommitted between sessions; `get_spec` resumes them.
@@ -173,7 +175,9 @@ The page has one tab per document that exists: the proposal, and once it has a s
 tab per spec file, `spec.md` first. Opening either one loads the other beside it, and the tab chosen survives the
 refresh. The page refreshes only while it is on screen and only the document on its open tab (a proposal is a forge
 call, a spec file a disk read): every 2 s, doubling to 8 s while nothing changes (an edit made from the chat never reaches the page, so it shows within 8 s), and back to 2 s on any change, tab
-switch or save. When `start_spec` runs while the proposal is open, the spec's tabs appear and `spec.md` is chosen. The page asks
+switch or save. When `start_spec` runs while the proposal is open, the spec's tabs appear and `spec.md` is chosen. Until the session's
+first write, that tab says the spec is being drafted in the chat, with nothing to edit: the pane never shows the
+unfilled template (0.2.8; the server compares `spec.md` with the fingerprint `start_spec` recorded). The page asks
 to move beside the chat when it loads, and once more when the first document arrives; when it is still shown in the
 conversation, an **Open beside the chat** button asks again. Measured 2026-11-28 on 0.2.2: Claude Desktop ignores both
 automatic requests and honours the one made from the author's click, so the pane always opens in the conversation
@@ -307,7 +311,7 @@ FR-026, 016 FR-033). It states what the target must do. BELAY's own adoption is 
 ### Before starting in the target
 
 1. Features 014 and 016 have merged in BELAY, so the master form, labels and trailer are final.
-2. The `pdlc` server 0.2.7 or later is installed (above), with the `write:repository` token, and the full loop has been proven
+2. The `pdlc` server 0.2.8 or later is installed (above), with the `write:repository` token, and the full loop has been proven
    on BELAY ([016 quickstart](../../specs/016-pdlc-spec-intake/quickstart.md) §2 to §4).
 3. The target's default branch is protected (no direct push): `check_setup` reports `default_branch_protected: true`.
    The server relies on the forge to refuse a push to it.

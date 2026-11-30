@@ -53,7 +53,7 @@ test('US1-AC1 start_spec creates the branch the repository\'s own dry run named,
     const p = w.ready();
     const r = await w.c.call('start_spec', { repo: 'belay', number: p.number, short_name: 'pane-probe' });
     ok(r);
-    assert.deepEqual(Object.keys(r.payload).sort(), ['branch', 'feature_num', 'hooks', 'number', 'repo', 'revision', 'spec_dir', 'template_resolved', 'worktree_path'].sort());
+    assert.deepEqual(Object.keys(r.payload).sort(), ['branch', 'feature_num', 'hooks', 'number', 'proposal', 'repo', 'revision', 'spec_dir', 'template_resolved', 'worktree_path'].sort());
     assert.equal(r.payload.branch, BRANCH);
     assert.equal(r.payload.feature_num, '017');
     assert.equal(r.payload.spec_dir, SPEC_DIR);
@@ -66,17 +66,71 @@ test('US1-AC1 start_spec creates the branch the repository\'s own dry run named,
   } finally { await w.close(); }
 });
 
-test('FR-003 spec.md is the repository\'s template with the Input line carrying "Proposal #<n>: <title>" and the body', async () => {
+test('FR-003 spec.md is the repository\'s template with the Input line naming the proposal only; the result carries its text (019 US2-AC1, US2-AC2)', async () => {
+  const w = await specWorld();
+  try {
+    const p = w.ready();
+    const r = await w.c.call('start_spec', { repo: 'BELAY', number: p.number, short_name: 'pane-probe' });
+    ok(r);
+    const spec = readFileSync(join(w.worktreePath, 'specs', BRANCH, 'spec.md'), 'utf8');
+    assert.match(spec, /^# Feature Specification: \[FEATURE NAME\]/m, 'the template, not one the server holds');
+    assert.ok(spec.includes(`**Input**: User description: "Proposal #${p.number}: Proposal: Pane probe"\n`), spec.slice(0, 600));
+    assert.ok(!spec.includes('### Problem') && !spec.includes('A problem.'), 'no proposal body in the spec');
+    assert.equal(r.payload.proposal.title, 'Proposal: Pane probe');
+    assert.match(r.payload.proposal.body, /### Problem\n\nA problem\./);
+    assert.ok(spec.includes(`**Feature Branch**: \`${BRANCH}\``));
+    assert.ok(spec.includes(`**Created**: ${ISO_DAY}`));
+    assert.ok(!spec.includes('$ARGUMENTS'));
+  } finally { await w.close(); }
+});
+
+test('an empty proposal body gives the same one-line Input line (019 edge case)', async () => {
+  const w = await specWorld();
+  try {
+    const p = w.ready({ body: '' });
+    ok(await w.c.call('start_spec', { repo: 'BELAY', number: p.number, short_name: 'pane-probe' }));
+    const spec = readFileSync(join(w.worktreePath, 'specs', BRANCH, 'spec.md'), 'utf8');
+    assert.ok(spec.includes(`**Input**: User description: "Proposal #${p.number}: Proposal: Pane probe"\n`), spec.slice(0, 600));
+  } finally { await w.close(); }
+});
+
+test('the pane shows a just-started spec as being drafted, and the draft as soon as it is written (019 US1-AC1, US1-AC2, US1-AC3)', async () => {
   const w = await specWorld();
   try {
     const p = w.ready();
     ok(await w.c.call('start_spec', { repo: 'BELAY', number: p.number, short_name: 'pane-probe' }));
-    const spec = readFileSync(join(w.worktreePath, 'specs', BRANCH, 'spec.md'), 'utf8');
-    assert.match(spec, /^# Feature Specification: \[FEATURE NAME\]/m, 'the template, not one the server holds');
-    assert.ok(spec.includes(`**Input**: User description: "Proposal #${p.number}: Proposal: Pane probe\n\n### Feature name\n\nPane probe\n\n### Problem\n\nA problem."`), spec.slice(0, 600));
-    assert.ok(spec.includes(`**Feature Branch**: \`${BRANCH}\``));
-    assert.ok(spec.includes(`**Created**: ${ISO_DAY}`));
-    assert.ok(!spec.includes('$ARGUMENTS'));
+    const masked = { path: 'spec.md', content: '', drafting: true };
+    const shown = await w.c.call('show_document', { repo: 'BELAY', kind: 'spec', number: p.number });
+    ok(shown);
+    assert.deepEqual(shown.payload.document.files, [masked]);
+    const polled = await w.c.call('read_pane_document', { repo: 'BELAY', kind: 'spec', ref: String(p.number) });
+    ok(polled);
+    assert.deepEqual(polled.payload.document.files, [masked]);
+    const g = await w.c.call('get_spec', { repo: 'BELAY', number: p.number });
+    ok(g);
+    assert.match(g.payload.files.find((f) => f.path === 'spec.md').content, /\[FEATURE NAME\]/, 'the assistant reads the real file');
+    ok(await w.c.call('write_spec_file', { repo: 'BELAY', number: p.number, path: 'spec.md', content: '# Feature Specification: Pane probe\n', base_revision: g.payload.revision }));
+    for (const r of [await w.c.call('show_document', { repo: 'BELAY', kind: 'spec', number: p.number }),
+      await w.c.call('read_pane_document', { repo: 'BELAY', kind: 'spec', ref: String(p.number) })]) {
+      ok(r);
+      assert.deepEqual(r.payload.document.files, [{ path: 'spec.md', content: '# Feature Specification: Pane probe\n' }]);
+    }
+  } finally { await w.close(); }
+});
+
+test('a spec whose state has no scaffold fingerprint is shown as today (019 US1-AC4)', async () => {
+  const w = await specWorld();
+  try {
+    const p = w.ready();
+    ok(await w.c.call('start_spec', { repo: 'BELAY', number: p.number, short_name: 'pane-probe' }));
+    const stateFile = `${w.worktreePath}.state.json`;
+    assert.ok(existsSync(stateFile), stateFile);
+    const { scaffold_sha256: _gone, ...older } = JSON.parse(readFileSync(stateFile, 'utf8'));
+    writeFileSync(stateFile, `${JSON.stringify(older, null, 2)}\n`);
+    const r = await w.c.call('show_document', { repo: 'BELAY', kind: 'spec', number: p.number });
+    ok(r);
+    assert.match(r.payload.document.files[0].content, /\[FEATURE NAME\]/);
+    assert.equal(r.payload.document.files[0].drafting, undefined);
   } finally { await w.close(); }
 });
 

@@ -106,7 +106,7 @@ export const TOOLS = Object.freeze({
     input: strict({ repo }),
   },
   start_spec: {
-    description: "Start the spec for a ready proposal: run the repository's own branch script as a dry run, create the feature branch in its own worktree, write spec.md from the repository's template with the Input line filled, and move the proposal to spec in progress.",
+    description: "Start the spec for a ready proposal: run the repository's own branch script as a dry run, create the feature branch in its own worktree, write spec.md from the repository's template with the Input line naming the proposal (its number and title only), and move the proposal to spec in progress. Returns the proposal's title and body to write the spec from.",
     input: strict({ repo, number, short_name: shortName }),
   },
   get_spec: {

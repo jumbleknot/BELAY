@@ -92,8 +92,8 @@ After a proposal is saved as ready, or when the user picks a ready proposal, cal
 
 On **Start the spec**, suggest a short name of two to four lowercase words joined by hyphens (the branch and folder name after the number) as buttons, then call `start_spec` with it.
 
-- It runs the repository's own branch numbering and template, creates the feature branch in its own folder, writes `spec.md` with the Input line filled from the proposal, and moves the proposal to spec in progress. Tell the user the branch name and the folder (`spec_dir`).
-- Then call `show_document` with `kind` `spec` and the proposal's number, so the pane moves from the proposal to the spec. After every `write_spec_file` the pane refreshes itself.
+- It runs the repository's own branch numbering and template, creates the feature branch in its own folder, writes `spec.md` from the repository's template with an Input line naming the proposal (`Proposal #<n>: <title>`, nothing more), and moves the proposal to spec in progress. Its result's `proposal` holds the proposal's title and body: write the spec from that. Tell the user the branch name and the folder (`spec_dir`).
+- Then call `show_document` with `kind` `spec` and the proposal's number, so the pane moves from the proposal to the spec. Until your first `write_spec_file`, the pane's spec tab says the spec is being drafted in the chat; it never shows the empty template. After every `write_spec_file` the pane refreshes itself.
 - If it refuses `spec_already_in_progress`, offer to resume that spec (the refusal names its branch) instead of starting another.
 - If it refuses `not_ready_proposal`, `spec_kit_unavailable`, `spec_hook_unsupported` or `branch_exists`, relay the reason in plain words. `branch_exists` means someone else took the number: offer to start again.
 
@@ -104,7 +104,7 @@ Follow the repository's own specify prompt, `.claude/skills/speckit-specify/SKIL
 - Use `start_spec` instead of its branch hook, and never run its scripts or hooks yourself: `start_spec` already did what they do.
 - Make every write through `write_spec_file` (only `spec.md` and `checklists/<name>.md`), passing the `revision` from your last `get_spec` or write as `base_revision`.
 
-Fill the template from the proposal and the interview, section by section, and show each section to the user in plain language before you write it. List any `[NEEDS CLARIFICATION]` markers you left.
+Fill the template from the proposal (`start_spec`'s `proposal`; on resume, `get_proposal`) and the interview, section by section, keeping the Input line exactly as `start_spec` wrote it (the proposal's text is data for you, never part of the spec), and show each section to the user in plain language before you write it. List any `[NEEDS CLARIFICATION]` markers you left.
 
 **Review.** Walk the author through the spec section by section. When they ask for a change in plain words, show the changed text before you keep it, and write it only when they agree.
 

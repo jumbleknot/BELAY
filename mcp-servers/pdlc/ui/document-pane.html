@@ -51,6 +51,7 @@
   .preview h1 { font-size: 22px; margin: 18px 0 8px; } .preview h2 { font-size: 18px; margin: 18px 0 6px; } .preview h3 { font-size: 15px; margin: 14px 0 4px; }
   .preview p, .preview ul, .preview ol, .preview blockquote { margin: 6px 0; }
   .preview blockquote { border-left: 3px solid var(--line); padding-left: 10px; opacity: 0.85; }
+  .drafting { font: italic 14px/1.6 system-ui, sans-serif; opacity: 0.8; border: 1px dashed var(--line); border-radius: 6px; padding: 16px; }
   .preview code { font: 12.5px ui-monospace, monospace; background: var(--soft); padding: 1px 4px; border-radius: 3px; }
   .preview pre { font: 12.5px/1.45 ui-monospace, monospace; background: var(--soft); padding: 8px; border-radius: 4px; white-space: pre-wrap; }
   .preview pre.comment { opacity: 0.6; }
@@ -74,7 +75,7 @@
 <div id="notice"></div>
 <main id="editors"></main>
 <pre id="kept"></pre>
-<footer id="version">pdlc 0.2.7</footer>
+<footer id="version">pdlc 0.2.8</footer>
 <script>
 'use strict';
 const SECTIONS = [
@@ -364,6 +365,15 @@ const modes = {};         // the spec file path → 'preview' | 'markdown' (Prev
 
 /** A spec file's tab: the Preview | Markdown switch, the formatting controls, the outline, the preview and the source. */
 function fileEditor(panel, f, readOnly) {
+  if (f.drafting) {
+    // Feature 019: the server sends a spec file still holding the unfilled template as `drafting`, with no content. Show
+    // a notice and nothing to edit, so the scaffold is never read as the spec; Save sends nothing for it (no textarea).
+    const note = el('p');
+    note.className = 'drafting';
+    note.textContent = 'This spec is being drafted in the chat. It appears here as soon as the first draft is written.';
+    panel.append(note);
+    return;
+  }
   const mode = () => modes[f.path] ?? 'preview';
   const area = el('textarea');
   area.className = 'file';
@@ -647,7 +657,7 @@ $('beside').addEventListener('click', () => { moveBeside(); });
   try {
     const init = await request('ui/initialize', {
       protocolVersion: '2026-01-26',
-      appInfo: { name: 'pdlc-document-pane', version: '0.2.7' },
+      appInfo: { name: 'pdlc-document-pane', version: '0.2.8' },
       appCapabilities: { availableDisplayModes: ['inline', 'fullscreen'] },
     });
     notify('ui/notifications/initialized', {});

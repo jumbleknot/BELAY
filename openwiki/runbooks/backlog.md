@@ -4,8 +4,8 @@ title: The agent-driven backlog (Forgejo Issues)
 description: How the BELAY backlog lives in the repository's own Forgejo tracker and is worked by the assistant through scripts/backlog.mjs and the tasks-to-issues fan-out — the write credential bounded server-side by its scope and client-side by a same-repository guard, the label and milestone conventions, proposals and their stages (draft, ready, spec in progress, ready to plan, in engineering, merged; the stage verb, both pick-ups, and close on merge), the test-count comments, why closure is an explicit act, and the API traps that make a filter fail open.
 tags: [backlog, forgejo, issues, runbook]
 resource: docs/runbooks/backlog.md
-resource-sha256: 8b16a320630e4094665e6810a77063a9fb1d9cf3c273fbaf2554774916852b4f
-timestamp: 2026-11-28T02:14:56.635Z
+resource-sha256: 17f51e87293799e253fb77fb876552c6e6b61a28b15cf2934270defbceb1d53b
+timestamp: 2026-11-30T04:44:24.225Z
 ---
 
 # The agent-driven backlog (Forgejo Issues)
@@ -43,7 +43,8 @@ run.** Issue changes are HTTP calls, so a one-line backlog edit costs no CI cycl
   the working tree as not yet on the default branch.
 - **A proposal moves through stages and closes only on merge** (features 014 and 016). A draft
   (`status/proposal-draft`) is hidden from `ready` with its own note; a ready one (`status/needs-spec`) is listed
-  like any item. Pick one up with `show <n>` and `/speckit-specify` started with `Proposal #<n>: <title>`; the
+  like any item. Pick one up with `show <n>` and `/speckit-specify` started with `Proposal #<n>: <title>` and its body;
+  the spec's Input line keeps only that first line (feature 019), and the
   mandatory `after_specify` hook runs `stage <n> spec-in-progress`. A spec approved in Claude Desktop is
   `status/ready-to-plan`, listed with its `branch:` and `spec:`: check that branch out and run `/speckit-plan`, whose
   `after_plan` hook moves it to `status/in-engineering`. Specs in progress and in engineering are hidden and counted.

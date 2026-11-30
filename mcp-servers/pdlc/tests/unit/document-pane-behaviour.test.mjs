@@ -262,6 +262,21 @@ test('a read-only spec previews with nothing editable and no formatting controls
   assert.ok(!bold || !bold.visible(), 'no bold button on a read-only spec');
 });
 
+test('a drafting spec file shows the notice, with no editor, until the first draft arrives (019 US1-AC1, US1-AC2)', async () => {
+  const p = await page();
+  const drafting = (revision) => ({ ...spec(39, revision), read_only: false, document: { files: [{ path: 'spec.md', content: '', drafting: true }] } });
+  p.host.docs = { 'proposal:39': proposal(39, true), 'spec:39': drafting('s1') };
+  await p.showDocument(drafting('s1'));
+  assert.deepEqual(p.shown(), ['spec.md']);
+  assert.match(panel(p, 'spec.md').textContent, /being drafted in the chat/);
+  assert.deepEqual(panel(p, 'spec.md').querySelectorAll('textarea'), [], 'nothing to type into');
+  assert.ok(!panel(p, 'spec.md').querySelectorAll('button').some((b) => b.dataset.cmd && b.visible()), 'no formatting controls');
+  p.host.docs['spec:39'] = { ...spec(39, 's2'), read_only: false, document: { files: [{ path: 'spec.md', content: '# Spec\n\n## User Scenarios\n' }] } };
+  await p.poll();
+  assert.doesNotMatch(panel(p, 'spec.md').textContent, /being drafted in the chat/);
+  assert.equal(panel(p, 'spec.md').querySelectorAll('textarea').length, 1, 'the draft is editable');
+});
+
 test('when the host keeps the page inline on load, it asks once more when the document arrives, and keeps the button', async () => {
   const p = await page({ ignoreBeside: 1 });
   assert.equal(p.host.mode, 'inline');

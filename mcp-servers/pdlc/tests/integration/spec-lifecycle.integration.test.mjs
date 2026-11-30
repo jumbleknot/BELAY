@@ -71,12 +71,15 @@ test('start a spec for real: the repository\'s own dry run numbers past the forg
 
   const before = copyState(copyPath);
   const state = await worktree.create({ repo, copyPath, number: 91, branch: prep.branch, specDir: 'specs/003-int-probe', withdrawn: [], proposalUpdatedAt: 'x' });
-  const content = fillTemplate(prep.template, { number: 91, title: 'Proposal: Int probe', body: '### Problem\n\nA problem.', branch: prep.branch, date: '2026-11-28' });
+  const content = fillTemplate(prep.template, { number: 91, title: 'Proposal: Int probe', branch: prep.branch, date: '2026-11-28' });
   await files.write({ worktree: state.worktree_path, specDir: 'specs/003-int-probe', path: 'spec.md', content });
 
   // the worktree is on the feature branch, holding the spec as an uncommitted file
   assert.equal(sh(state.worktree_path, 'symbolic-ref', '--short', 'HEAD'), '003-int-probe');
-  assert.match(readFileSync(join(state.worktree_path, 'specs', '003-int-probe', 'spec.md'), 'utf8'), /Proposal #91: Proposal: Int probe/);
+  const written = readFileSync(join(state.worktree_path, 'specs', '003-int-probe', 'spec.md'), 'utf8');
+  assert.match(written, /Proposal #91: Proposal: Int probe/);
+  // feature 019: the real template's Input line names the proposal and stays one line
+  assert.match(written, /^\*\*Input\*\*: User description: "Proposal #91: Proposal: Int probe"$/m);
   assert.match(sh(state.worktree_path, 'status', '--porcelain'), /\?\? specs\/003-int-probe\//);
   // get_spec's branch check on a spec never published: real git refuses the fetch of a missing ref (exit 128), and
   // that means "nothing published", never an error (found by the live tier, T068)
