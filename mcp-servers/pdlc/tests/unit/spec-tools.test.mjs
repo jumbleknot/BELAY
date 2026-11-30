@@ -2,7 +2,8 @@
 // check_spec_kit, start_spec, get_spec and write_spec_file, through the real modules (spec-world.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { specWorld, ISO_DAY } from './helpers/spec-world.mjs';
 
@@ -135,6 +136,35 @@ test('start_spec refuses spec_hook_unsupported, naming the hook, when a mandator
     assert.match(r.payload.reason, /speckit\.acme\.notify/);
     assert.deepEqual(w.forge.writes(), []);
   } finally { await w.close(); }
+});
+
+test('start_spec accepts a target repository whose stage hook is named after its own extension (018 US1-AC1, US1-AC2)', async () => {
+  const w = await specWorld({ fixture: new URL('../fixtures/spec-kit/mcm-like/', import.meta.url).pathname });
+  try {
+    const check = await w.c.call('check_spec_kit', { repo: 'BELAY' });
+    ok(check);
+    assert.equal(check.payload.ok, true, check.payload.reason);
+    assert.ok(check.payload.hooks.some((h) => h.point === 'after_specify' && h.command === 'speckit.mcm.spec-stage' && h.handling === 'server'));
+    const p = w.ready();
+    const r = await w.c.call('start_spec', { repo: 'BELAY', number: p.number, short_name: 'pane-probe' });
+    ok(r);
+    assert.equal(r.payload.branch, BRANCH);
+    assert.equal(r.payload.spec_dir, SPEC_DIR);
+  } finally { await w.close(); }
+});
+
+test('start_spec still refuses spec_hook_unsupported for a near-miss stage-hook name, creating nothing (018 US2-AC2)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pdlc-nearmiss-'));
+  cpSync(new URL('../fixtures/spec-kit/mcm-like/', import.meta.url).pathname, dir, { recursive: true });
+  writeFileSync(join(dir, '.specify', 'extensions.yml'), 'installed:\n- mcm\nhooks:\n  after_specify:\n  - extension: mcm\n    command: speckit.mcm.spec-stage-extra\n    enabled: true\n    optional: false\n');
+  const w = await specWorld({ fixture: dir });
+  try {
+    const p = w.ready();
+    const r = await w.c.call('start_spec', { repo: 'BELAY', number: p.number, short_name: 'pane-probe' });
+    refused(r, 'spec_hook_unsupported');
+    assert.match(r.payload.reason, /speckit\.mcm\.spec-stage-extra \(after_specify\)/);
+    assert.deepEqual(w.forge.writes(), []);
+  } finally { await w.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('start_spec refuses branch_exists when the dry run\'s branch is already on the forge (another session took the number)', async () => {

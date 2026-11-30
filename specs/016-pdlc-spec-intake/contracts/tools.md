@@ -12,7 +12,7 @@ changes nothing, no token in a result, and `repo` matched case-insensitively.
 
 | Tool | Parameters | Result |
 | --- | --- | --- |
-| `check_spec_kit` | `repo` | `{initialised, version, supported, script: "ps"\|"sh", feature_numbering, hooks: [{point, command, optional, handling: "server"\|"not_run"\|"unsupported"}], ok, reason?}`. `ok` is false when not initialised, the version is unsupported, or a mandatory hook is `unsupported` (R3, R14). Reports only; changes nothing |
+| `check_spec_kit` | `repo` | `{initialised, version, supported, script: "ps"\|"sh", feature_numbering, hooks: [{point, command, optional, handling: "server"\|"not_run"\|"unsupported"}], ok, reason?}`. `ok` is false when not initialised, the version is unsupported, or a mandatory hook is `unsupported` (R3, R14). A stage hook is `server` by its role: any `speckit.<extension>.spec-stage` (amended by feature 018, [hook-classification.md](../../018-pdlc-stage-hook-by-role/contracts/hook-classification.md)). Reports only; changes nothing |
 
 ## Spec lifecycle
 

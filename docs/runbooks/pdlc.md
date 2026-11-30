@@ -262,7 +262,7 @@ Every refusal says what was refused and why, and changes nothing (FR-019).
 | `git_verb_refused` | A git call outside the allowlist's exact shapes | A defect: report it with the audit line |
 | `push_target_refused` | A push to anything but the spec's own feature branch | A defect: nothing was pushed |
 | `spec_kit_unavailable` | No local copy yet, or the repository's Spec Kit is absent or unsupported, its script failed, or no interpreter for its scripts was found (PowerShell, or bash from Git for Windows) | `sync_repo` first; otherwise set Spec Kit up in Claude Code in that repository. The proposal stays as it is |
-| `spec_hook_unsupported` | A mandatory specify or clarify hook that the server does not know how to run (`check_spec_kit` lists each hook's handling) | Write that spec in Claude Code |
+| `spec_hook_unsupported` | A mandatory specify or clarify hook that the server does not know how to run (`check_spec_kit` lists each hook's handling). The server takes over a stage hook only when it is named `speckit.<extension>.spec-stage` (server 0.2.7 or later); any other mandatory hook at `before_specify`, `after_specify`, `before_clarify` or `after_clarify` blocks the route | Rename the target's stage hook to `speckit.<its extension id>.spec-stage`, or write that spec in Claude Code |
 | `not_ready_proposal` | The proposal is not at `ready` | Mark it ready first, or check its stage with `get_proposal` |
 | `spec_already_in_progress` | The proposal already has a spec | `get_spec` resumes it |
 | `branch_exists` | The branch the script named already exists on the forge | Sync the copy and start again: the next number is picked |
@@ -297,7 +297,7 @@ FR-026, 016 FR-033). It states what the target must do. BELAY's own adoption is 
 | `.forgejo/issue_template/proposal.yaml` | The form copy, byte-identical to `mcp-servers/pdlc/contract/proposal.yaml` |
 | `scripts/backlog.mjs` (`TAXONOMY`, `selectReadyItems`, `stage`, `record-tests`) | The labels, the ready listing by stage, the stage verb, the count comments |
 | `scripts/lib/stage-trailer.mjs`, `scripts/__tests__/fixtures/stage-trailer/` | The trailer grammar and the transition table, shared with the server through fixtures |
-| `.specify/extensions.yml` (`after_specify` and `after_plan` → `speckit.belay.spec-stage`; `before_plan` → `speckit.belay.feature-dir`) and their skills under `.claude/skills/speckit-belay-*/` | The two stage hooks, and the hook that lets `/speckit-plan` find a folder on a checked-out branch; registered in the Spec Kit gate |
+| `.specify/extensions.yml` (`after_specify` and `after_plan` → `speckit.belay.spec-stage`; `before_plan` → `speckit.belay.feature-dir`) and their skills under `.claude/skills/speckit-belay-*/` | The two stage hooks, and the hook that lets `/speckit-plan` find a folder on a checked-out branch; registered in the Spec Kit gate. A target names its stage hook `speckit.<its extension id>.spec-stage` (MCM: `speckit.mcm.spec-stage`), never BELAY's name; hand-off item 4 |
 | `.specify/templates/overrides/tasks-template.md` | The two count tasks: **Record the test baseline** first, **Record the test count** second to last |
 | `.forgejo/workflows/feature-merged.yml`, `scripts/feature-merged.mjs`, `scripts/feature-merged.config.json` | Close on merge, with the created-test count |
 | `.forgejo/workflows/guardrails.yml` (`--results` on each test step; the outcomes step before the digest), `scripts/lib/collect-test-results.mjs` | The suite outcomes from the run CI already makes |
@@ -307,7 +307,7 @@ FR-026, 016 FR-033). It states what the target must do. BELAY's own adoption is 
 ### Before starting in the target
 
 1. Features 014 and 016 have merged in BELAY, so the master form, labels and trailer are final.
-2. The `pdlc` server 0.2.4 or later is installed (above), with the `write:repository` token, and the full loop has been proven
+2. The `pdlc` server 0.2.7 or later is installed (above), with the `write:repository` token, and the full loop has been proven
    on BELAY ([016 quickstart](../../specs/016-pdlc-spec-intake/quickstart.md) §2 to §4).
 3. The target's default branch is protected (no direct push): `check_setup` reports `default_branch_protected: true`.
    The server relies on the forge to refuse a push to it.
@@ -331,7 +331,12 @@ FR-026, 016 FR-033). It states what the target must do. BELAY's own adoption is 
    4. **The stage verb and both hooks**: a verb equal to `backlog.mjs stage` (comment with trailer first, label second,
       refusing any move outside the stage table, idempotent), run by a mandatory `after_specify` hook
       (`spec-in-progress`) and a mandatory `after_plan` hook (`in-engineering`), both reading `Proposal #<n>` from the
-      spec's **Input** line. If the target's Spec Kit, like 1.4.2, finds the feature folder only from
+      spec's **Input** line. **Name the stage hook `speckit.<the target's extension id>.spec-stage`** (for MCM,
+      `speckit.mcm.spec-stage`; the id is lowercase letters, digits and hyphens). The name is part of the contract:
+      the Claude Desktop route recognises a stage hook only by that name, and takes it over because `start_spec`
+      makes the same stage change itself. Any other mandatory hook at `before_specify`, `after_specify`,
+      `before_clarify` or `after_clarify` makes `check_spec_kit` fail and `start_spec` refuse
+      (`spec_hook_unsupported`), so keep any other work out of those points or make it optional. If the target's Spec Kit, like 1.4.2, finds the feature folder only from
       `.specify/feature.json`, add the `before_plan` hook that writes it, so a branch checked out from Claude Desktop
       plans without a fix-up.
    5. **Close on merge**: a workflow on every push to the default branch, equal to `feature-merged.yml`, that closes

@@ -70,6 +70,41 @@ test('inspect: an unknown MANDATORY specify hook is unsupported and makes ok fal
   assert.deepEqual(r.hooks.find((h) => h.command === 'speckit.acme.optional-extra').handling, 'not_run');
 });
 
+// ── a target repository's own stage hook (feature 018; contracts/hook-classification.md) ─────────────────────────
+
+test('inspect: a target repository\'s own speckit.<extension>.spec-stage hook is handled by the server, and the check is ok (018 US1-AC1)', async () => {
+  const r = await inspectOnly.inspect({ copyPath: fixture('mcm-like') });
+  assert.equal(r.ok, true, r.reason);
+  assert.deepEqual(r.hooks, [
+    { point: 'before_specify', command: 'speckit.git.feature', optional: false, handling: 'server' },
+    { point: 'after_specify', command: 'speckit.mcm.spec-stage', optional: false, handling: 'server' },
+  ]);
+});
+
+/** A copy of mcm-like/ whose only route-point hook is one mandatory after_specify `command`. */
+function withStageHook(command) {
+  const dir = mkdtempSync(join(tmpdir(), 'pdlc-stagehook-'));
+  cpSync(fixture('mcm-like'), dir, { recursive: true });
+  writeFileSync(join(dir, '.specify', 'extensions.yml'), [
+    'installed:', '- mcm', 'hooks:', '  after_specify:', '  - extension: mcm', `    command: ${command}`,
+    '    enabled: true', '    optional: false', '',
+  ].join('\n'));
+  return dir;
+}
+
+test('inspect: only the exact stage-hook shape is handled; an unknown or near-miss mandatory name still blocks (018 US2-AC1, US2-AC2)', async () => {
+  for (const command of ['speckit.mcm.something-else', 'speckit.spec-stage', 'speckit.mcm.spec-stage-extra',
+    'speckit.a.b.spec-stage', 'speckit.MCM.spec-stage', 'xspeckit.mcm.spec-stage']) {
+    const dir = withStageHook(command);
+    try {
+      const r = await inspectOnly.inspect({ copyPath: dir });
+      assert.deepEqual(r.hooks, [{ point: 'after_specify', command, optional: false, handling: 'unsupported' }], command);
+      assert.equal(r.ok, false, command);
+      assert.ok(r.reason.includes(command), `${command}: ${r.reason}`);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }
+});
+
 test('inspect: a version outside 1.4.x is not supported, named in the reason', async () => {
   const r = await inspectOnly.inspect({ copyPath: fixture('old-version') });
   assert.equal(r.initialised, true);

@@ -1,0 +1,42 @@
+installed:
+- git
+- mcm
+settings:
+  auto_execute_hooks: true
+hooks:
+  before_specify:
+  - extension: git
+    command: speckit.git.feature
+    enabled: true
+    optional: false
+    priority: 10
+    prompt: Execute speckit.git.feature?
+    description: Create feature branch before specification
+    condition: null
+  after_specify:
+  - extension: mcm
+    command: speckit.mcm.spec-stage
+    enabled: true
+    optional: false
+    priority: 20
+    prompt: Move the source proposal to "spec in progress"?
+    description: Record the spec's stage on the proposal it came from (MCM's own stage hook, feature 018)
+    condition: null
+  before_plan:
+  - extension: mcm
+    command: speckit.mcm.feature-dir
+    enabled: true
+    optional: false
+    priority: 20
+    prompt: x
+    description: a hook point the Claude Desktop route never reaches
+    condition: null
+  after_plan:
+  - extension: mcm
+    command: speckit.mcm.spec-stage
+    enabled: true
+    optional: false
+    priority: 20
+    prompt: x
+    description: a hook point the Claude Desktop route never reaches
+    condition: null
