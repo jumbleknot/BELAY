@@ -65,7 +65,19 @@ It is used by nothing else: not the dev container, not CI, not another tool. Sto
 settings (below). **To revoke it**, delete the `pdlc` token in the same settings page; nothing else stops working,
 because nothing else uses it. Then create a new one and paste it into the extension's settings.
 
-### Build the two files (dev container)
+### Download the two files from the release
+
+Every merge to `main` that changes the server's version publishes a release, `pdlc-v<version>`, built by
+`pdlc:pack` from that commit (the `pdlc-release` workflow, [the CI runbook](ci.md#the-pdlc-release-workflow)). On the
+repository's **Releases** page, open the newest `pdlc-v<version>` and download both of its files to the workstation:
+
+- `pdlc-<version>.mcpb`: the extension;
+- `proposal-intake-<version>.zip`: the skill (same version as the server).
+
+The release notes name the commit the files were built from. No release for the version you expect? The run is on the
+Actions page under `pdlc-release`; a missed release is made by dispatching that workflow on `main`.
+
+**An unreleased version** (a branch, or before its merge) is built in the dev container instead:
 
 ```bash
 pnpm nx run pdlc:pack
@@ -106,8 +118,8 @@ Download both to the workstation (VS Code Explorer → right-click → **Downloa
 ### Update the skill whenever the master changes
 
 The master skill is `mcp-servers/pdlc/skill/proposal-intake/SKILL.md`. A change to it, or to the tool contract,
-merges with a pull request; after it merges, rebuild with `pdlc:pack` and re-upload `proposal-intake-<version>.zip`
-(and reinstall the `.mcpb` if the server changed). Nothing updates itself.
+merges with a pull request, with a version bump; after it merges, download the new `pdlc-v<version>` release and
+re-upload `proposal-intake-<version>.zip` (and reinstall the `.mcpb` if the server changed). Nothing updates itself.
 
 **Rebuild after feature 016** (server 0.2.4): reinstall the `.mcpb`, re-upload the skill, and replace the token
 (above). Run `check_setup` on BELAY: `ok: true`, and `default_branch_protected: true`.
