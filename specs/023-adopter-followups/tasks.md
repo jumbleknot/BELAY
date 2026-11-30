@@ -86,4 +86,5 @@ repository root unless stated.
 - [x] T017 **Record the test count**: `node scripts/backlog.mjs record-tests --spec specs/023-adopter-followups
   --point close-out`.
   - **Recorded**: 2078 test declarations at `4ccd704` (+12 vs the merge base `5519379`); not from a proposal
-- [ ] T018 **Open the PR** from a real branch (`openwiki/runbooks/ci.md`).
+- [x] T018 **Open the PR** from a real branch (`openwiki/runbooks/ci.md`).
+  - **Opened**: branch `023-adopter-followups`, PR #125
