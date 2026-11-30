@@ -4,8 +4,8 @@ title: The pdlc server — proposal intake from Claude Desktop
 description: How the pdlc operator-tool MCP server lets a Claude Desktop session on the workstation file and refine feature proposals as forge issues, write each one's spec with the repository's own Spec Kit and publish it on a feature branch, and show a proposal or spec in the right-hand pane — the default branch read-only, building and installing the .mcpb with its four settings, the dedicated pdlc token and its two scopes (write:repository since feature 016), the measured host facts, the skill update rule, the audit trail in the host's stderr log joined to the forge timeline by correlation_id, the refusal codes, and the hand-off that makes another repository (MCM) accept proposals and specs.
 tags: [pdlc, mcp, claude-desktop, proposals, runbook]
 resource: docs/runbooks/pdlc.md
-resource-sha256: 2018be1ddb540a0d6c6639e4811ba5b750d20547f58e380d9d949432f74fdb39
-timestamp: 2026-11-30T11:50:34.689Z
+resource-sha256: 569bcea17d6ea64972f3aab150d45f2fcd2b43c0d1e2a0859588413d60fd7b96
+timestamp: 2026-11-30T11:58:02.826Z
 ---
 
 # The pdlc server — proposal intake from Claude Desktop
@@ -75,4 +75,6 @@ Full detail is in [docs/runbooks/pdlc.md](../../docs/runbooks/pdlc.md).
 - **`check_setup` compares label names only, and warns without failing** (feature 020, server 0.2.9). Colours and
   descriptions are the target's own and `status/bot-managed` is never required. Its `warnings` name a committed
   `.specify/feature.json` and branch names Spec Kit would misnumber (`chore/1129-…` with no branch scope). The
-  hand-off guide lists the traps MCM hit adopting the intake (#116).
+  hand-off guide lists the traps MCM hit adopting the intake (#116). An adopter imports the stage change and the
+  test-count comment (`scripts/lib/proposal-stage.mjs`, `proposal-test-count.mjs`, feature 021) instead of porting
+  them, passing its own forge access.
