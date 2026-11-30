@@ -35,6 +35,13 @@ const HANDLED = Object.freeze({
   'speckit.git.commit': 'not_run', // the server commits once, on approval
   'speckit.agent-context.update': 'not_run', // edits a Claude Code file outside the spec folder; runs at after_plan in VS Code
 });
+/**
+ * A stage hook is known by its role, not by BELAY's name (feature 018; contracts/hook-classification.md): any
+ * `speckit.<extension id>.spec-stage` only records the spec's stage on its proposal, which start_spec already does
+ * natively (moveStage), so the server takes it over. Anchored, with a dot-free lowercase extension id, so a near miss
+ * (`speckit.spec-stage`, `speckit.x.spec-stage-extra`) stays unsupported and still blocks the route.
+ */
+const STAGE_HOOK = /^speckit\.[a-z0-9][a-z0-9-]*\.spec-stage$/;
 
 /** The files each script flavour needs, relative to the repository root (R1, R14). */
 const FLAVOURS = Object.freeze({
@@ -134,7 +141,8 @@ function classify(hooks) {
   const out = [];
   for (const point of ROUTE_POINTS) {
     for (const h of hooks[point] ?? []) {
-      const handling = HANDLED[h.command] ?? (!h.enabled || h.optional ? 'not_run' : 'unsupported');
+      const handling = HANDLED[h.command]
+        ?? (STAGE_HOOK.test(h.command) ? 'server' : !h.enabled || h.optional ? 'not_run' : 'unsupported');
       out.push({ point, command: h.command, optional: h.optional, handling });
     }
   }

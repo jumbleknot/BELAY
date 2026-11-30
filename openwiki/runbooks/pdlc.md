@@ -4,8 +4,8 @@ title: The pdlc server — proposal intake from Claude Desktop
 description: How the pdlc operator-tool MCP server lets a Claude Desktop session on the workstation file and refine feature proposals as forge issues, write each one's spec with the repository's own Spec Kit and publish it on a feature branch, and show a proposal or spec in the right-hand pane — the default branch read-only, building and installing the .mcpb with its four settings, the dedicated pdlc token and its two scopes (write:repository since feature 016), the measured host facts, the skill update rule, the audit trail in the host's stderr log joined to the forge timeline by correlation_id, the refusal codes, and the hand-off that makes another repository (MCM) accept proposals and specs.
 tags: [pdlc, mcp, claude-desktop, proposals, runbook]
 resource: docs/runbooks/pdlc.md
-resource-sha256: 8dc004ddc6dfdbab3990616ce161b157f245f9aaf810a2d0b51b28b1c7a62287
-timestamp: 2026-11-28T22:01:30.368Z
+resource-sha256: d7e9924d71861a24f6b1b8b9bb13dac18b0800d17813deb539b2138a2b5b63f6
+timestamp: 2026-11-30T03:57:11.097Z
 ---
 
 # The pdlc server — proposal intake from Claude Desktop
@@ -64,5 +64,9 @@ Full detail is in [docs/runbooks/pdlc.md](../../docs/runbooks/pdlc.md).
   `FORGE_ISSUE_TOKEN` cannot push. Its published branches stay until the operator agrees to delete them.
 - **Rebuild and re-upload after every merge** that changes the server or the master skill. Nothing updates itself.
   A rebuild meant for installing bumps the server's patch version, which also names the skill zip.
+- **A target's stage hook is recognised by its name.** The Claude Desktop route takes over a mandatory stage hook only
+  when it is named `speckit.<extension id>.spec-stage` (BELAY's `speckit.belay.spec-stage`, MCM's
+  `speckit.mcm.spec-stage`; server 0.2.7 or later, feature 018), because `start_spec` makes the same stage change
+  itself. Any other mandatory specify or clarify hook makes `start_spec` refuse `spec_hook_unsupported`.
 - **A contract change is breaking.** A tool, parameter, enum, heading or section-id change moves the skill, the
   manifest and every target's form copy in the same PR; `check_setup` reports a target's copy as `out_of_step`.

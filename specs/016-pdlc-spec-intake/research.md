@@ -145,7 +145,7 @@ result.
 | `speckit.git.feature` (mandatory) | Done by the server (R1 dry run, then R4) |
 | `speckit.git.commit` (optional) | Not run. The server commits once, on approval |
 | `speckit.agent-context.update` (optional) | Not run: it edits a Claude Code context file outside the spec folder. It runs at `after_plan` in VS Code as today |
-| `speckit.belay.spec-stage` (mandatory, new; R7) | Done by the server natively: the stage change and comment |
+| `speckit.<extension>.spec-stage` (mandatory; BELAY's is `speckit.belay.spec-stage`, new; R7) | Done by the server natively: the stage change and comment. *Amended by feature 018*: recognised by its role, so any `speckit.<extension id>.spec-stage` qualifies, where the id is lowercase `[a-z0-9][a-z0-9-]*`, not BELAY's name alone ([018 contract](../018-pdlc-stage-hook-by-role/contracts/hook-classification.md)) |
 | Any other **mandatory** hook | `check_spec_kit` reports it, and `start_spec` **refuses** with `spec_hook_unsupported`, naming it. No hook is skipped silently (spec Edge Cases) |
 | Any other optional hook | Not run, and listed in `check_spec_kit`'s result |
 
