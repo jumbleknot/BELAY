@@ -16,8 +16,11 @@
 // (FR-039). Every case where the merge itself is fine (not a proposal's merge, an ambiguous marker, an issue that is
 // not an open proposal) is one log line and exit 0.
 //
-// The proposal is the one `Proposal #<n>` on the **Input** line of specs/<branch>/spec.md at the merge commit, where
-// <branch> is the merged pull request's head branch: both routes name the spec folder after it.
+// The proposal is the one `Proposal #<n>` on the **Input** line of the merged branch's spec at the merge commit. The
+// folder is found by scripts/lib/spec-for-branch.mjs (feature 020): the folder named after the branch's last segment,
+// else the one sharing its feature number, so every branch of a feature shipped in several pull requests reaches it.
+// The pull request's title marker decides what the merge does (020, MCM's convention): `[Partial Feature]` posts one
+// "partly merged" comment and leaves the proposal open; `[Full Feature]`, or no marker, closes it.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -27,6 +30,7 @@ import { measureCommit } from './count-repo-metrics.mjs';
 import { summarise } from './lib/collect-test-results.mjs';
 import { isMain } from './lib/is-main.mjs';
 import { findProposalNumbers } from './lib/proposal-marker.mjs';
+import { specForBranch } from './lib/spec-for-branch.mjs';
 import { STAGE_LABELS, renderTrailer, stageFromLabels } from './lib/stage-trailer.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -35,6 +39,16 @@ const MERGED = STAGE_LABELS.merged;
 
 // The marker parser is shared with backlog.mjs record-tests (scripts/lib/proposal-marker.mjs).
 export { findProposalNumbers };
+
+/** 'partial' | 'full' | 'none': the marker at the END of a pull request title, ignoring case (feature 020, R2). */
+export function titleMarker(title) {
+  const t = String(title ?? '').trim().toLowerCase();
+  if (t.endsWith('[partial feature]')) return 'partial';
+  if (t.endsWith('[full feature]')) return 'full';
+  return 'none';
+}
+
+const NO_MARKER_LINE = 'The pull request\'s title had no [Full Feature] or [Partial Feature] marker, so this merge was taken as the whole feature.';
 
 const names = (issue) => (issue.labels ?? []).map((l) => l.name);
 const short = (sha) => String(sha).slice(0, 7);
@@ -67,21 +81,27 @@ export function createFeatureMerged({ request, git, measure, log, tokens, defaul
       // branch only in head.label (measured 2026-11-28 on PR #96). A fork's label is `owner:branch`.
       const ref = pr?.head?.ref ?? '';
       const branch = ref && !ref.startsWith('refs/') ? ref : String(pr?.head?.label ?? '').split(':').pop();
-      if (pr?.number && branch) return { number: pr.number, branch };
+      if (pr?.number && branch) return { number: pr.number, branch, title: String(pr.title ?? '') };
     } catch (e) { if (e?.status !== 404) throw e; }
     let subject = '';
     try { subject = git(['log', '-1', '--format=%s', sha]).trim(); } catch { /* no history */ }
     const m = /\(#(\d+)\) from (\S+) into /.exec(subject);
-    return m ? { number: Number(m[1]), branch: m[2] } : null;
+    // Forgejo's merge subject: Merge pull request '<title>' (#n) from <branch> into <base>.
+    const t = /^Merge pull request '(.*)' \(#\d+\) from /.exec(subject);
+    return m ? { number: Number(m[1]), branch: m[2], title: t ? t[1] : '' } : null;
   };
 
   /** { pr, specFolder, number } for a proposal's merge, or null after logging why there is nothing to do. */
   const locate = async (sha) => {
     const pr = await pullOf(sha);
     if (!pr) { log(`feature-merged: ${short(sha)} is not a pull request merge; nothing to do`); return null; }
-    const specFolder = `specs/${pr.branch.split('/').pop()}/`;
+    let folders = [];
+    try { folders = git(['ls-tree', '--name-only', sha, 'specs/']).split('\n').map((l) => l.trim().replace(/^specs\//, '')).filter(Boolean); } catch { /* no specs/ */ }
+    const match = specForBranch(pr.branch, folders);
+    if (match.ambiguous) { log(`feature-merged: warning: branch ${pr.branch} matches more than one spec folder (${match.ambiguous.join(', ')}); nothing written`); return null; }
+    const specFolder = `specs/${match.folder ?? pr.branch.split('/').pop()}/`;
     let text = null;
-    try { text = git(['show', `${sha}:${specFolder}spec.md`]); } catch { /* no spec for this branch */ }
+    if (match.folder) { try { text = git(['show', `${sha}:${specFolder}spec.md`]); } catch { /* no spec.md in the folder */ } }
     const nums = text === null ? [] : findProposalNumbers(text);
     if (nums.length === 0) { log(`feature-merged: pull request #${pr.number} (${pr.branch}) is not from a proposal (${text === null ? `no ${specFolder}spec.md` : 'no Proposal #<n> on its Input line'}); nothing to do`); return null; }
     if (nums.length > 1) { log(`feature-merged: warning: ${specFolder}spec.md names more than one proposal (${nums.map((n) => `#${n}`).join(', ')}); nothing written`); return null; }
@@ -115,11 +135,28 @@ export function createFeatureMerged({ request, git, measure, log, tokens, defaul
         if (issue.state !== 'open') { log(`feature-merged: proposal #${number} is already closed; nothing to do`); return 0; }
         let from;
         try { from = stageFromLabels(labels); } catch (e) { log(`feature-merged: warning: proposal #${number}: ${e.message}; nothing written`); return 0; }
+        const marker = titleMarker(pr.title);
+        if (marker === 'partial') {
+          const tag = `<!-- pdlc-partial: sha=${sha} -->`;
+          const partial = [
+            `Partly merged into \`${defaultBranch}\` in ${short(sha)} by pull request #${pr.number} from branch \`${pr.branch}\` ([Partial Feature]).`,
+            'The proposal stays open; it closes when a pull request whose title ends in `[Full Feature]` merges.',
+            '',
+            tag,
+          ].join('\n');
+          if (dryRun) { log(partial); log(`proposal #${number} stays open (dry run: nothing written)`); return 0; }
+          const seen = await call(`${repoPath}/issues/${number}/comments?limit=50`) ?? [];
+          if (seen.some((c) => String(c.body ?? '').includes(tag))) { log(`feature-merged: partial merge ${short(sha)} already recorded on proposal #${number}`); return 0; }
+          await call(`${repoPath}/issues/${number}/comments`, { method: 'POST', body: { body: partial } });
+          log(`feature-merged: proposal #${number} partly merged by pull request #${pr.number}; left open`);
+          return 0;
+        }
         const body = [
           `Merged into \`${defaultBranch}\` in ${short(sha)} by pull request #${pr.number} from branch \`${pr.branch}\`.`,
           '',
           createdLine(sha),
           '',
+          ...(marker === 'none' ? [NO_MARKER_LINE, ''] : []),
           'Suite outcomes follow from this commit\'s `guardrails` run. If none follows, that run was cancelled or did not report.',
           '',
           renderTrailer({ stage: 'merged', branch: pr.branch, spec: specFolder }),

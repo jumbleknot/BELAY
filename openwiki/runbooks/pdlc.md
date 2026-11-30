@@ -4,8 +4,8 @@ title: The pdlc server — proposal intake from Claude Desktop
 description: How the pdlc operator-tool MCP server lets a Claude Desktop session on the workstation file and refine feature proposals as forge issues, write each one's spec with the repository's own Spec Kit and publish it on a feature branch, and show a proposal or spec in the right-hand pane — the default branch read-only, building and installing the .mcpb with its four settings, the dedicated pdlc token and its two scopes (write:repository since feature 016), the measured host facts, the skill update rule, the audit trail in the host's stderr log joined to the forge timeline by correlation_id, the refusal codes, and the hand-off that makes another repository (MCM) accept proposals and specs.
 tags: [pdlc, mcp, claude-desktop, proposals, runbook]
 resource: docs/runbooks/pdlc.md
-resource-sha256: d35985203bc889a3cdf77690967bda898a9f4b73f8760ec878d7a2e9300040d9
-timestamp: 2026-11-30T04:44:24.417Z
+resource-sha256: 2018be1ddb540a0d6c6639e4811ba5b750d20547f58e380d9d949432f74fdb39
+timestamp: 2026-11-30T11:50:34.689Z
 ---
 
 # The pdlc server — proposal intake from Claude Desktop
@@ -72,3 +72,7 @@ Full detail is in [docs/runbooks/pdlc.md](../../docs/runbooks/pdlc.md).
   itself. Any other mandatory specify or clarify hook makes `start_spec` refuse `spec_hook_unsupported`.
 - **A contract change is breaking.** A tool, parameter, enum, heading or section-id change moves the skill, the
   manifest and every target's form copy in the same PR; `check_setup` reports a target's copy as `out_of_step`.
+- **`check_setup` compares label names only, and warns without failing** (feature 020, server 0.2.9). Colours and
+  descriptions are the target's own and `status/bot-managed` is never required. Its `warnings` name a committed
+  `.specify/feature.json` and branch names Spec Kit would misnumber (`chore/1129-…` with no branch scope). The
+  hand-off guide lists the traps MCM hit adopting the intake (#116).

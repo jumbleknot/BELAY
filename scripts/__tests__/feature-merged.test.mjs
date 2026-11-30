@@ -17,7 +17,7 @@ const spec = (input) => `# Feature Specification: Pane probe\n\n**Feature Branch
 const LABELS = { 'type/proposal': 1, 'status/spec-in-progress': 2, 'status/ready-to-plan': 3, 'status/in-engineering': 4, 'status/merged': 5, 'status/needs-spec': 6, 'priority/p2': 7, 'status/bot-managed': 8 };
 
 function world({ pullApi = true, pullHead = { ref: BRANCH }, specText = spec('Proposal #42: Proposal: Pane probe\n\nbody'), issue, comments = [], counts = { [MERGE]: 1730, [PARENT]: 1723 },
-  auth = {}, failWrites = false } = {}) {
+  auth = {}, failWrites = false, title = 'Feature 017 [Full Feature]', folders = [BRANCH] } = {}) {
   const state = { issue: issue ?? { number: 42, state: 'open', labels: [{ name: 'type/proposal' }, { name: 'status/in-engineering' }, { name: 'priority/p2' }] },
     comments: [...comments], writes: [], tokens: [] };
   const request = async (path, { method = 'GET', body, token } = {}) => {
@@ -29,7 +29,7 @@ function world({ pullApi = true, pullHead = { ref: BRANCH }, specText = spec('Pr
     }
     if (method === 'GET' && path.endsWith(`/commits/${MERGE}/pull`)) {
       if (!pullApi) { const e = new Error('HTTP 404'); e.status = 404; throw e; }
-      return { number: 77, merged: true, head: pullHead };
+      return { number: 77, merged: true, title, head: pullHead };
     }
     if (method === 'GET' && /\/issues\/42$/.test(path)) return state.issue;
     if (method === 'GET' && /\/issues\/42\/comments/.test(path)) return state.comments;
@@ -43,8 +43,10 @@ function world({ pullApi = true, pullHead = { ref: BRANCH }, specText = spec('Pr
   const git = (args) => {
     const k = args.join(' ');
     if (k === `rev-parse ${MERGE}^1`) return `${PARENT}\n`;
-    if (k === `log -1 --format=%s ${MERGE}`) return `Merge pull request 'Feature 017' (#77) from ${BRANCH} into main\n`;
-    if (k === `show ${MERGE}:${SPEC_FOLDER}spec.md`) { if (specText === null) throw new Error('no such path'); return specText; }
+    if (k === `log -1 --format=%s ${MERGE}`) return `Merge pull request '${title}' (#77) from ${pullHead.ref?.startsWith('refs/') ? BRANCH : pullHead.ref ?? BRANCH} into main\n`;
+    if (k === `ls-tree --name-only ${MERGE} specs/`) return folders.map((f) => `specs/${f}\n`).join('');
+    const show = /^show [0-9a-f]{40}:specs\/([^/]+)\/spec\.md$/.exec(k);
+    if (show) { if (specText === null || !folders.includes(show[1])) throw new Error('no such path'); return specText; }
     throw new Error(`fake git: ${k}`);
   };
   const measure = (rev) => { if (!(rev in counts)) throw new Error(`unknown rev ${rev}`); return counts[rev]; };
@@ -252,4 +254,67 @@ test('close: with neither a branch ref nor a label, the branch comes from the me
   const w = world({ pullHead: { ref: 'refs/pull/77/head', label: '' } });
   assert.equal(await w.fm.close({ sha: MERGE, dryRun: true }), 0);
   assert.ok(w.log.join('\n').includes(CLOSING), w.log.join('\n'));
+});
+
+// ── feature 020: the spec by feature number, and the title marker (contracts/merge-plan-and-setup.md) ───────────
+
+const PART2 = '017-pane-probe-part2';
+
+test('020 US1-AC1: a second branch of a feature finds the spec by its number, from the API and from the merge subject', async () => {
+  for (const pullApi of [true, false]) {
+    const w = world({ pullApi, pullHead: { ref: PART2 } });
+    assert.equal(await w.fm.close({ sha: MERGE }), 0);
+    assert.equal(w.state.issue.state, 'closed', `pullApi=${pullApi}`);
+    assert.match(w.state.comments.at(-1).body, new RegExp(`stage=merged branch=${PART2} spec=${SPEC_FOLDER} `));
+  }
+});
+
+test('020 US1-AC2: [Partial Feature] posts one partly-merged comment, changes no label, does not close; a re-run posts nothing', async () => {
+  const w = world({ title: 'Feature 017 outcomes [Partial Feature]', pullHead: { ref: PART2 } });
+  assert.equal(await w.fm.close({ sha: MERGE }), 0);
+  assert.deepEqual(w.state.writes.map((x) => `${x.method} ${x.path.replace('/repos/op/BELAY', '')}`), ['POST /issues/42/comments']);
+  assert.equal(w.state.comments.at(-1).body, [
+    `Partly merged into \`main\` in 9999999 by pull request #77 from branch \`${PART2}\` ([Partial Feature]).`,
+    'The proposal stays open; it closes when a pull request whose title ends in `[Full Feature]` merges.',
+    '',
+    `<!-- pdlc-partial: sha=${MERGE} -->`,
+  ].join('\n'));
+  assert.equal(w.state.issue.state, 'open');
+  assert.ok(w.state.issue.labels.some((l) => l.name === 'status/in-engineering'));
+  assert.equal(await w.fm.close({ sha: MERGE }), 0);
+  assert.equal(w.state.writes.length, 1, 'the re-run wrote nothing');
+});
+
+test('020: the marker is read at the end of the title only, ignoring case and trailing spaces', async () => {
+  const partial = world({ title: 'x [partial feature]  ' });
+  await partial.fm.close({ sha: MERGE });
+  assert.equal(partial.state.issue.state, 'open');
+  const middle = world({ title: '[Partial Feature] then more words' });
+  await middle.fm.close({ sha: MERGE });
+  assert.equal(middle.state.issue.state, 'closed');
+});
+
+test('020 US1-AC3: [Full Feature] closes with today\'s comment', async () => {
+  const w = world({ title: 'Feature 017 [Full Feature]' });
+  assert.equal(await w.fm.close({ sha: MERGE }), 0);
+  assert.equal(w.state.comments.at(-1).body, CLOSING);
+  assert.equal(w.state.issue.state, 'closed');
+});
+
+test('020 US1-AC4: no marker closes as today, and the closing comment says the title had none', async () => {
+  for (const pullApi of [true, false]) {
+    const w = world({ pullApi, title: 'Feature 017' });
+    assert.equal(await w.fm.close({ sha: MERGE }), 0);
+    assert.equal(w.state.issue.state, 'closed');
+    const body = w.state.comments.at(-1).body;
+    assert.match(body, /The pull request's title had no \[Full Feature\] or \[Partial Feature\] marker, so this merge was taken as the whole feature\./);
+    assert.ok(body.endsWith(`<!-- pdlc-stage: stage=merged branch=${BRANCH} spec=${SPEC_FOLDER} -->`));
+  }
+});
+
+test('020 US1-AC5: a number matching two folders and neither exactly writes nothing and logs the ambiguity', async () => {
+  const w = world({ pullHead: { ref: PART2 }, folders: [BRANCH, '017-other-thing'] });
+  assert.equal(await w.fm.close({ sha: MERGE }), 0);
+  assert.deepEqual(w.state.writes, []);
+  assert.match(w.log.join('\n'), /branch 017-pane-probe-part2 matches more than one spec folder \(017-other-thing, 017-pane-probe\); nothing written/);
 });

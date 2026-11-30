@@ -125,7 +125,7 @@ feature description and stays on the proposal ([spec-kit.md](spec-kit.md), row 2
 [spec-kit.md](spec-kit.md), row 7) runs `stage <n> spec-in-progress --spec specs/NNN-slug --branch <branch>`.
 
 **Pick-up of a ready-to-plan spec** (written in Claude Desktop): check out the branch `ready` names in a worktree, then
-`/speckit-plan`. The `before_plan` hook writes `.specify/feature.json` for the folder; the mandatory `after_plan` hook
+`/speckit-plan`. The `before_plan` hook points `.specify/feature.json` at the branch's spec, replacing a stale one; the mandatory `after_plan` hook
 runs `stage <n> in-engineering …`, which locks the spec from Claude Desktop.
 
 `stage` refuses (exit 2) anything but an open, non-bot proposal whose `spec.md` exists, and any move the stage table
@@ -134,7 +134,10 @@ does not allow (`stage_transition_refused`). Re-applying the stage it is already
 
 **Closing happens only on merge.** `feature-merged.yml` runs `scripts/feature-merged.mjs` on every push to `main`: when
 the merged branch's spec names one open proposal, it posts the merge comment with the test declarations the feature
-created, swaps in `status/merged` and closes the issue. The suite's passed/failed/skipped counts follow in a second
+created, swaps in `status/merged` and closes the issue. A pull request that ships only part of the feature ends its
+title with `[Partial Feature]`: its merge posts a "partly merged" comment and leaves the proposal open, and the one that
+finishes it ends with `[Full Feature]` (no marker also closes; feature 020). The spec is found by the branch's name, else
+its feature number, so every branch of the feature reaches it. The suite's passed/failed/skipped counts follow in a second
 comment from that commit's `guardrails` run ([ci.md](ci.md)). A feature not started from a proposal is one log line,
 exit 0. Never close a proposal with `update --state closed` or the web UI.
 

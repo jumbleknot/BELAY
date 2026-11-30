@@ -301,9 +301,10 @@ FR-026, 016 FR-033). It states what the target must do. BELAY's own adoption is 
 | `.forgejo/issue_template/proposal.yaml` | The form copy, byte-identical to `mcp-servers/pdlc/contract/proposal.yaml` |
 | `scripts/backlog.mjs` (`TAXONOMY`, `selectReadyItems`, `stage`, `record-tests`) | The labels, the ready listing by stage, the stage verb, the count comments |
 | `scripts/lib/stage-trailer.mjs`, `scripts/__tests__/fixtures/stage-trailer/` | The trailer grammar and the transition table, shared with the server through fixtures |
-| `.specify/extensions.yml` (`after_specify` and `after_plan` → `speckit.belay.spec-stage`; `before_plan` → `speckit.belay.feature-dir`) and their skills under `.claude/skills/speckit-belay-*/` | The two stage hooks, and the hook that lets `/speckit-plan` find a folder on a checked-out branch; registered in the Spec Kit gate. A target names its stage hook `speckit.<its extension id>.spec-stage` (MCM: `speckit.mcm.spec-stage`), never BELAY's name; hand-off item 4 |
+| `.specify/extensions.yml` (`after_specify` and `after_plan` → `speckit.belay.spec-stage`; `before_plan` → `speckit.belay.feature-dir`), their skills under `.claude/skills/speckit-belay-*/`, and `scripts/feature-dir.mjs` | The two stage hooks, and the hook that lets `/speckit-plan` find a folder on a checked-out branch (the branch decides, then `.specify/feature.json`; feature 020); registered in the Spec Kit gate. A target names its stage hook `speckit.<its extension id>.spec-stage` (MCM: `speckit.mcm.spec-stage`), never BELAY's name; hand-off item 4 |
 | `.specify/templates/overrides/tasks-template.md` | The two count tasks: **Record the test baseline** first, **Record the test count** second to last |
-| `.forgejo/workflows/feature-merged.yml`, `scripts/feature-merged.mjs`, `scripts/feature-merged.config.json` | Close on merge, with the created-test count |
+| `.forgejo/workflows/feature-merged.yml`, `scripts/feature-merged.mjs`, `scripts/feature-merged.config.json` | Close on merge, with the created-test count, and the title markers (feature 020) |
+| `scripts/lib/spec-for-branch.mjs` | Which spec folder belongs to a branch: its own name, else its feature number. Shared by close on merge and the `before_plan` hook (feature 020) |
 | `.forgejo/workflows/guardrails.yml` (`--results` on each test step; the outcomes step before the digest), `scripts/lib/collect-test-results.mjs` | The suite outcomes from the run CI already makes |
 | `.claude/skills/forgejo-issues/SKILL.md` ("Proposals") | The backlog skill: stages, both pick-ups, close on merge |
 | `scripts/__tests__/backlog.test.mjs`, `feature-merged*.test.mjs`, `pdlc-independence.guard.test.mjs` | The tests and the no-dependency guard |
@@ -311,7 +312,7 @@ FR-026, 016 FR-033). It states what the target must do. BELAY's own adoption is 
 ### Before starting in the target
 
 1. Features 014 and 016 have merged in BELAY, so the master form, labels and trailer are final.
-2. The `pdlc` server 0.2.8 or later is installed (above), with the `write:repository` token, and the full loop has been proven
+2. The `pdlc` server 0.2.9 or later is installed (above), with the `write:repository` token, and the full loop has been proven
    on BELAY ([016 quickstart](../../specs/016-pdlc-spec-intake/quickstart.md) §2 to §4).
 3. The target's default branch is protected (no direct push): `check_setup` reports `default_branch_protected: true`.
    The server relies on the forge to refuse a push to it.
@@ -328,7 +329,9 @@ FR-026, 016 FR-033). It states what the target must do. BELAY's own adoption is 
    2. **The labels**: all of `mcp-servers/pdlc/contract/proposal-labels.json` (`type/proposal`,
       `status/proposal-draft`, and the four stage labels `status/spec-in-progress`, `status/ready-to-plan`,
       `status/in-engineering`, `status/merged`) added to the label set the target's backlog tool creates and checks,
-      with the same colours and descriptions, so an unknown-label filter is refused rather than returning everything.
+      so an unknown-label filter is refused rather than returning everything. `check_setup` compares label **names
+      only**; colours and descriptions are the target's own (BELAY's are a suggestion). `status/bot-managed` is in the
+      file but never required: it matters only to a repository that runs the dependency bot.
    3. **The ready listing**: a ready proposal (`status/needs-spec`) and a ready-to-plan spec are listed, the latter
       with its `branch:` and `spec:` from the latest trailer; drafts, specs in progress and items in engineering are
       hidden and counted.
@@ -342,10 +345,15 @@ FR-026, 016 FR-033). It states what the target must do. BELAY's own adoption is 
       `before_clarify` or `after_clarify` makes `check_spec_kit` fail and `start_spec` refuse
       (`spec_hook_unsupported`), so keep any other work out of those points or make it optional. If the target's Spec Kit, like 1.4.2, finds the feature folder only from
       `.specify/feature.json`, add the `before_plan` hook that writes it, so a branch checked out from Claude Desktop
-      plans without a fix-up.
+      plans without a fix-up. It resolves `SPECIFY_FEATURE_DIRECTORY`, then the **branch**, then `feature.json`, and
+      rewrites a `feature.json` that names another spec: that file goes stale, and if it was ever committed every new
+      branch carries the previous feature's (MCM, #116). Untrack a committed copy; `check_setup` warns about one.
    5. **Close on merge**: a workflow on every push to the default branch, equal to `feature-merged.yml`, that closes
       the one open proposal the merged spec names, with the created-test count at the merge against its parent. It is
-      not a required check and runs no test. On a forge where the run token cannot comment or close, give it a
+      not a required check and runs no test. It finds the spec with `spec-for-branch.mjs`, so every branch of a
+      feature shipped in several pull requests reaches it, and reads the pull request title's marker: a title ending
+      in `[Partial Feature]` posts a "partly merged" comment and leaves the proposal open; `[Full Feature]`, or no
+      marker, closes it. On a forge where the run token cannot comment or close, give it a
       `write:issue` fallback secret.
    6. **The suite outcomes**: the target's CI test steps write a results report, and a last-but-one step posts the
       passed/failed/skipped/todo counts from that same run on a push to the default branch, never failing the job.
@@ -364,10 +372,22 @@ FR-026, 016 FR-033). It states what the target must do. BELAY's own adoption is 
    adopting the counts, MCM names the counting rule for each of its own test kinds and implements it in its counter.
    The outcomes table needs only that each CI test step can write a results report.
 3. After that pull request merges, run the target's label setup **once** so the six labels exist on the forge.
+4. **Traps MCM hit** (#116):
+   - `node --test --test-reporter-destination=<dir>/<file>` exits **7** when `<dir>` does not exist. Create any
+     report folder first, or write reports straight into `$RUNNER_TEMP` with a filename prefix.
+   - Common ignore rules (`test-results/`, `*.log`) silently keep copied files out of git, and CI then fails on missing
+     files. Run `git check-ignore -v <path>` on every copied path before committing.
+   - `specify extension add` rewrites `.specify/extensions.yml` and drops hand-added hooks. Register every hook in an
+     override gate like BELAY's `scripts/check-speckit-overrides.mjs` (`EXTENSIONS`, `EXTENSION_HOOKS`), so a dropped
+     hook fails a check.
+   - Spec Kit numbers a new spec from the **last** part of a branch name, so `chore/1129-security-cadence` reads as
+     feature 1129. Either keep `/`-named branches off numbers, or set `branch_prefix` in
+     `.specify/extensions/git/git-config.yml`. `check_setup` warns (`numbered_branches_unscoped`).
 
 ### Confirm the hand-off
 
-1. In Claude Desktop, run `check_setup` for the target: `ok: true`, `default_branch_protected: true`. Run
+1. In Claude Desktop, run `check_setup` for the target: `ok: true`, `default_branch_protected: true`, and `warnings`
+   empty (or each one understood). Run
    `check_spec_kit`: `supported`.
 2. File a proposal into the target from Claude Desktop and confirm it as ready.
 3. Start its spec, clarify it, and approve it: the issue shows `spec in progress`, then `ready to plan` with a link to

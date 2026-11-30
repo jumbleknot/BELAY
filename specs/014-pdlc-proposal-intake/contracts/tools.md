@@ -71,6 +71,10 @@ The contract test reads `tools/list` over the real protocol and fails on any dif
 - **Input**: `{repo: string}`
 - **Output**: `{repo, ok, default_branch, missing_labels: string[], form: "ok" | "missing" | "not_in_effect" | "out_of_step", fix_hint}`
 - `ok: false` is a **result, not an error**: the skill reads it and stops.
+- **Labels are compared by name only** (amended by 020): colour and description are the repository's own, and
+  `status/bot-managed` is never required. Feature 016 adds `default_branch_protected`; feature 020 adds
+  `warnings: [{code, message}]` (`feature_json_tracked`, `numbered_branches_unscoped`, `branches_unchecked`), always
+  present and never changing `ok` ([020 contract](../../020-adopter-spec-resolution/contracts/merge-plan-and-setup.md)).
 
 ### `list_proposals`
 

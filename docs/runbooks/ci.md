@@ -200,11 +200,16 @@ The bot's own run fails its verdict when the weekly report is more than 8 days o
 feature branch merges (feature 016). `feature-merged` is its own workflow and not a required check: it runs after the
 merge, on every push to `main`, on the `belay` runner, in at most 5 minutes, and it runs **no tests**.
 
-- It finds the merged pull request (the forge's commit-to-PR lookup, or the merge commit's title) and reads the one
-  `Proposal #<n>` on the Input line of `specs/<branch>/spec.md`. No marker: one log line, exit 0.
+- It finds the merged pull request and its title (the forge's commit-to-PR lookup, or the merge commit's subject) and
+  reads the one `Proposal #<n>` on the Input line of the branch's spec. The spec folder is the one named after the
+  branch, else the one sharing its feature number (`scripts/lib/spec-for-branch.mjs`, feature 020), so every branch of
+  a feature shipped in several pull requests reaches it; two candidates are refused. No marker: one log line, exit 0.
+- **The title marker** decides what the merge does (feature 020). A title ending in `[Partial Feature]` posts one
+  "partly merged" comment and leaves the proposal open, labels unchanged. `[Full Feature]` closes it. No marker also
+  closes it, and the closing comment says the title had none.
 - It counts the test declarations the feature created: `count-repo-metrics.mjs` at the merge commit minus its first
   parent (the checkout is `fetch-depth: 2`). A count it cannot read is written `unknown` with its reason, never 0.
-- It posts the closing comment, swaps the issue's stage label to `status/merged`, and closes it. Comment first, so a
+- On a close, it posts the closing comment, swaps the issue's stage label to `status/merged`, and closes it. Comment first, so a
   re-run only completes what is missing.
 - The whole suite's outcomes arrive separately, from step 11 of `guardrails`' own run on the same commit.
 - Credential: the run token (measured 2026-11-27: it can comment on and close an issue in its own repository), with
@@ -273,6 +278,9 @@ node scripts/forge-pr.mjs open --head <branch> --title "<title>" --body-file <fi
 node scripts/ci-status.mjs watch --pr <n> --timeout 900                              # waits for the verdict
 node scripts/forge-pr.mjs merge <n> --expect-head "$(git rev-parse HEAD)"            # merges only what was checked
 ```
+
+A pull request that ships part of a proposal's feature ends its title with `[Partial Feature]`, and the one that
+finishes it with `[Full Feature]`; see [the feature-merged workflow](#the-feature-merged-workflow).
 
 ### `ci-status.mjs` (reads, `FORGE_TOKEN`)
 

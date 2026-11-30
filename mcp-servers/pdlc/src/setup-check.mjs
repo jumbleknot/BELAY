@@ -14,6 +14,35 @@ const FORM_FILE_NAME = 'proposal.yaml';
 export const FIX_HINT = 'Fix this in Claude Code in that repository: run its label setup to create the missing labels, '
   + `and commit a byte-identical copy of the master proposal form at ${FORM_PATH} on its default branch.`;
 
+/** Spec Kit's git extension configuration: a non-empty branch_template or branch_prefix gives its numbering a scope. */
+export const GIT_CONFIG_PATH = '.specify/extensions/git/git-config.yml';
+const FEATURE_JSON_PATH = '.specify/feature.json';
+const BRANCH_PAGES = 10;
+
+/** True when the YAML sets a non-empty branch_template or branch_prefix (a line-level read: these are flat scalars). */
+export function hasBranchScope(yaml) {
+  for (const line of String(yaml ?? '').split(/\r?\n/)) {
+    const m = /^(branch_template|branch_prefix)\s*:\s*(.*)$/.exec(line);
+    if (!m) continue;
+    const v = m[2].replace(/\s+#.*$/, '').trim().replace(/^(['"])(.*)\1$/, '$2').trim();
+    if (v) return true;
+  }
+  return false;
+}
+
+/**
+ * A branch Spec Kit's sequential numbering misreads when it has no scope: a `/` in the name and a last segment starting
+ * with a feature number (its timestamp form excepted, which the script skips). Spec Kit keeps only the last segment,
+ * so `chore/1129-security-cadence` reads as feature 1129 (#116 item 1). The server cannot import scripts/, so this is
+ * its own three-line copy of the rule.
+ */
+export const misnumbers = (name) => {
+  const s = String(name);
+  if (!s.includes('/')) return false;
+  const seg = s.split('/').pop();
+  return /^\d{3,}-/.test(seg) && !/^\d{7,8}-\d{6}/.test(seg);
+};
+
 const readContract = (name) => readFileSync(new URL(`../contract/${name}`, import.meta.url), 'utf8');
 const lf = (s) => s.replace(/\r\n/g, '\n');
 
@@ -53,7 +82,25 @@ export function createSetupCheck({ forge, allowlist, config, masterForm = readCo
         const rules = await forge.get(`${path}/branch_protections`, { capability: 'read branch protection' });
         if (Array.isArray(rules)) default_branch_protected = rules.some((r) => r?.branch_name === repo.default_branch || r?.rule_name === repo.default_branch);
       } catch { /* 403 or 404: unknown */ }
-      return { repo: repo.name, ok, default_branch: repo.default_branch, missing_labels, form, fix_hint: ok ? null : FIX_HINT, default_branch_protected };
+      // Feature 020 (research R4): report-only warnings. They never change ok: the repository can take proposals.
+      const warnings = [];
+      const ref = { query: { ref: repo.default_branch }, capability: 'read repository files' };
+      if (await forge.raw(`${path}/raw/${FEATURE_JSON_PATH}`, ref) !== null) {
+        warnings.push({ code: 'feature_json_tracked', message: `${FEATURE_JSON_PATH} is committed on ${repo.default_branch}. Spec Kit treats it as local state, so every branch cut from ${repo.default_branch} points planning at the spec it names. Untrack it in Claude Code in that repository: git rm --cached ${FEATURE_JSON_PATH}, and add it to .specify/.gitignore.` });
+      }
+      if (!hasBranchScope(await forge.raw(`${path}/raw/${GIT_CONFIG_PATH}`, ref))) {
+        try {
+          const { items, truncated } = await forge.getAll(`${path}/branches`, { capability: 'list branches', maxPages: BRANCH_PAGES });
+          const bad = items.map((b) => b?.name).filter((n) => typeof n === 'string' && misnumbers(n));
+          if (bad.length) {
+            const shown = bad.slice(0, 5).join(', ');
+            warnings.push({ code: 'numbered_branches_unscoped', message: `${bad.length} branch${bad.length === 1 ? '' : 'es'} (${shown}${bad.length > 5 ? ', …' : ''}) ${bad.length === 1 ? 'has' : 'have'} a / and a last part starting with a number, and ${GIT_CONFIG_PATH} sets no branch_template or branch_prefix. Spec Kit numbers a new spec from the last part, so a spec started from Claude Desktop may get the wrong number. Rename those branches, or set a branch_prefix for feature branches.${truncated ? ' (Only the first branches were checked.)' : ''}` });
+          }
+        } catch {
+          warnings.push({ code: 'branches_unchecked', message: 'The branch names could not be listed, so they were not checked for names that Spec Kit would misnumber.' });
+        }
+      }
+      return { repo: repo.name, ok, default_branch: repo.default_branch, missing_labels, form, fix_hint: ok ? null : FIX_HINT, default_branch_protected, warnings };
     },
   };
 }

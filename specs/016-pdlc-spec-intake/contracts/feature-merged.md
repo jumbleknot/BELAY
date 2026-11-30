@@ -32,6 +32,12 @@ node scripts/feature-merged.mjs --outcomes <dir> --job-status <success|failure|c
   digest step then reports it. A re-run is safe (idempotent).
 - The outcomes form **always exits 0** (failure-digest pattern). A failed write is one warning line.
 
+**Amended by feature 020** ([contract](../../020-adopter-spec-resolution/contracts/merge-plan-and-setup.md)): the spec
+folder is the branch's own, else the one sharing its feature number (`scripts/lib/spec-for-branch.mjs`); the pull
+request title's marker decides the merge. `[Partial Feature]` posts a "partly merged" comment ending
+`<!-- pdlc-partial: sha=<merge sha> -->` and changes nothing else; `[Full Feature]` closes as below; no marker closes
+too, and the closing comment gains a line saying the title had none, before the "Suite outcomes" line.
+
 ## Closing comment (posted by the close)
 
 ```text

@@ -1,6 +1,6 @@
 ---
 name: "speckit-belay-feature-dir"
-description: "Before /speckit-plan, make sure Spec Kit knows which spec to plan: on a fresh checkout of a feature branch, write the gitignored .specify/feature.json from the branch. Runs as the mandatory before_plan hook."
+description: "Before /speckit-plan, make sure Spec Kit knows which spec to plan: on a fresh checkout of a feature branch, point the gitignored .specify/feature.json at the branch's spec, replacing a stale one. Runs as the mandatory before_plan hook."
 compatibility: "Requires spec-kit project structure with .specify/ directory"
 metadata:
   author: "project"
@@ -14,7 +14,10 @@ disable-model-invocation: false
 Spec Kit's plan step finds the feature folder only from `SPECIFY_FEATURE_DIRECTORY` or `.specify/feature.json`, a
 local, gitignored file the specify step writes. A fresh clone or worktree of a feature branch (an Architect picking up a
 spec someone else wrote, in Claude Desktop or in VS Code) has no such file, so planning would stop with "Feature
-directory not found". This skill fixes that before planning starts, and does nothing else.
+directory not found". A `feature.json` can also be stale: committed by an older Spec Kit, or left from the previous
+feature, it names another spec, and the plan would be written for that one. This skill fixes both before planning
+starts, and does nothing else. The branch decides (its own `specs/` folder, else the one sharing its feature number);
+`feature.json` is used only when the branch has no spec.
 
 ## Steps
 
@@ -25,10 +28,11 @@ directory not found". This skill fixes that before planning starts, and does not
    ```
 
 2. Relay its output and its exit code exactly:
-   - **0**: the feature folder is known: from `SPECIFY_FEATURE_DIRECTORY`, from an existing `.specify/feature.json`, or
-     from the branch, in which case it wrote `.specify/feature.json` (gitignored; nothing tracked changes). Continue
-     with the plan.
-   - **2**: it cannot tell which spec to plan (not on a feature branch, or the branch has no `specs/<branch>/spec.md`).
+   - **0**: the feature folder is known: from `SPECIFY_FEATURE_DIRECTORY`, from the branch (writing or replacing
+     `.specify/feature.json`, which is gitignored; nothing tracked changes), or from `.specify/feature.json` when the
+     branch has no spec. If it says it **replaced** a `feature.json` naming another spec, say so. Continue with the plan.
+   - **2**: it cannot tell which spec to plan (not on a feature branch, the branch has no spec, or its feature number
+     matches more than one spec folder).
      Stop and say so: check out the feature branch named in `node scripts/backlog.mjs ready`, or set
      `SPECIFY_FEATURE_DIRECTORY=specs/<NNN-slug>`.
 

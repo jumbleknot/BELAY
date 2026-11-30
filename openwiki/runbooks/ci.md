@@ -4,8 +4,8 @@ title: CI guardrails, the failure digest, and the PR loop
 description: The single guardrails Forgejo Actions workflow required on main — what it runs and how to reproduce it locally, how a failure is read back from the redacted digest and its package bundle with ci-status.mjs, the dedicated repository runner and the one exception to it (the dev-container image job, which never runs pull-request code), the sast job beside guardrails, the report-only registry-retention job, branch protection, the terminal PR loop through forge-pr.mjs, and the rule every new job must follow.
 tags: [ci, forgejo, pull-requests, runbook]
 resource: docs/runbooks/ci.md
-resource-sha256: 6e6de74f123e59c6b8c94f864207c3f051996d6667be901fe9c04b9a575b4c92
-timestamp: 2026-11-28T15:25:35.973Z
+resource-sha256: c516c6694a0c7c3032a5642abd49bee28a4188242c942a0b6c6d7e92bb976214
+timestamp: 2026-11-30T11:50:34.615Z
 ---
 
 # CI guardrails, the failure digest, and the PR loop
@@ -15,7 +15,9 @@ checks: `devcontainer-image.yml` publishes the dev-container image after scannin
 `registry-retention.yml` reports which old package versions would be deleted, `image-scan.yml`
 sweeps third-party images for CVEs ([image scanning](image-scanning.md)), and `feature-merged.yml` closes
 the proposal a merged feature branch came from, with the test declarations it created counted from git
-(no test run; re-run by `workflow_dispatch` with the merge `sha`). Guardrails runs on every pull request,
+(no test run; re-run by `workflow_dispatch` with the merge `sha`). It finds the spec by the branch's name, else its
+feature number, and a pull request title ending in `[Partial Feature]` leaves the proposal open with a
+"partly merged" comment (feature 020). Guardrails runs on every pull request,
 every push to `main` and manual dispatch, and branch protection on `main` requires its
 `guardrails / guardrails (pull_request)` and `guardrails / sast (pull_request)` contexts. Its `guardrails` job installs Node and the pinned pnpm, then
 runs `pnpm nx run scripts:lint` (every gate: Spec Kit overrides, digest coverage, egress allowlist,
