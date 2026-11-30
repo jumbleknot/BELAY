@@ -90,3 +90,34 @@ test('021: a repository missing a stage label is refused before the comment, so 
     (e) => e instanceof ProposalStageRefusal && /has no status\/spec-in-progress label; nothing was written$/.test(e.message));
   assert.deepEqual(f.writes, []);
 });
+
+// ── feature 023: finishing a move that stopped after its comment (backlog item #124, item 4) ────────────────────
+// The write order is comment, remove the old label, add the new one, so an interruption leaves one of two states.
+// A re-run whose latest trailer already names the target stage, branch and spec makes only the missing label writes.
+
+test('023 US3-AC1: trailer posted, old label still there → swap the labels, no second comment, resumed', async () => {
+  const f = fakePort({ labels: ['type/proposal', 'status/ready-to-plan'], comments: [trailer('ready-to-plan'), trailer('in-engineering')] });
+  assert.deepEqual(await moveProposalStage(f.port, { number: 42, target: 'in-engineering', branch: BRANCH, spec: SPEC }), { status: 'resumed', from: 'ready-to-plan' });
+  assert.deepEqual(f.writes, [['removeLabel', 42, 4], ['addLabel', 42, 5]]);
+});
+
+test('023 US3-AC2: trailer posted, old label removed, new one missing → add it only, resumed', async () => {
+  const f = fakePort({ labels: ['type/proposal', 'priority/p2'], comments: [trailer('spec-in-progress')] });
+  assert.deepEqual(await moveProposalStage(f.port, { number: 42, target: 'spec-in-progress', branch: BRANCH, spec: SPEC }), { status: 'resumed', from: null });
+  assert.deepEqual(f.writes, [['addLabel', 42, 3]]);
+});
+
+test('023: a target-stage trailer on ANOTHER branch is not a resumable move: the normal rules apply', async () => {
+  const other = fakePort({ labels: ['type/proposal', 'status/ready-to-plan'], comments: [trailer('in-engineering', '021-other')] });
+  assert.deepEqual(await moveProposalStage(other.port, { number: 42, target: 'in-engineering', branch: BRANCH, spec: SPEC }), { status: 'moved', from: 'ready-to-plan' });
+  assert.equal(other.writes[0][0], 'comment');
+  const none = fakePort({ labels: ['type/proposal'], comments: [trailer('in-engineering', '021-other')] });
+  await assert.rejects(moveProposalStage(none.port, { number: 42, target: 'in-engineering', branch: BRANCH, spec: SPEC }), /no stage label/);
+  assert.deepEqual(none.writes, []);
+});
+
+test('023: a held label the move does not allow is still refused, even with a matching trailer', async () => {
+  const f = fakePort({ labels: ['type/proposal', 'status/needs-spec'], comments: [trailer('in-engineering')] });
+  await assert.rejects(moveProposalStage(f.port, { number: 42, target: 'in-engineering', branch: BRANCH, spec: SPEC }), ProposalStageRefusal);
+  assert.deepEqual(f.writes, []);
+});

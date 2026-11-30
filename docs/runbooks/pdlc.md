@@ -325,7 +325,7 @@ FR-026, 016 FR-033). It states what the target must do. BELAY's own adoption is 
 ### Before starting in the target
 
 1. Features 014 and 016 have merged in BELAY, so the master form, labels and trailer are final.
-2. The `pdlc` server 0.2.10 or later is installed (above), with the `write:repository` token, and the full loop has been proven
+2. The `pdlc` server 0.2.11 or later is installed (above), with the `write:repository` token, and the full loop has been proven
    on BELAY ([016 quickstart](../../specs/016-pdlc-spec-intake/quickstart.md) §2 to §4).
 3. The target's default branch is protected (no direct push): `check_setup` reports `default_branch_protected: true`.
    The server relies on the forge to refuse a push to it.
@@ -365,15 +365,20 @@ FR-026, 016 FR-033). It states what the target must do. BELAY's own adoption is 
       the one open proposal the merged spec names, with the created-test count at the merge against its parent. It is
       not a required check and runs no test. It finds the spec with `spec-for-branch.mjs`, so every branch of a
       feature shipped in several pull requests reaches it, and reads the pull request title's marker: a title ending
-      in `[Partial Feature]` posts a "partly merged" comment and leaves the proposal open; `[Full Feature]`, or no
-      marker, closes it. On a forge where the run token cannot comment or close, give it a
-      `write:issue` fallback secret.
+      in `[Full Feature]` closes the proposal; `[Partial Feature]`, or a title with **neither** marker, posts one
+      "partly merged" comment and leaves it open (both repositories' rule since BELAY feature 023: a forgotten marker
+      must never close a proposal early). The target's pull-request tool refuses to open an unmarked pull request from
+      a branch whose spec comes from a proposal, as BELAY's `forge-pr.mjs open` does, so the closing pull request is
+      deliberate. The comment's idempotency tag (BELAY's `pdlc-partial`) is read only by the close itself: no `pdlc`
+      tool reads it, so the target may keep its own name. On a forge where the run token cannot comment or close, give
+      it a `write:issue` fallback secret.
    6. **The suite outcomes**: the target's CI test steps write a results report, and a last-but-one step posts the
       passed/failed/skipped/todo counts from that same run on a push to the default branch, never failing the job.
       Its target list lives in one config file, guarded against the CI steps.
    7. **The count tasks**: the target's tasks-template override gains the two tasks that run its equivalent of
       `record-tests` (`baseline`, then `close-out`), which warn and continue when there is no open proposal. Its
-      decision and wording are `scripts/lib/proposal-test-count.mjs`; the target passes the counts from its own counter.
+      decision and wording are `scripts/lib/proposal-test-count.mjs`; the target passes the counts from its own counter,
+      and may pass a `detail` line (for example its count per test kind) that ends the comment (feature 023).
    8. **Docs**: the target's backlog runbook (labels, stages, form, both pick-ups, close on merge) and its lifecycle
       page, with the wiki pages that summarise them refreshed in the same pull request.
    9. **Tests and gates**: tests for the labels, the ready listing, the verb, the trailer (BELAY's fixtures can be
@@ -396,7 +401,10 @@ FR-026, 016 FR-033). It states what the target must do. BELAY's own adoption is 
      hook fails a check.
    - Spec Kit numbers a new spec from the **last** part of a branch name, so `chore/1129-security-cadence` reads as
      feature 1129. Either keep `/`-named branches off numbers, or set `branch_prefix` in
-     `.specify/extensions/git/git-config.yml`. `check_setup` warns (`numbered_branches_unscoped`).
+     `.specify/extensions/git/git-config.yml`. `check_setup` warns (`numbered_branches_unscoped`). A target that
+     instead patched Spec Kit's `create-new-feature-branch` scripts to skip such branches declares it with
+     `pdlc_numbering_patched: true` in that same file (server 0.2.11), and the warning stops. A Spec Kit reinstall that
+     overwrites the file and the patched scripts drops the declaration with them, so the warning comes back.
 
 ### Confirm the hand-off
 
@@ -428,3 +436,8 @@ not in step adds the warning `contract_files_out_of_step`; `ok` is unchanged. **
 to the same path in the target, in a pull request there. **In BELAY**, a change to a listed file fails `pdlc:test`
 until the list is regenerated with `node mcp-servers/pdlc/scripts/contract-manifest.mjs --write` (`--check` only
 reports); add a file adopters must copy to `CONTRACT_FILES` in that script and to the table above.
+
+**Changed in feature 023** (server 0.2.11): `proposal-stage.mjs` finishes a stage move that stopped after its comment
+(a re-run whose latest trailer already names the target stage, branch and spec makes only the missing label writes and
+returns `status: 'resumed'`), and `proposal-test-count.mjs` takes an optional `detail`. A target on 0.2.11 sees both
+as `out_of_step` until it copies them again.

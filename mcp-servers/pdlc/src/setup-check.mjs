@@ -32,6 +32,20 @@ export function hasBranchScope(yaml) {
 }
 
 /**
+ * True when the YAML declares `pdlc_numbering_patched: true` (feature 023, backlog item #124): the repository patched
+ * Spec Kit's create-new-feature-branch scripts so its numbering ignores `/`-named branches, as MCM did in its feature
+ * 108. The key lives beside the numbering settings, so a Spec Kit reinstall that overwrites the patched scripts also
+ * overwrites the declaration, and the warning comes back when it should.
+ */
+export function declaresNumberingPatch(yaml) {
+  for (const line of String(yaml ?? '').split(/\r?\n/)) {
+    const m = /^pdlc_numbering_patched\s*:\s*(.*)$/.exec(line);
+    if (m) return m[1].replace(/\s+#.*$/, '').trim().replace(/^(['"])(.*)\1$/, '$2').trim().toLowerCase() === 'true';
+  }
+  return false;
+}
+
+/**
  * A branch Spec Kit's sequential numbering misreads when it has no scope: a `/` in the name and a last segment starting
  * with a feature number (its timestamp form excepted, which the script skips). Spec Kit keeps only the last segment,
  * so `chore/1129-security-cadence` reads as feature 1129 (#116 item 1). The server cannot import scripts/, so this is
@@ -89,13 +103,14 @@ export function createSetupCheck({ forge, allowlist, config, masterForm = readCo
       if (await forge.raw(`${path}/raw/${FEATURE_JSON_PATH}`, ref) !== null) {
         warnings.push({ code: 'feature_json_tracked', message: `${FEATURE_JSON_PATH} is committed on ${repo.default_branch}. Spec Kit treats it as local state, so every branch cut from ${repo.default_branch} points planning at the spec it names. Untrack it in Claude Code in that repository: git rm --cached ${FEATURE_JSON_PATH}, and add it to .specify/.gitignore.` });
       }
-      if (!hasBranchScope(await forge.raw(`${path}/raw/${GIT_CONFIG_PATH}`, ref))) {
+      const gitConfig = await forge.raw(`${path}/raw/${GIT_CONFIG_PATH}`, ref);
+      if (!hasBranchScope(gitConfig) && !declaresNumberingPatch(gitConfig)) {
         try {
           const { items, truncated } = await forge.getAll(`${path}/branches`, { capability: 'list branches', maxPages: BRANCH_PAGES });
           const bad = items.map((b) => b?.name).filter((n) => typeof n === 'string' && misnumbers(n));
           if (bad.length) {
             const shown = bad.slice(0, 5).join(', ');
-            warnings.push({ code: 'numbered_branches_unscoped', message: `${bad.length} branch${bad.length === 1 ? '' : 'es'} (${shown}${bad.length > 5 ? ', …' : ''}) ${bad.length === 1 ? 'has' : 'have'} a / and a last part starting with a number, and ${GIT_CONFIG_PATH} sets no branch_template or branch_prefix. Spec Kit numbers a new spec from the last part, so a spec started from Claude Desktop may get the wrong number. Rename those branches, or set a branch_prefix for feature branches.${truncated ? ' (Only the first branches were checked.)' : ''}` });
+            warnings.push({ code: 'numbered_branches_unscoped', message: `${bad.length} branch${bad.length === 1 ? '' : 'es'} (${shown}${bad.length > 5 ? ', …' : ''}) ${bad.length === 1 ? 'has' : 'have'} a / and a last part starting with a number, and ${GIT_CONFIG_PATH} sets no branch_template or branch_prefix. Spec Kit numbers a new spec from the last part, so a spec started from Claude Desktop may get the wrong number. Rename those branches, or set a branch_prefix for feature branches. If the repository patched Spec Kit's create-new-feature-branch scripts to skip such branches, declare it with pdlc_numbering_patched: true in ${GIT_CONFIG_PATH}.${truncated ? ' (Only the first branches were checked.)' : ''}` });
           }
         } catch {
           warnings.push({ code: 'branches_unchecked', message: 'The branch names could not be listed, so they were not checked for names that Spec Kit would misnumber.' });

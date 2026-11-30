@@ -4,8 +4,8 @@ title: CI guardrails, the failure digest, and the PR loop
 description: The single guardrails Forgejo Actions workflow required on main — what it runs and how to reproduce it locally, how a failure is read back from the redacted digest and its package bundle with ci-status.mjs, the dedicated repository runner and the one exception to it (the dev-container image job, which never runs pull-request code), the sast job beside guardrails, the report-only registry-retention job, branch protection, the terminal PR loop through forge-pr.mjs, and the rule every new job must follow.
 tags: [ci, forgejo, pull-requests, runbook]
 resource: docs/runbooks/ci.md
-resource-sha256: 0ab1e21974b8d16ef42c86cba9880a409c62fb2c52d1e8efa8c98bbdda52d65a
-timestamp: 2026-11-30T12:32:58.787Z
+resource-sha256: 1908745f211a587519566c3dd16f04724c1f08da6b0ce9a38b3ece417f53e5ca
+timestamp: 2026-11-30T22:53:40.462Z
 ---
 
 # CI guardrails, the failure digest, and the PR loop
@@ -16,8 +16,9 @@ checks: `devcontainer-image.yml` publishes the dev-container image after scannin
 sweeps third-party images for CVEs ([image scanning](image-scanning.md)), and `feature-merged.yml` closes
 the proposal a merged feature branch came from, with the test declarations it created counted from git
 (no test run; re-run by `workflow_dispatch` with the merge `sha`). It finds the spec by the branch's name, else its
-feature number, and a pull request title ending in `[Partial Feature]` leaves the proposal open with a
-"partly merged" comment (feature 020). `pdlc-release.yml` publishes the `pdlc` server's two install files as a
+feature number. Only a pull request title ending in `[Full Feature]` closes the proposal; `[Partial Feature]` or no
+marker leaves it open with a "partly merged" comment (features 020 and 023), and `forge-pr.mjs open` refuses an
+unmarked title on a proposal's branch. `pdlc-release.yml` publishes the `pdlc` server's two install files as a
 release `pdlc-v<version>` when a push to `main` changes `mcp-servers/pdlc/manifest.json`'s version (item #105;
 idempotent; the run token, `PDLC_RELEASE_TOKEN` only on a 401/403; dispatch on `main` for a missed release). Guardrails runs on every pull request,
 every push to `main` and manual dispatch, and branch protection on `main` requires its

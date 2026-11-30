@@ -21,7 +21,7 @@
 //
 // Tests: scripts/__tests__/forge-pr.test.mjs.
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,6 +29,9 @@ import { fileURLToPath } from 'node:url';
 import { ArgvError, partitionArgsWithValues, wantsHelp } from './lib/argv-contract.mjs';
 import { ForgeCredentialError, forgeWriteToken, parseOrigin, readOrigin } from './lib/forge-credential.mjs';
 import { isMain } from './lib/is-main.mjs';
+import { findProposalNumbers } from './lib/proposal-marker.mjs';
+import { specForBranch } from './lib/spec-for-branch.mjs';
+import { titleMarker } from './lib/title-marker.mjs';
 
 export class ForgePrError extends Error {
   constructor(message) {
@@ -44,7 +47,9 @@ export const USAGE = `Usage:
 
 open      Opens a PR whose head is a REAL branch on the forge. Push it first with
           \`git push origin HEAD:<branch>\`. AGit (refs/for/…) heads are refused, because they run
-          WITHOUT Actions secrets. Prints the PR number and URL.
+          WITHOUT Actions secrets. When the branch's spec comes from a proposal, the title must end in
+          [Partial Feature] or [Full Feature]: an unmarked merge leaves the proposal open (feature 023).
+          Prints the PR number and URL.
 merge     Merges only if the PR head equals --expect-head, \`ci-status status --sha\` reports
           mergeable for it (needs FORGE_TOKEN), and the forge reports it mergeable. Deletes the
           branch after merging and prints the merge commit sha.
@@ -177,13 +182,40 @@ function encodeBranch(name) {
   return name.split('/').map(encodeURIComponent).join('/');
 }
 
+// ── the title-marker guard (feature 023) ─────────────────────────────────────────────────────────
+
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+/**
+ * `{ number, folder }` when `head`'s spec in this working tree names exactly one proposal on its Input line, else
+ * null. The spec is found the way the close on merge finds it (scripts/lib/spec-for-branch.mjs); a branch matching
+ * two folders is not guarded, because the close writes nothing for it either.
+ */
+export function proposalForBranch(head, root = REPO_ROOT) {
+  const specs = join(root, 'specs');
+  let folders = [];
+  try { folders = readdirSync(specs, { withFileTypes: true }).filter((d) => d.isDirectory() && existsSync(join(specs, d.name, 'spec.md'))).map((d) => d.name); } catch { return null; }
+  const { folder } = specForBranch(head, folders);
+  if (!folder) return null;
+  const nums = findProposalNumbers(readFileSync(join(specs, folder, 'spec.md'), 'utf8'));
+  return nums.length === 1 ? { number: nums[0], folder } : null;
+}
+
 // ── subcommands ───────────────────────────────────────────────────────────────────────────────────
 
-export async function cmdOpen({ head, base, title, body }, { forge, repoPath = '', log = console.log }) {
+export async function cmdOpen({ head, base, title, body }, { forge, repoPath = '', proposalOf = proposalForBranch, log = console.log }) {
   if (AGIT_HEAD.test(head)) {
     throw new ForgePrError(
       `--head ${head} is not a branch. An AGit head runs WITHOUT Actions secrets; push a real branch ` +
         `(git push origin HEAD:<branch>) and pass its name.`,
+    );
+  }
+  const proposal = proposalOf(head);
+  if (proposal && titleMarker(title) === 'none') {
+    throw new ForgePrError(
+      `branch ${head}'s spec (specs/${proposal.folder}/) comes from proposal #${proposal.number}, so the title must end in ` +
+        '[Partial Feature] (more pull requests follow) or [Full Feature] (this one finishes the feature; the proposal ' +
+        'closes when it merges)',
     );
   }
   const branch = await forge.request('GET', `${repoPath}/branches/${encodeBranch(head)}`);

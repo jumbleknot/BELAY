@@ -45,3 +45,14 @@ test('021 US2-AC2: each skip reason posts nothing and says why', async () => {
     assert.deepEqual(f.writes, []);
   }
 });
+
+// ── feature 023: an adopter's own detail line (backlog item #124) ────────────────────────────────────────────────
+test('023 US5-AC1: a detail ends the comment as its own paragraph; blank or absent leaves today\'s text', async () => {
+  const at = { point: 'close-out', head: HEAD, branch: 'b', count: 3056, base: BASE, delta: 12 };
+  const plain = 'Test count at aaaaaaa on branch `b`: 3056 test declarations (+12 since the merge base bbbbbbb).';
+  assert.equal(testCountBody({ ...at, detail: '  node-test 2744, playwright 312 ' }), `${plain}\n\nnode-test 2744, playwright 312`);
+  for (const detail of [undefined, '', '   ']) assert.equal(testCountBody({ ...at, detail }), plain);
+  const f = fakePort();
+  await postTestCount(f.port, { specText: spec('Proposal #42: x'), ...at, detail: 'node-test 2744' });
+  assert.deepEqual(f.writes, [[42, `${plain}\n\nnode-test 2744`]]);
+});

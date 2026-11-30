@@ -4,8 +4,8 @@ title: The pdlc server — proposal intake from Claude Desktop
 description: How the pdlc operator-tool MCP server lets a Claude Desktop session on the workstation file and refine feature proposals as forge issues, write each one's spec with the repository's own Spec Kit and publish it on a feature branch, and show a proposal or spec in the right-hand pane — the default branch read-only, building and installing the .mcpb with its four settings, the dedicated pdlc token and its two scopes (write:repository since feature 016), the measured host facts, the skill update rule, the audit trail in the host's stderr log joined to the forge timeline by correlation_id, the refusal codes, and the hand-off that makes another repository (MCM) accept proposals and specs.
 tags: [pdlc, mcp, claude-desktop, proposals, runbook]
 resource: docs/runbooks/pdlc.md
-resource-sha256: 1d995acd24acf1184b167ec397b8d1374f8d802fd5804eb0370d656fd2b48322
-timestamp: 2026-11-30T12:32:58.884Z
+resource-sha256: 5fc3653e7288783799d57b571c36e376fcdf3e52098019949477567398f21070
+timestamp: 2026-11-30T22:53:40.563Z
 ---
 
 # The pdlc server — proposal intake from Claude Desktop
@@ -83,3 +83,8 @@ Full detail is in [docs/runbooks/pdlc.md](../../docs/runbooks/pdlc.md).
   `mcp-servers/pdlc/contract/library-files.json` (sha256, line endings normalised): `contract_files` lists each as in
   step, missing, out of step or unchecked, with a warning that never changes `ok`. In BELAY, changing a listed file
   fails `pdlc:test` until `node mcp-servers/pdlc/scripts/contract-manifest.mjs --write` regenerates the list.
+- **Adopter follow-ups** (feature 023, server 0.2.11, MCM's #124): a merge with no title marker leaves the proposal
+  open in both repositories, and the pull-request tool refuses one on a proposal's branch; no `pdlc` tool reads the
+  partly-merged tag. `pdlc_numbering_patched: true` in `.specify/extensions/git/git-config.yml` declares a patched
+  branch script and silences the numbering warning. `proposal-stage.mjs` finishes an interrupted stage move
+  (`resumed`) and `proposal-test-count.mjs` takes an optional `detail`.

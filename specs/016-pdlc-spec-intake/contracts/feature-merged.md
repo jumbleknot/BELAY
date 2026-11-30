@@ -38,6 +38,9 @@ request title's marker decides the merge. `[Partial Feature]` posts a "partly me
 `<!-- pdlc-partial: sha=<merge sha> -->` and changes nothing else; `[Full Feature]` closes as below; no marker closes
 too, and the closing comment gains a line saying the title had none, before the "Suite outcomes" line.
 
+**Amended by feature 023** ([contract](../../023-adopter-followups/contracts/changes.md)): no marker no longer closes.
+It posts the partly-merged comment, saying the title had neither marker, and leaves the proposal open.
+
 ## Closing comment (posted by the close)
 
 ```text

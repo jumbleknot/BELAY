@@ -18,7 +18,7 @@ import {
   forgeWriteToken,
   ForgeCredentialError,
 } from '../lib/forge-credential.mjs';
-import { resolveCommand, cmdMerge, cmdOpen, ForgePrError, USAGE } from '../forge-pr.mjs';
+import { resolveCommand, cmdMerge, cmdOpen, ForgePrError, USAGE, proposalForBranch } from '../forge-pr.mjs';
 import { usageNamesEveryFlag } from '../lib/argv-contract.mjs';
 
 const SHA = 'a'.repeat(40);
@@ -247,6 +247,52 @@ test('open: the CONTROL — an existing branch gets a PR, and its number and URL
   assert.deepEqual(forge.calls.at(-1).body, { head: 'feat/x', base: 'main', title: 'T', body: 'B' });
   assert.match(out.join('\n'), /1099/);
   assert.match(out.join('\n'), /pulls\/1099/);
+});
+
+// ── open: a proposal's branch needs a title marker (feature 023, backlog item #124) ─────────────────────────────
+
+function openForge() {
+  return {
+    calls: [],
+    async request(method, path, body) {
+      this.calls.push({ method, path, body });
+      if (method === 'GET') return { status: 200, data: { name: 'x' } };
+      return { status: 201, data: { number: 1100, html_url: 'http://forge/o/r/pulls/1100' } };
+    },
+  };
+}
+const FROM_PROPOSAL = (head) => (head === '023-probe' ? { number: 42, folder: '023-probe' } : null);
+
+test('023 US2-AC1: an unmarked title on a proposal\'s branch is refused before any forge call, naming the proposal and both markers', async () => {
+  for (const title of ['Feature 023: probe', 'Feature 023 [Partial Feature] and more']) {
+    const forge = openForge();
+    await assert.rejects(
+      cmdOpen({ head: '023-probe', base: 'main', title, body: 'B' }, { forge, proposalOf: FROM_PROPOSAL, log: () => {} }),
+      (err) => err instanceof ForgePrError && /specs\/023-probe\//.test(err.message) && /proposal #42/.test(err.message)
+        && err.message.includes('[Partial Feature]') && err.message.includes('[Full Feature]'),
+    );
+    assert.deepEqual(forge.calls, [], 'refused before any forge call');
+  }
+});
+
+test('023 US2-AC2: a marked title on a proposal\'s branch opens', async () => {
+  for (const title of ['Feature 023 [Partial Feature]', 'Feature 023 [full feature] ']) {
+    const forge = openForge();
+    const res = await cmdOpen({ head: '023-probe', base: 'main', title, body: 'B' }, { forge, proposalOf: FROM_PROPOSAL, log: () => {} });
+    assert.equal(res.number, 1100);
+  }
+});
+
+test('023 US2-AC3: a branch whose spec is not from a proposal opens unmarked', async () => {
+  const forge = openForge();
+  const res = await cmdOpen({ head: 'chore/tidy', base: 'main', title: 'chore: tidy', body: 'B' }, { forge, proposalOf: FROM_PROPOSAL, log: () => {} });
+  assert.equal(res.number, 1100);
+});
+
+test('023: the default proposalOf reads the working tree: this repository\'s 022 spec is not from a proposal, 020\'s is', () => {
+  assert.equal(proposalForBranch('022-contract-file-checksums'), null);
+  assert.deepEqual(proposalForBranch('020-adopter-spec-resolution'), { number: 117, folder: '020-adopter-spec-resolution' });
+  assert.equal(proposalForBranch('feat/no-spec'), null);
 });
 
 // ── no-leak: the write credential never reaches output ───────────────────────────────────────────

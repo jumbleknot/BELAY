@@ -1,5 +1,8 @@
 # Contract: feature 020 changes
 
+> **Amended by feature 023** (`specs/023-adopter-followups/contracts/changes.md`): a title with no marker now leaves
+> the proposal open with a partly-merged comment, instead of closing it.
+
 ## Close-on-merge (`scripts/feature-merged.mjs`), amending `specs/016-pdlc-spec-intake/contracts/feature-merged.md`
 
 - The spec folder is found by R1 against `specs/` at the merge commit. Ambiguous: log

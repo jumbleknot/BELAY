@@ -136,7 +136,8 @@ does not allow (`stage_transition_refused`). Re-applying the stage it is already
 the merged branch's spec names one open proposal, it posts the merge comment with the test declarations the feature
 created, swaps in `status/merged` and closes the issue. A pull request that ships only part of the feature ends its
 title with `[Partial Feature]`: its merge posts a "partly merged" comment and leaves the proposal open, and the one that
-finishes it ends with `[Full Feature]` (no marker also closes; feature 020). The spec is found by the branch's name, else
+finishes it ends with `[Full Feature]`. A title with neither marker leaves the proposal open too (feature 023), and
+`forge-pr.mjs open` refuses one on a branch whose spec comes from a proposal. The spec is found by the branch's name, else
 its feature number, so every branch of the feature reaches it. The suite's passed/failed/skipped counts follow in a second
 comment from that commit's `guardrails` run ([ci.md](ci.md)). A feature not started from a proposal is one log line,
 exit 0. Never close a proposal with `update --state closed` or the web UI.
