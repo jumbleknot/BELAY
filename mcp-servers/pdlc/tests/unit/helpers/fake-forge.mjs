@@ -48,6 +48,9 @@ export function fakeForge({ owner = 'operator', repos = ['BELAY'], labels = LABE
     ['GET', /^\/repos\/([^/]+)\/([^/]+)\/labels$/, ({ m, query }) => page(state.labels[m[2].toLowerCase()] ?? [], query)],
     // Feature 016: branch protections (report-only in check_setup); a test sets state.protections, else 404.
     ['GET', /^\/repos\/([^/]+)\/([^/]+)\/branch_protections$/, () => state.protections ?? { status: 404, body: { message: 'not set' } }],
+    // Feature 020: branch names (check_setup's numbering warning). A test sets state.branches, or state.branchesAnswer
+    // to force a status; the default is one branch, main.
+    ['GET', /^\/repos\/([^/]+)\/([^/]+)\/branches$/, ({ query }) => state.branchesAnswer ?? page((state.branches ?? ['main']).map((name) => ({ name })), query)],
     ['GET', /^\/repos\/([^/]+)\/([^/]+)\/issue_templates$/, ({ m }) => ({ status: 200, body: state.templates[m[2].toLowerCase()] ?? [] })],
     ['GET', /^\/repos\/([^/]+)\/([^/]+)\/raw\/(.+)$/, ({ m }) => {
       const t = state.files[`${m[2].toLowerCase()}:${decodeURIComponent(m[3])}`];

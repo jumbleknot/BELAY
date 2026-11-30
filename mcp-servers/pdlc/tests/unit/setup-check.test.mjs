@@ -29,7 +29,7 @@ function rig({ labels, form, inEffect = true, branch = 'main' }) {
 test('nothing set up: every required label is missing, the form is missing, ok false, and nothing is created', async () => {
   const r = rig({ labels: ['type/bug'], form: undefined, inEffect: false });
   const res = await r.check.check({ repo: 'belay' });
-  assert.deepEqual(res, { repo: 'BELAY', ok: false, default_branch: 'main', missing_labels: REQUIRED, form: 'missing', fix_hint: FIX_HINT, default_branch_protected: 'unknown' });
+  assert.deepEqual(res, { repo: 'BELAY', ok: false, default_branch: 'main', missing_labels: REQUIRED, form: 'missing', fix_hint: FIX_HINT, default_branch_protected: 'unknown', warnings: [] });
   assert.deepEqual(r.forge.writes(), []);
 });
 
@@ -70,7 +70,7 @@ test('bytes that differ from the master are out_of_step; CRLF-only differences a
 
 test('all set up: ok true, fix_hint null', async () => {
   const r = rig({ labels: [...REQUIRED, 'type/bug'], form: MASTER });
-  assert.deepEqual(await r.check.check({ repo: 'BELAY' }), { repo: 'BELAY', ok: true, default_branch: 'main', missing_labels: [], form: 'ok', fix_hint: null, default_branch_protected: 'unknown' });
+  assert.deepEqual(await r.check.check({ repo: 'BELAY' }), { repo: 'BELAY', ok: true, default_branch: 'main', missing_labels: [], form: 'ok', fix_hint: null, default_branch_protected: 'unknown', warnings: [] });
 });
 
 test('over the protocol, ok:false is a normal result, not isError', async () => {
@@ -114,4 +114,57 @@ test('016: default_branch_protected is true or false from the forge\'s branch pr
     assert.equal(res.default_branch_protected, want, JSON.stringify(answer));
     assert.equal(res.ok, true, 'report-only');
   }
+});
+
+// Feature 020 (research R4; #116 items 1, 2, 5): report-only warnings about a repository that will mis-plan or
+// mis-number a spec. They never change ok.
+const GIT_CONFIG = '.specify/extensions/git/git-config.yml';
+const codes = (res) => res.warnings.map((w) => w.code);
+
+test('020 US3-AC1: a .specify/feature.json on the default branch warns feature_json_tracked; ok unchanged', async () => {
+  const r = rig({ labels: REQUIRED, form: MASTER });
+  r.forge.state.files['belay:.specify/feature.json'] = '{"feature_directory":"specs/107-x"}';
+  const res = await r.check.check({ repo: 'BELAY' });
+  assert.deepEqual(codes(res), ['feature_json_tracked']);
+  assert.match(res.warnings[0].message, /\.specify\/feature\.json is committed/);
+  assert.match(res.warnings[0].message, /git rm --cached \.specify\/feature\.json/);
+  assert.equal(res.ok, true);
+});
+
+test('020 US3-AC2: a slashed branch with a numbered last segment and no branch scope warns, naming it; ok unchanged', async () => {
+  for (const config of [undefined, 'branch_numbering: sequential\nbranch_template: ""\nbranch_prefix: ""\n']) {
+    const r = rig({ labels: REQUIRED, form: MASTER });
+    if (config !== undefined) r.forge.state.files[`belay:${GIT_CONFIG}`] = config;
+    r.forge.state.branches = ['main', '108-proposal-intake', 'chore/1129-security-cadence', 'renovate/node-22.x', 'docs/notes'];
+    const res = await r.check.check({ repo: 'BELAY' });
+    assert.deepEqual(codes(res), ['numbered_branches_unscoped'], String(config));
+    assert.match(res.warnings[0].message, /1 branch .*chore\/1129-security-cadence/);
+    assert.doesNotMatch(res.warnings[0].message, /108-proposal-intake|renovate|docs\/notes/);
+    assert.equal(res.ok, true);
+  }
+});
+
+test('020 US3-AC3: a configured branch_prefix or branch_template silences the numbering warning', async () => {
+  for (const config of ['branch_prefix: "features"\n', "branch_template: '{author}/{number}-{slug}'\n"]) {
+    const r = rig({ labels: REQUIRED, form: MASTER });
+    r.forge.state.files[`belay:${GIT_CONFIG}`] = config;
+    r.forge.state.branches = ['chore/1129-security-cadence'];
+    assert.deepEqual(codes(await r.check.check({ repo: 'BELAY' })), [], config);
+  }
+});
+
+test('020 US3-AC4: branches that cannot be listed are reported as not checked, never as clean', async () => {
+  const r = rig({ labels: REQUIRED, form: MASTER });
+  r.forge.state.branchesAnswer = { status: 403, body: { message: 'token lacks read:repository' } };
+  const res = await r.check.check({ repo: 'BELAY' });
+  assert.deepEqual(codes(res), ['branches_unchecked']);
+  assert.equal(res.ok, true);
+});
+
+test('020: a clean repository has no warnings, and nothing is written', async () => {
+  const r = rig({ labels: REQUIRED, form: MASTER });
+  r.forge.state.branches = ['main', '019-clean-spec-first-look'];
+  const res = await r.check.check({ repo: 'BELAY' });
+  assert.deepEqual(res.warnings, []);
+  assert.deepEqual(r.forge.writes(), []);
 });

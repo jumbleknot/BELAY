@@ -34,7 +34,7 @@ Whenever you show the author a proposal or a spec to review or edit, open it in 
 
 ## 1. Choose the repository
 
-Call `list_repos`. Offer the repositories as buttons. Then call `check_setup` for the chosen one. If its result says `ok: false`, tell the user what is missing (`missing_labels`, and the form state: missing, `not_in_effect` or `out_of_step`), say that it is fixed in Claude Code in that repository (`fix_hint`), then stop.
+Call `list_repos`. Offer the repositories as buttons. Then call `check_setup` for the chosen one. If its result says `ok: false`, tell the user what is missing (`missing_labels`, and the form state: missing, `not_in_effect` or `out_of_step`), say that it is fixed in Claude Code in that repository (`fix_hint`), then stop. If `warnings` is not empty, pass each `message` on to the user once, as something to fix in Claude Code in that repository, and carry on: warnings never block.
 
 ## 2. Sync
 

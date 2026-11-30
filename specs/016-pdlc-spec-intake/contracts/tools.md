@@ -41,7 +41,7 @@ changes nothing, no token in a result, and `repo` matched case-insensitively.
 | Tool | Change |
 | --- | --- |
 | `create_proposal`, `update_proposal` | Optional `draft_revision`, and on `create_proposal` an optional `draft_id` naming the new proposal's draft (as built, T062). When a pane draft exists for the proposal, the call is refused `pane_edit_pending` unless `draft_revision` equals the draft's revision. On success the draft is deleted |
-| `check_setup` | `missing_labels` covers the four stage labels too. New report-only field `default_branch_protected`: `true`\|`false`\|`unknown` (R6) |
+| `check_setup` | `missing_labels` covers the four stage labels too. New report-only field `default_branch_protected`: `true`\|`false`\|`unknown` (R6). Amended by 020: report-only `warnings` |
 | `get_proposal`, `list_proposals` | `status` in results also takes the four new stage ids. `list_proposals`'s `status` filter gains `spec-in-progress`, `ready-to-plan`, `in-engineering` and `merged` |
 
 ## Still absent

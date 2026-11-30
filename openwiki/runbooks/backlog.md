@@ -4,8 +4,8 @@ title: The agent-driven backlog (Forgejo Issues)
 description: How the BELAY backlog lives in the repository's own Forgejo tracker and is worked by the assistant through scripts/backlog.mjs and the tasks-to-issues fan-out — the write credential bounded server-side by its scope and client-side by a same-repository guard, the label and milestone conventions, proposals and their stages (draft, ready, spec in progress, ready to plan, in engineering, merged; the stage verb, both pick-ups, and close on merge), the test-count comments, why closure is an explicit act, and the API traps that make a filter fail open.
 tags: [backlog, forgejo, issues, runbook]
 resource: docs/runbooks/backlog.md
-resource-sha256: 17f51e87293799e253fb77fb876552c6e6b61a28b15cf2934270defbceb1d53b
-timestamp: 2026-11-30T04:44:24.225Z
+resource-sha256: 40606089a032d6f0249c741468b8cdc4b86a6d22340ae785d2d1da536eeb924b
+timestamp: 2026-11-30T11:50:34.544Z
 ---
 
 # The agent-driven backlog (Forgejo Issues)
@@ -50,7 +50,9 @@ run.** Issue changes are HTTP calls, so a one-line backlog edit costs no CI cycl
   `after_plan` hook moves it to `status/in-engineering`. Specs in progress and in engineering are hidden and counted.
   Each move comments first, with a `pdlc-stage` trailer as its last line, and swaps the label second; `stage` is
   idempotent and refuses a move outside the stage table. **Only the merge closes the issue**, in CI
-  (`feature-merged`), with `status/merged`. Never close a proposal with `update` or the web UI.
+  (`feature-merged`), with `status/merged`. A feature shipped in several pull requests ends each title with
+  `[Partial Feature]` (a "partly merged" comment, still open) until the last, `[Full Feature]` (no marker also
+  closes; feature 020). Never close a proposal with `update` or the web UI.
 - **`record-tests` posts the test count at the tasks template's first and second-to-last tasks.** With no open
   proposal it prints the counts and why nothing was posted, and exits 0, so a feature not from a proposal never
   fails.

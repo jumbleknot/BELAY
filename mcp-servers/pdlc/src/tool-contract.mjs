@@ -62,7 +62,7 @@ export const TOOLS = Object.freeze({
     input: strict({ repo }),
   },
   check_setup: {
-    description: 'Check that the repository has the proposal labels and the proposal form on its default branch, in step with the master. Reports; creates nothing. ok:false is a result, not an error.',
+    description: 'Check that the repository has the proposal labels (compared by name only) and the proposal form on its default branch, in step with the master. Also returns warnings that never change ok: a committed .specify/feature.json, or branch names Spec Kit would misnumber. Reports; creates nothing. ok:false is a result, not an error.',
     input: strict({ repo }),
   },
   list_proposals: {

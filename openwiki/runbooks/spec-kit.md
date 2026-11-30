@@ -4,8 +4,8 @@ title: "Spec Kit: this repository's customisations, and upgrading it"
 description: The one inventory of every way BELAY changes or adds to GitHub Spec Kit — the tasks-template override (doc-impact sweep, required RED/GREEN tests, the two test-count tasks, the Open the PR task), the registered local edits to /speckit-tasks, /speckit-converge and /speckit-specify (a proposal pick-up's Input line names only the proposal), the git and agent-context extensions and their hooks, the project-owned /speckit-taskstoissues the after_specify and after_plan spec-stage hooks and skill, and the before_plan feature-dir hook — with who owns which file, the gate and its failure codes, and the upgrade procedure.
 tags: [spec-kit, sdd, gates, upgrade, runbook]
 resource: docs/runbooks/spec-kit.md
-resource-sha256: de9675744b93dcdc63a90544015acfc23723e6f9bd9848b255465f890881143f
-timestamp: 2026-11-30T04:44:24.322Z
+resource-sha256: 09d6539bf2845c340c147316e6c66356b7a87c852120e72ccfb1fd8ea10bc2a6
+timestamp: 2026-11-30T11:50:34.776Z
 ---
 
 # Spec Kit: this repository's customisations, and upgrading it
@@ -44,8 +44,9 @@ owns `.specify/templates/overrides/` and the constitution. In order of preferenc
   re-add them.
 - **A fresh checkout of a feature branch cannot plan without the feature-dir hook** (feature 016,
   measured 2026-11-28). Spec Kit 1.4.2 finds the feature only from `SPECIFY_FEATURE_DIRECTORY` or the
-  gitignored `.specify/feature.json`; the `before_plan` hook runs `scripts/feature-dir.mjs`, which writes
-  that file from the branch.
+  gitignored `.specify/feature.json`; the `before_plan` hook runs `scripts/feature-dir.mjs`, which points
+  that file at the branch's spec (its own folder, else the one sharing its number) and replaces a stale one
+  (feature 020).
 - **The spec-stage hooks move the proposal a spec came from through its stages** (feature 016, replacing
   014's close-proposal hook). Its skill, `.claude/skills/speckit-belay-spec-stage/`, is project-owned. It
   finds one `Proposal #<n>` in the spec's Input line, picks `in-engineering` when `plan.md` exists and
