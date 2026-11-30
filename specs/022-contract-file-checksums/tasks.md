@@ -67,3 +67,4 @@ repository root unless stated.
   --point close-out`.
   - **Recorded**: 2040 test declarations at `f46447d` (+8 vs the merge base `c87eb86`); not from a proposal
 - [x] T013 **Open the PR** from a real branch (`openwiki/runbooks/ci.md`).
+  - **Opened**: branch `022-contract-file-checksums`, PR #122
