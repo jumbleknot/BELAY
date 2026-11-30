@@ -20,6 +20,7 @@
     },
     "test": {
       "executor": "nx:run-commands",
+      "inputs": ["default", "^default", "{workspaceRoot}/scripts/lib/**/*", "{workspaceRoot}/scripts/__tests__/fixtures/stage-trailer/**/*"],
       "options": {
         "cwd": "{workspaceRoot}",
         "parallel": false,
