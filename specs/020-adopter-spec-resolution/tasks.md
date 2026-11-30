@@ -133,6 +133,7 @@ Commands run from the repository root unless stated. Node's own flags go **befor
   `node scripts/backlog.mjs record-tests --spec specs/020-adopter-spec-resolution --point close-out`.
   - **Recorded**: 2024 test declarations at `925cff9` (+23 vs `1a4356f`), posted on proposal #117
 - [x] T020 **Open the PR** from a real branch, title ending in `[Full Feature]` (`openwiki/runbooks/ci.md`).
+  - **Opened**: branch `020-adopter-spec-resolution`, PR #120
 
 ## Dependencies
 
