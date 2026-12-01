@@ -16,6 +16,11 @@
 //       After `pdlc:pack`: creates the release `pdlc-v<version>` on <commit> (the notes name it) and attaches the
 //       two files. Idempotent: a complete release is left untouched, a partial one ON THE SAME COMMIT gets only its
 //       missing files, and a partial one on ANOTHER commit is refused (files built elsewhere are never attached).
+//   node scripts/pdlc-release.mjs prune --sha <commit> [--dry-run]
+//       After `publish` (backlog item #126): keeps the newest KEEP_RELEASES `pdlc-v<semver>` releases by version,
+//       plus the version at <commit> whatever its rank (a rollback is never deleted), and deletes every other one
+//       with its tag (its attachments go with it). Best effort: a failed delete is a ::warning:: and exit 0, and the
+//       next publish tries again. Any release whose tag is not exactly `pdlc-v<semver>` is never touched.
 //
 // Unknowns decide "no release", never a guess: a version that cannot be read on both sides of a push is a warning
 // and release=false, and the manual dispatch is the way to release it. A spurious release would name a commit that
@@ -37,21 +42,43 @@ const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const MANIFEST = 'mcp-servers/pdlc/manifest.json';
 export const PACKAGE = 'mcp-servers/pdlc/package.json';
 export const tagFor = (version) => `pdlc-v${version}`;
+/** How many pdlc releases `prune` keeps (backlog item #126); the version just published is kept as well. */
+export const KEEP_RELEASES = 3;
 /** The two files `pdlc:pack` writes, in the order they are attached. Pinned by the workflow's guard test. */
 export const assetNames = (version) => [`pdlc-${version}.mcpb`, `proposal-intake-${version}.zip`];
 
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+const RELEASE_TAG = /^pdlc-v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;
+const PAGE = 50;
+const MAX_PAGES = 20;
+
+/** Newest first: numeric major.minor.patch, a release above its pre-releases, pre-releases compared numerically. */
+export function compareVersionsDesc(a, b) {
+  const split = (v) => { const [core, pre = ''] = v.split(/-(.*)/s); return [core.split('.').map(Number), pre]; };
+  const [[a1, a2, a3], ap] = split(a);
+  const [[b1, b2, b3], bp] = split(b);
+  if (a1 !== b1) return b1 - a1;
+  if (a2 !== b2) return b2 - a2;
+  if (a3 !== b3) return b3 - a3;
+  if (ap === bp) return 0;
+  if (!ap) return -1;
+  if (!bp) return 1;
+  return bp.localeCompare(ap, 'en', { numeric: true });
+}
 const FULL_SHA = /^[0-9a-f]{40}$/;
 const ZERO_SHA = /^0+$/;
 
 export const USAGE = `Usage:
   node scripts/pdlc-release.mjs plan --sha <commit> [--before <commit>] [--event push|workflow_dispatch]
   node scripts/pdlc-release.mjs publish --sha <commit> [--dir target/pdlc]
+  node scripts/pdlc-release.mjs prune --sha <commit> [--dry-run]
 
 plan writes release=true|false and version=<v> to $GITHUB_OUTPUT: on a push, true only when
 ${MANIFEST}'s version changed since --before (default: the commit's first parent);
 on workflow_dispatch, true unless that version's release already has both files.
 publish creates the release pdlc-v<version> on <commit> and attaches the two files from --dir.
+prune keeps the newest ${KEEP_RELEASES} pdlc-v<version> releases and the version at <commit>, and deletes the rest
+with their tags; a failed delete is a warning. --dry-run lists what it would delete.
 Tokens come from env only: GITHUB_TOKEN, then PDLC_RELEASE_TOKEN on a 401/403.`;
 
 /** The manifest's version at `rev`, or undefined when it cannot be read or is not a version. */
@@ -192,15 +219,48 @@ export function createPdlcRelease({ request, upload, git, exists, log, tokens, r
     return { created, uploaded, tag };
   };
 
-  return { plan, publish };
+  /** @returns {Promise<{kept: string[], deleted: string[], failed: string[]}>} `deleted` is "would delete" in a dry run. */
+  const prune = async ({ sha, dryRun = false, keep = KEEP_RELEASES }) => {
+    const current = versionAt(sha, git);
+    if (!current) throw new Error(`cannot read a version from ${MANIFEST} at ${sha}`);
+    const found = [];
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      const rows = await call((token) => request(`${repoPath}/releases?limit=${PAGE}&page=${page}`, { token })) ?? [];
+      for (const r of rows) {
+        const m = RELEASE_TAG.exec(r?.tag_name ?? '');
+        if (m) found.push({ id: r.id, tag: r.tag_name, version: m[1] });
+      }
+      if (rows.length < PAGE) break;
+    }
+    found.sort((a, b) => compareVersionsDesc(a.version, b.version));
+    const kept = found.slice(0, keep).map((r) => r.version);
+    if (!kept.includes(current) && found.some((r) => r.version === current)) kept.push(current);
+    const deleted = [];
+    const failed = [];
+    for (const r of found.filter((x) => !kept.includes(x.version))) {
+      if (dryRun) { log(`pdlc-release: would delete ${r.tag} (dry run)`); deleted.push(r.version); continue; }
+      try {
+        await call((token) => request(`${repoPath}/releases/${r.id}`, { method: 'DELETE', token }));
+        await call((token) => request(`${repoPath}/tags/${encodeURIComponent(r.tag)}`, { method: 'DELETE', token }));
+        log(`pdlc-release: deleted ${r.tag} and its tag`);
+        deleted.push(r.version);
+      } catch (e) {
+        log(`::warning::pdlc-release: could not delete ${r.tag}: ${e.message}; the next publish tries again`);
+        failed.push(r.version);
+      }
+    }
+    return { kept, deleted, failed };
+  };
+
+  return { plan, publish, prune };
 }
 
 export function parseArgs(argv) {
-  const { values, positionals } = partitionArgsWithValues(argv, {
-    withValues: ['--sha', '--before', '--event', '--dir'], maxPositionals: 1, usage: USAGE,
+  const { flags, values, positionals } = partitionArgsWithValues(argv, {
+    accepted: ['--dry-run'], withValues: ['--sha', '--before', '--event', '--dir'], maxPositionals: 1, usage: USAGE,
   });
   const [command] = positionals;
-  if (command !== 'plan' && command !== 'publish') throw Object.assign(new Error(`expected plan or publish\n\n${USAGE}`), { usage: true });
+  if (!['plan', 'publish', 'prune'].includes(command)) throw Object.assign(new Error(`expected plan, publish or prune\n\n${USAGE}`), { usage: true });
   const sha = values.get('--sha');
   if (!sha || !FULL_SHA.test(sha)) throw Object.assign(new Error(`--sha must be a full 40-character commit\n\n${USAGE}`), { usage: true });
   const event = values.get('--event') ?? 'push';
@@ -209,7 +269,12 @@ export function parseArgs(argv) {
     throw Object.assign(new Error(`publish takes --sha and --dir only\n\n${USAGE}`), { usage: true });
   }
   if (command === 'plan' && values.has('--dir')) throw Object.assign(new Error(`plan takes no --dir\n\n${USAGE}`), { usage: true });
-  return { command, sha, before: values.get('--before') ?? '', event, dir: values.get('--dir') ?? 'target/pdlc' };
+  if (command === 'prune' && (values.has('--before') || values.has('--event') || values.has('--dir'))) {
+    throw Object.assign(new Error(`prune takes --sha and --dry-run only\n\n${USAGE}`), { usage: true });
+  }
+  if (command !== 'prune' && flags.has('--dry-run')) throw Object.assign(new Error(`--dry-run is for prune only\n\n${USAGE}`), { usage: true });
+  const out = { command, sha, before: values.get('--before') ?? '', event, dir: values.get('--dir') ?? 'target/pdlc' };
+  return command === 'prune' ? { ...out, dryRun: flags.has('--dry-run') } : out;
 }
 
 export async function main(argv, { env = process.env, log = (l) => process.stdout.write(`${l}\n`) } = {}) {
@@ -255,6 +320,12 @@ export async function main(argv, { env = process.env, log = (l) => process.stdou
       const { release, version, reason } = await releaser.plan(args);
       log(`pdlc-release: release=${release} — ${reason}`);
       if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `release=${release}\nversion=${version ?? ''}\n`);
+      return 0;
+    }
+    if (args.command === 'prune') {
+      const { kept, deleted, failed } = await releaser.prune({ sha: args.sha, dryRun: args.dryRun });
+      log(`pdlc-release: kept ${kept.map(tagFor).join(', ') || 'none'}; ${args.dryRun ? 'would delete' : 'deleted'} ` +
+        `${deleted.map(tagFor).join(', ') || 'nothing'}${failed.length ? `; could not delete ${failed.map(tagFor).join(', ')}` : ''}`);
       return 0;
     }
     const { created, uploaded, tag } = await releaser.publish({ sha: args.sha, dir: resolve(REPO_ROOT, args.dir) });

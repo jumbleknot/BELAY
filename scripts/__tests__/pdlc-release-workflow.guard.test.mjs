@@ -61,6 +61,17 @@ test('the two assets: built by pdlc:pack from this commit, then published from t
   assert.match(pack_, /join\(workspace, 'target', 'pdlc'\)/);
 });
 
+test('#126: prune runs right after publish, with the same gate, commit and tokens, and never fails the job', () => {
+  const publish = step(/pdlc-release\.mjs publish/);
+  const prune = step(/pdlc-release\.mjs prune/);
+  assert.ok(prune, 'a prune step exists');
+  assert.equal(job().steps.indexOf(prune), job().steps.indexOf(publish) + 1);
+  assert.equal(prune.if, "steps.plan.outputs.release == 'true'");
+  assert.equal(prune.env.RELEASE_SHA, '${{ inputs.sha || github.sha }}');
+  assert.match(prune.run, /prune --sha "\$RELEASE_SHA"$/, 'never a dry run in CI');
+  assert.equal(prune['continue-on-error'], undefined, 'best effort lives in the script (exit 0 on a failed delete), not in a masked step');
+});
+
 test('CI rules: runner belay, bounded, every step wrapped, tokens through env only, the digest last', () => {
   const j = job();
   assert.equal(j['runs-on'], 'belay');
@@ -68,7 +79,7 @@ test('CI rules: runner belay, bounded, every step wrapped, tokens through env on
   const runs = j.steps.filter((s) => s.run);
   for (const s of runs.slice(0, -1)) assert.match(s.run, /^bash scripts\/ci-log-step\.sh pdlc-release-[a-z-]+ /, s.name);
   for (const s of runs) assert.doesNotMatch(s.run, /\$\{\{/, `no expression in the command line: ${s.name}`);
-  for (const s of [step(/pdlc-release\.mjs plan/), step(/pdlc-release\.mjs publish/)]) {
+  for (const s of [step(/pdlc-release\.mjs plan/), step(/pdlc-release\.mjs publish/), step(/pdlc-release\.mjs prune/)]) {
     assert.equal(s.env.GITHUB_TOKEN, '${{ github.token }}');
     assert.equal(s.env.PDLC_RELEASE_TOKEN, '${{ secrets.PDLC_RELEASE_TOKEN }}');
   }
