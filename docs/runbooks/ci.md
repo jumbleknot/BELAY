@@ -235,8 +235,17 @@ runs after the merge, on every push to `main`, on the `belay` runner, in at most
 - **Idempotent:** a re-run for a released version changes nothing and exits 0. A partial release on the same commit
   gets only its missing file; a partial release on another commit is refused, because files built from a different
   commit are never attached.
+- **Only the newest three are kept** (backlog item #126): after a publish, `prune` keeps the three highest
+  `pdlc-v<semver>` versions (by version, not date; a release above its pre-releases) and the version just published,
+  whatever its rank, so a rollback release is never deleted. Every other `pdlc-v<semver>` release is deleted, then its
+  tag; its two files go with it. A release or tag of any other shape is never touched. A failed delete is a
+  `::warning::` and the step still exits 0; the next publish tries again. Preview it with
+  `node scripts/pdlc-release.mjs prune --sha <commit on main> --dry-run` (needs `GITHUB_TOKEN` set to a token that can
+  read the repository). The count is `KEEP_RELEASES` in the script.
 - **Credential:** the run token. `PDLC_RELEASE_TOKEN` (`write:repository`) is used only when the run token is refused
-  with 401 or 403, and the failure names it when it is needed but unset.
+  with 401 or 403, and the failure names it when it is needed but unset. Whether the run token may delete a release
+  and its tag is measured by the first run that has a fourth release to delete; a refusal there is the warning, naming
+  the release.
 - **First release, a missed one, or a re-run:** dispatch it on `main` (`node scripts/forge-pr.mjs dispatch
   pdlc-release.yml --ref main`), optionally with `sha=<full commit on main>`. A dispatch skips the version comparison but
   not the already-released check; from any other branch it does nothing.
@@ -276,7 +285,7 @@ registry. It is not a merge check.
 | Name | Where | Scopes | Used by |
 | --- | --- | --- | --- |
 | `CI_DIGEST_TOKEN` | Repository **Settings → Actions → Secrets** | `write:issue`, `write:package`, `read:repository` | The failure-digest step; the weekly dependency-bot health report (`renovate-health.yml`, which also creates its tracking issue); and, read-only, `/branch_protections` for that report and `branch-reaper.yml`, because the run token gets 403 there |
-| `PDLC_RELEASE_TOKEN` | Repository **Settings → Actions → Secrets** | `write:repository` | Optional. The `pdlc-release` workflow's plan and publish steps, only when the run token is refused with 401/403. Create it only if a run fails naming it |
+| `PDLC_RELEASE_TOKEN` | Repository **Settings → Actions → Secrets** | `write:repository` | Optional. The `pdlc-release` workflow's plan, publish and prune steps, only when the run token is refused with 401/403. Create it only if a run fails naming it |
 | `REGISTRY_TOKEN` | Repository **Settings → Actions → Secrets** | `write:package` | The `devcontainer-image` push step only |
 | `REGISTRY_CLEANUP_TOKEN` | Repository **Settings → Actions → Secrets** | `write:package` | The `registry-retention` report step only. Without it, the job fails loudly rather than reporting an empty registry |
 | `RENOVATE_TOKEN` | Repository **Settings → Actions → Secrets** | `read:user`, `read:organization`, `write:repository`, `write:issue`, on the restricted `belay-renovate` account | The `renovate` workflow's preflight and run steps only. Without it, the preflight fails the run by name ([renovate.md](renovate.md#the-token)) |

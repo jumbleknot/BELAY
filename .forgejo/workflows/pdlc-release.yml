@@ -5,7 +5,8 @@
 # Unchanged, or already released with both files: one log line, and every later step is skipped. Changed: build both
 # files with `pdlc:pack` from this commit, then `publish` creates the release `pdlc-v<version>` (its notes name the
 # commit) and attaches `pdlc-<version>.mcpb` and `proposal-intake-<version>.zip`. Idempotent: a re-run for a version
-# that is already released changes nothing.
+# that is already released changes nothing. Then `prune` keeps the newest three pdlc-v* releases (and the one just
+# published) and deletes the rest with their tags (item #126); a failed delete is a warning, never a failed job.
 #
 # Its own concurrency group, never cancel-in-progress: two version bumps in quick succession queue, and neither is lost.
 # Credential: the run token; PDLC_RELEASE_TOKEN (write:repository) is used only if the run token is refused (401/403).
@@ -66,6 +67,13 @@ jobs:
           PDLC_RELEASE_TOKEN: ${{ secrets.PDLC_RELEASE_TOKEN }}
           RELEASE_SHA: ${{ inputs.sha || github.sha }}
         run: bash scripts/ci-log-step.sh pdlc-release-publish node scripts/pdlc-release.mjs publish --sha "$RELEASE_SHA" --dir target/pdlc
+      - name: Keep only the newest pdlc releases (item #126)
+        if: steps.plan.outputs.release == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PDLC_RELEASE_TOKEN: ${{ secrets.PDLC_RELEASE_TOKEN }}
+          RELEASE_SHA: ${{ inputs.sha || github.sha }}
+        run: bash scripts/ci-log-step.sh pdlc-release-prune node scripts/pdlc-release.mjs prune --sha "$RELEASE_SHA"
       - name: Publish failure digest
         if: always()
         continue-on-error: true

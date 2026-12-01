@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MANIFEST, PACKAGE, assetNames, createPdlcRelease, main, parseArgs, tagFor, versionAt } from '../pdlc-release.mjs';
+import { KEEP_RELEASES, MANIFEST, PACKAGE, assetNames, createPdlcRelease, main, parseArgs, tagFor, versionAt } from '../pdlc-release.mjs';
 
 const SHA = 'a'.repeat(40);
 const BEFORE = 'b'.repeat(40);
@@ -210,4 +210,107 @@ test('main: a failure exits 1 and never prints a token', async () => {
   const code = await main(['publish', '--sha', 'f'.repeat(40), '--dir', 'nowhere'], { env: { GITHUB_TOKEN: 'sekrit-run-token' }, log: (l) => lines.push(l) });
   assert.equal(code, 1);
   assert.doesNotMatch(lines.join('\n'), /sekrit-run-token/);
+});
+
+// ── prune: keep only the newest KEEP_RELEASES pdlc releases (backlog item #126) ─────────────────────────────────────
+
+function pruneWorld({ tags, failDelete = {}, auth = {}, pageSize = 50 } = {}) {
+  const releases = tags.map((tag_name, i) => ({ id: 100 + i, tag_name }));
+  const calls = [];
+  const request = async (path, { method = 'GET', token } = {}) => {
+    calls.push({ method, path, token });
+    if (auth[token]) { const e = new Error(`HTTP ${auth[token]}`); e.status = auth[token]; throw e; }
+    const list = /^\/repos\/op\/BELAY\/releases\?limit=(\d+)&page=(\d+)$/.exec(path);
+    if (method === 'GET' && list) {
+      const [limit, page] = [Number(list[1]), Number(list[2])];
+      assert.ok(limit <= pageSize);
+      return releases.slice((page - 1) * limit, page * limit);
+    }
+    const del = /^\/repos\/op\/BELAY\/(releases|tags)\/(.+)$/.exec(path);
+    if (method === 'DELETE' && del) {
+      const key = decodeURIComponent(del[2]);
+      if (failDelete[key]) { const e = new Error(`DELETE ${del[1]}/${key}: HTTP ${failDelete[key]}`); e.status = failDelete[key]; throw e; }
+      return null;
+    }
+    const e = new Error(`no route ${method} ${path}`); e.status = 500; throw e;
+  };
+  const git = (args) => {
+    const m = /^show ([0-9a-f]{40}):(.+)$/.exec(args.join(' '));
+    if (m && m[2] === MANIFEST && m[1] === SHA) return JSON.stringify({ version: '0.2.11' });
+    throw new Error(`fake git: ${args.join(' ')}`);
+  };
+  const log = [];
+  const r = createPdlcRelease({ request, upload: async () => { throw new Error('no upload'); }, git, exists: () => true, log: (l) => log.push(l), tokens: { GITHUB_TOKEN: 'run-token', PDLC_RELEASE_TOKEN: 'fallback' }, repoPath: REPO });
+  const deletes = () => calls.filter((c) => c.method === 'DELETE').map((c) => decodeURIComponent(c.path.replace('/repos/op/BELAY/', '')));
+  return { r, calls, log, deletes };
+}
+
+test('#126: keeps the newest 3 by version (not by list order), deleting each older release and then its tag', async () => {
+  assert.equal(KEEP_RELEASES, 3);
+  const w = pruneWorld({ tags: ['pdlc-v0.2.9', 'pdlc-v0.2.11', 'pdlc-v0.2.2', 'pdlc-v0.2.10', 'pdlc-v0.10.0', 'pdlc-v0.2.8'] });
+  const res = await w.r.prune({ sha: SHA });
+  assert.deepEqual(res.kept, ['0.10.0', '0.2.11', '0.2.10']);
+  assert.deepEqual(res.deleted, ['0.2.9', '0.2.8', '0.2.2']);
+  assert.deepEqual(res.failed, []);
+  assert.deepEqual(w.deletes(), ['releases/100', 'tags/pdlc-v0.2.9', 'releases/105', 'tags/pdlc-v0.2.8', 'releases/102', 'tags/pdlc-v0.2.2']);
+});
+
+test('#126: only pdlc-v<semver> releases are ever touched', async () => {
+  const w = pruneWorld({ tags: ['v1.0.0', 'pdlc-v0.2.1', 'pdlc-v0.2.2', 'pdlc-v0.2.3', 'pdlc-v0.2.4', 'pdlc-vnext', 'pdlc-v0.2', 'pdlc-v0.2.0 ', 'other-pdlc-v0.0.1'] });
+  const res = await w.r.prune({ sha: SHA });
+  assert.deepEqual(res.deleted, ['0.2.1']);
+  for (const d of w.deletes()) assert.match(d, /^(releases\/101|tags\/pdlc-v0\.2\.1)$/);
+});
+
+test('#126: a pre-release sorts below its release', async () => {
+  const w = pruneWorld({ tags: ['pdlc-v0.3.0-rc.1', 'pdlc-v0.3.0', 'pdlc-v0.2.11', 'pdlc-v0.2.10'] });
+  assert.deepEqual((await w.r.prune({ sha: SHA })).deleted, ['0.2.10']);
+});
+
+test('#126: the version just published is never deleted, even when 3 higher ones exist (a rollback)', async () => {
+  const w = pruneWorld({ tags: ['pdlc-v0.2.11', 'pdlc-v0.3.0', 'pdlc-v0.3.1', 'pdlc-v0.3.2', 'pdlc-v0.2.10'] });
+  const res = await w.r.prune({ sha: SHA });
+  assert.deepEqual(res.kept, ['0.3.2', '0.3.1', '0.3.0', '0.2.11']);
+  assert.deepEqual(res.deleted, ['0.2.10']);
+});
+
+test('#126: a failed delete is a warning and the rest carry on; the tag of a release that failed is left alone', async () => {
+  const w = pruneWorld({ tags: ['pdlc-v0.2.11', 'pdlc-v0.2.10', 'pdlc-v0.2.9', 'pdlc-v0.2.8', 'pdlc-v0.2.7'], failDelete: { 103: 500, 'pdlc-v0.2.7': 409 } });
+  const res = await w.r.prune({ sha: SHA });
+  assert.deepEqual(res.deleted, []);
+  assert.deepEqual(res.failed, ['0.2.8', '0.2.7']);
+  assert.ok(!w.deletes().includes('tags/pdlc-v0.2.8'), 'a tag whose release survived stays');
+  assert.match(w.log.join('\n'), /::warning::.*pdlc-v0\.2\.8.*HTTP 500/);
+  assert.match(w.log.join('\n'), /::warning::.*pdlc-v0\.2\.7.*HTTP 409/);
+});
+
+test('#126: the run token first, PDLC_RELEASE_TOKEN only when it is refused', async () => {
+  const w = pruneWorld({ tags: ['pdlc-v0.2.11', 'pdlc-v0.2.10', 'pdlc-v0.2.9', 'pdlc-v0.2.8'], auth: { 'run-token': 403 } });
+  const res = await w.r.prune({ sha: SHA });
+  assert.deepEqual(res.deleted, ['0.2.8']);
+  // Each delete is tried with the run token, refused, then made with the fallback.
+  assert.deepEqual(w.calls.filter((c) => c.method === 'DELETE').map((c) => c.token), ['run-token', 'fallback', 'run-token', 'fallback']);
+});
+
+test('#126: --dry-run lists what would go and deletes nothing', async () => {
+  const w = pruneWorld({ tags: ['pdlc-v0.2.11', 'pdlc-v0.2.10', 'pdlc-v0.2.9', 'pdlc-v0.2.8'] });
+  const res = await w.r.prune({ sha: SHA, dryRun: true });
+  assert.deepEqual(res.deleted, ['0.2.8']);
+  assert.deepEqual(w.deletes(), []);
+  assert.match(w.log.join('\n'), /would delete pdlc-v0\.2\.8 \(dry run\)/);
+});
+
+test('#126: the listing is read page by page until a short page', async () => {
+  const tags = Array.from({ length: 120 }, (_, i) => `pdlc-v0.${i}.0`);
+  const w = pruneWorld({ tags });
+  const res = await w.r.prune({ sha: SHA });
+  assert.equal(res.deleted.length, 117);
+  assert.equal(w.calls.filter((c) => c.method === 'GET').length, 3);
+});
+
+test('#126: prune parses --sha and --dry-run only', () => {
+  assert.deepEqual(parseArgs(['prune', '--sha', SHA]), { command: 'prune', sha: SHA, before: '', event: 'push', dir: 'target/pdlc', dryRun: false });
+  assert.equal(parseArgs(['prune', '--sha', SHA, '--dry-run']).dryRun, true);
+  assert.throws(() => parseArgs(['prune', '--sha', SHA, '--dir', 'x']), /prune takes --sha and --dry-run only/);
+  assert.throws(() => parseArgs(['publish', '--sha', SHA, '--dry-run']), /--dry-run/);
 });

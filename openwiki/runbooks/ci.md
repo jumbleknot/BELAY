@@ -4,8 +4,8 @@ title: CI guardrails, the failure digest, and the PR loop
 description: The single guardrails Forgejo Actions workflow required on main — what it runs and how to reproduce it locally, how a failure is read back from the redacted digest and its package bundle with ci-status.mjs, the dedicated repository runner and the one exception to it (the dev-container image job, which never runs pull-request code), the sast job beside guardrails, the report-only registry-retention job, branch protection, the terminal PR loop through forge-pr.mjs, and the rule every new job must follow.
 tags: [ci, forgejo, pull-requests, runbook]
 resource: docs/runbooks/ci.md
-resource-sha256: 1908745f211a587519566c3dd16f04724c1f08da6b0ce9a38b3ece417f53e5ca
-timestamp: 2026-11-30T22:53:40.462Z
+resource-sha256: 4cd39013e03df067e248a13efcb417241a66ee4f151b031dc0cb3bce90544c47
+timestamp: 2026-12-01T00:02:40.467Z
 ---
 
 # CI guardrails, the failure digest, and the PR loop
@@ -20,7 +20,8 @@ feature number. Only a pull request title ending in `[Full Feature]` closes the 
 marker leaves it open with a "partly merged" comment (features 020 and 023), and `forge-pr.mjs open` refuses an
 unmarked title on a proposal's branch. `pdlc-release.yml` publishes the `pdlc` server's two install files as a
 release `pdlc-v<version>` when a push to `main` changes `mcp-servers/pdlc/manifest.json`'s version (item #105;
-idempotent; the run token, `PDLC_RELEASE_TOKEN` only on a 401/403; dispatch on `main` for a missed release). Guardrails runs on every pull request,
+idempotent; the run token, `PDLC_RELEASE_TOKEN` only on a 401/403; dispatch on `main` for a missed release), then
+keeps only the newest three `pdlc-v*` releases and the one just published (item #126; a failed delete only warns). Guardrails runs on every pull request,
 every push to `main` and manual dispatch, and branch protection on `main` requires its
 `guardrails / guardrails (pull_request)` and `guardrails / sast (pull_request)` contexts. Its `guardrails` job installs Node and the pinned pnpm, then
 runs `pnpm nx run scripts:lint` (every gate: Spec Kit overrides, digest coverage, egress allowlist,

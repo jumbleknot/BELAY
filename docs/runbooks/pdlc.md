@@ -74,7 +74,9 @@ repository's **Releases** page, open the newest `pdlc-v<version>` and download b
 - `pdlc-<version>.mcpb`: the extension;
 - `proposal-intake-<version>.zip`: the skill (same version as the server).
 
-The release notes name the commit the files were built from. No release for the version you expect? The run is on the
+The release notes name the commit the files were built from. Only the three newest releases are kept (item #126);
+an older build is gone from the page, and is rebuilt from its commit with `pdlc:pack` if it is ever needed again. An
+installed build stays installed. No release for the version you expect? The run is on the
 Actions page under `pdlc-release`; a missed release is made by dispatching that workflow on `main`.
 
 **An unreleased version** (a branch, or before its merge) is built in the dev container instead:
