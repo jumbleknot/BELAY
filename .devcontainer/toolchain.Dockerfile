@@ -110,7 +110,7 @@ RUN mkdir -p \
 # no cargo utilities: BELAY has no Rust code. Fetched at image-build time, which is why this image
 # is never built behind the sandbox's egress policy.
 RUN curl -fsSL https://sh.rustup.rs \
-      | sh -s -- -y --profile minimal --default-toolchain 1.100.0 \
+      | sh -s -- -y --profile minimal --default-toolchain 1.100.1 \
     && rustc --version && cargo --version
 
 # --- uv + the Specify CLI (Spec Kit) [coder] ----------------------------------------------------
