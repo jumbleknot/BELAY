@@ -173,6 +173,7 @@ settings:
 
 overrides:
   tmp@<0.2.6: '>=0.2.6 <1'
+  minimatch@>=11.0.6 <11.0.10: '>=11.0.10 <12'
 
 importers:
 
