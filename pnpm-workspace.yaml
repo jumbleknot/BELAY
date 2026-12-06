@@ -38,3 +38,9 @@ overrides:
   # pins minimatch 11.0.8 exactly; 11.0.10 is the fixed release in the same major. The downgrade gate
   # (item #43) caught it on the bot's nx 24.1.0 PR (#131).
   'minimatch@>=11.0.6 <11.0.10': '>=11.0.10 <12'
+  # GHSA-mrhx-c7xc-m3w5 (high): zod before 4.6.6. Reached only through @anthropic-ai/mcpb (dev; the .mcpb
+  # packager), whose 2.1.2, the latest, still asks for zod ^3, and zod 3.x has no fixed release. Pinned to the
+  # runtime's zod so one version remains. Verified 2026-12-06: `mcpb validate` passes the manifest and still
+  # rejects a broken one field by field, and `pdlc:pack` builds the .mcpb. Found by security-heal's first run.
+  # Re-check: drop this when an mcpb release depends on zod 4.
+  '@anthropic-ai/mcpb>zod': '4.6.7'
