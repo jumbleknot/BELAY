@@ -259,8 +259,11 @@ start again: the new value persists. An invalid host value stops the server, and
 **Independent Test**: the runbook's "Measured on the host" table has the new rows, with the Claude Desktop version and
 date.
 
-- [ ] T021 [US3] Build the candidate: `pnpm nx run pdlc:pack`, which gives `pdlc-0.2.13.mcpb` and the skill zip.
+- [x] T021 [US3] Build the candidate: `pnpm nx run pdlc:pack`, which gives `pdlc-0.2.13.mcpb` and the skill zip.
   Hand both to the operator. **Done when**: both files exist and `mcpb info` reports `0.2.13`.
+  - **Done 2026-12-06** at `ef37483`: the bundled `manifest.json` has `"version": "0.2.13"` and the four settings
+    `required: false`, and `src/dpapi.mjs` and `src/saved-settings.mjs` are in the bundle. `mcpb info` prints the
+    name and size only (unsigned, as before). sha256 `6f1ae82a…97189f4` (mcpb), `61f92b06…0cb9d` (skill zip).
 - [ ] T022 [US3] **Workstation (operator)**: run quickstart.md step 1 (install over 0.2.12). Record:
   - each setting kept or not;
   - the token kept or not;
