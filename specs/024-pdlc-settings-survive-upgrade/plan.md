@@ -64,9 +64,9 @@ Saving happens after readiness.
 | --- | --- | --- |
 | Operator-tool: narrowest-scope credential + **saved settings across an upgrade** (1.2.0) | ✅ | One file, outside the install folder, user-private, token under DPAPI `CurrentUser`, the host value wins, removal in the runbook. The amendment is in this PR (ADR-0008) |
 | Data Protection: Secrets Management, Encryption at Rest | ✅ by stated exception | 1.2.0 names this class's one file as the exception. DPAPI's key is held by the OS, apart from the file |
-| Operator-tool: write allowlist | ✅ planned | The saved-settings path is the only new write. It is a fixed path, not caller-supplied, and no tool can reach it |
-| Logging: sensitive data prohibition | ✅ planned | The redactor gets the token and the blob. The startup line names sources only (C6) |
-| TDD, Test Type Integrity | ✅ planned | RED/GREEN per task. Integration uses the real file system. DPAPI itself is a workstation measurement, because CI has no Windows host. It is not substituted in an integration test |
+| Operator-tool: write allowlist | ✅ planned | The saved-settings path is the only new write. `writeSaved` refuses any other target before any fs call (T010/T013/T014), and no tool can reach it |
+| Logging: sensitive data prohibition; Audit Logging | ✅ planned | The redactor gets the token and the blob. The startup line names sources only. A saved change is logged as INFO `saved_settings_written`, naming settings without values (C6) |
+| TDD, Test Type Integrity | ✅ planned | RED/GREEN per task. The integration test covers only the file functions, on the real file system with no doubles. The protector is kept out of file I/O by design. DPAPI itself is a workstation measurement (T024), because CI has no Windows host |
 | Operator-tool testing tiers (fail, never skip, for want of a credential) | ✅ | No credential is needed. The real DPAPI round trip is a workstation step in quickstart.md and the runbook. It is not a CI test that skips |
 | Monorepo layout, Nx, pnpm | ✅ | No new target, no new dependency |
 | Doc-impact sweep | ✅ planned | The pdlc runbook and its wiki page, `secrets-management` (canonical), the pdlc README, the manifest descriptions. ADR-0008, the constitution page and the index were already refreshed |
@@ -99,7 +99,8 @@ mcp-servers/pdlc/
 ├── package.json                      # version 0.2.13
 ├── src/
 │   ├── config.mjs                    # unchanged validation; + isEmptyHostValue (C2)
-│   ├── saved-settings.mjs            # NEW: path from LOCALAPPDATA, read/parse, resolve(host, saved), atomic save
+│   ├── saved-settings.mjs            # NEW: settingsPath, readSavedRecord/writeSaved (file only, write-allowlisted),
+│   │                                 #      readSaved/buildRecord (+protector), resolveSettings, saveIfChanged
 │   ├── dpapi.mjs                     # NEW: protect/unprotect through powershell.exe at its absolute path, stdin/stdout only
 │   └── server.mjs                    # main(): resolve → loadConfig → redactor(token, blob) → connect → save-if-changed
 └── tests/
@@ -111,7 +112,8 @@ mcp-servers/pdlc/
     │   ├── server-startup.test.mjs   # + start from saved, host wins, invalid host saves nothing; LOCALAPPDATA = temp
     │   └── secret-sinks.test.mjs     # + startup from saved: token and blob absent from stderr/argv
     └── integration/
-        └── saved-settings.integration.test.mjs  # NEW: real fs atomic replace, two concurrent savers, stale tmp
+        └── saved-settings.integration.test.mjs  # NEW: writeSaved/readSavedRecord on the real fs, no doubles:
+                                                 #      atomic replace, concurrent writers, stale tmp, allowlist refusal
 
 docs/runbooks/pdlc.md                 # upgrade steps, measured table rows, removal steps, skill zip still manual
 openwiki/runbooks/pdlc.md             # refreshed (V17)

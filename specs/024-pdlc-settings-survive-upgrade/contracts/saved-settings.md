@@ -24,7 +24,10 @@ exists, startup stops with `<NAME> is not set; set it in the extension's setting
 
 ## C4 — The file
 
-- **Path**: `%LOCALAPPDATA%\pdlc\settings.json`. Saved settings are off when `LOCALAPPDATA` is unset.
+- **Path**: `%LOCALAPPDATA%\pdlc\settings.json`. Saved settings are off when `LOCALAPPDATA` is unset or not
+  absolute, or when no protector is available (non-Windows).
+- **Write allowlist**: the server writes only this path and its `settings.json.<pid>-<rand>.tmp` siblings, checked
+  in code before any write (FR-008).
 - **Shape**: as in [data-model.md](../data-model.md#saved-settings-file), `format: 1`.
 - **The token is stored only as** `forge_token.dpapi`: DPAPI `CurrentUser`, entropy `pdlc-saved-settings-v1`,
   base64-encoded.
@@ -44,5 +47,6 @@ exists, startup stops with `<NAME> is not set; set it in the extension's setting
 ## C6 — Startup log
 
 The `started …` INFO line carries `settings: {forge_url, forge_owner, forge_token, clone_root}`, and each value is
-`"host"` or `"saved"`. A failed save is one WARN line, `saved_settings_not_written`, with a reason that holds no
-value.
+`"host"` or `"saved"`. A save that changed something is one INFO line, `saved_settings_written`, naming the changed
+settings (never their values): a configuration change, per the constitution's Audit Logging. A failed save is one
+WARN line, `saved_settings_not_written`, with a reason that holds no value.

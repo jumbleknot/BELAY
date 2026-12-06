@@ -31,7 +31,7 @@ All four resolved values then pass `loadConfig` together. When validation fails,
 ## Saved settings (file)
 
 `%LOCALAPPDATA%\pdlc\settings.json`, UTF-8 JSON, replaced as a whole (tmp file + rename). It is off when `LOCALAPPDATA`
-is unset (research R1).
+is unset or no protector is available (research R1).
 
 ```json
 {
@@ -53,10 +53,18 @@ is unset (research R1).
 
 **Reading.** An unreadable, non-JSON or wrong-`format` file makes every value missing. A missing or non-string field
 makes that one value missing. A `dpapi` that fails to decrypt makes the token missing, and the server records
-`token_unreadable` for the error message.
+`tokenUnreadable` for the error message.
 
 **Writing.** This happens only after all four values validate, only when at least one value differs from what was
-read, and only after the transport has connected. A write failure is a WARN log line, never a stop.
+read, and only after the transport has connected. The writer refuses any target but this path and its tmp siblings
+(FR-008). A successful write is one INFO line, `saved_settings_written`, naming the changed settings. A write failure
+is a WARN log line, never a stop.
+
+The functions are split so that file I/O never touches the protector:
+
+- `readSavedRecord` / `writeSaved`: file only.
+- `readSaved` / `buildRecord`: record plus protector.
+- `saveIfChanged`: decides whether to write.
 
 ### State transitions
 

@@ -7,8 +7,9 @@ host" table. The design works whatever they show, so none of them blocks plannin
 ## R1 — Where the saved settings live
 
 - **Decision**: `%LOCALAPPDATA%\pdlc\settings.json`, from the `LOCALAPPDATA` variable the server inherits. When
-  `LOCALAPPDATA` is unset or not absolute (any non-Windows run, the dev container, CI), saved settings are **off**: the
-  server neither reads nor writes them, and behaves exactly as today.
+  `LOCALAPPDATA` is unset or not absolute, **or** no protector is available (any non-Windows platform: the dev
+  container, CI), saved settings are **off**. The server neither reads nor writes them, and behaves exactly as
+  today.
 - **Rationale**: `LOCALAPPDATA` is per user and per machine (it does not roam), which matches the DPAPI scope in R3.
   It is outside the extension's install folder, which an upgrade replaces. It needs no setting of its own, so it
   cannot depend on the clone folder it stores. Turning the feature off where the variable is missing keeps every
