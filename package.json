@@ -12,7 +12,7 @@
   },
   "//devDependencies": "Pinning per constitution 'Dependency Security': nx is a lockstep group and stays exact; other dependencies may use ^ ranges, and pnpm-lock.yaml pins every install.",
   "devDependencies": {
-    "nx": "24.0.6",
+    "nx": "24.1.0",
     "yaml": "^2.9.1"
   }
 }
