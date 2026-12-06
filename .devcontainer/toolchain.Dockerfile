@@ -120,7 +120,7 @@ RUN curl -fsSL https://sh.rustup.rs \
 # docs/runbooks/spec-kit.md. Only the help PROBE is tolerated below: the `||` is braced, so a failed
 # uv or spec-kit install still fails the build.
 ARG SPECKIT_VERSION=v1.4.2
-RUN curl -LsSf https://astral.sh/uv/0.13.9/install.sh | sh \
+RUN curl -LsSf https://astral.sh/uv/0.13.12/install.sh | sh \
     && uv --version \
     && uv tool install --from "git+https://github.com/github/spec-kit.git@${SPECKIT_VERSION}" specify-cli \
     && { specify --help >/dev/null 2>&1 || echo "toolchain.Dockerfile: 'specify' installed (help probe non-zero is tolerated at build time)"; }
