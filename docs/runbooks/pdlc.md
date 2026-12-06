@@ -307,6 +307,11 @@ started and connected successfully` and logs the client's `initialize` after the
 
 ## Hand off to a target repository (worked example: MCM)
 
+This section hands the BELAY-built tooling to a repository on the same forge and tools. To rebuild the tooling in
+another ecosystem, or to adopt the workflow there, read the porting guides instead:
+[part 1, the core intake and workflow tools](../porting/pdlc-core-tools.md), and
+[part 2, adopting the workflow in a repository](../porting/pdlc-repository-adoption.md).
+
 This is the guide for making another repository, MCM first, accept proposals and specs from Claude Desktop (014
 FR-026, 016 FR-033). It states what the target must do. BELAY's own adoption is the worked example to copy from:
 

@@ -53,9 +53,10 @@ The audit measures whether layer 1 works. It is a backlog item that files its ow
 cadence needs no scheduler and no standing owner. The session that closes one audit opens the next.
 
 **Scope**: every doc that states current procedure: `docs/runbooks/**`, `docs/templates/**`,
-`openwiki/**`, `AGENTS.md`, the root `README.md` and any project README. **Not**: decision records
-(`docs/decisions/`), `specs/`, `docs/proposals/`, or dated records inside any doc.
-Those describe the past and stay as written.
+`docs/porting/**`, `openwiki/**`, `AGENTS.md`, the root `README.md` and any project README. **Not**:
+decision records (`docs/decisions/`), `specs/`, `docs/proposals/`, or dated records inside any doc.
+Those describe the past and stay as written. A porting guide's "as of" line is not such a record: it
+says when the guide was last checked, so an audit that verifies the guide moves that date.
 
 **Procedure**:
 

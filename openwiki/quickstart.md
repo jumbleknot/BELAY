@@ -4,8 +4,8 @@ title: OpenWiki quickstart — BELAY
 description: The root entry point to BELAY's OpenWiki bundle — what the bundle is and is not, how to query it by type, tag, resource or directory, a task-routing map to the concept areas, and how the derived-versus-authoritative split decides where a new learning belongs.
 tags: [openwiki, navigation, quickstart]
 resource: openwiki/INSTRUCTIONS.md
-resource-sha256: 23c983cecc27cb64ab540d78b27353a1bd274f84a1ea0db7d33509748c520420
-timestamp: 2026-11-24T23:13:54.072Z
+resource-sha256: dc1cb80272e31f5e90923ec4615fe3d221c5b957112ec60f93fe064c2fae6992
+timestamp: 2026-12-06T14:21:10.631Z
 ---
 
 # OpenWiki quickstart — BELAY
@@ -58,10 +58,11 @@ with none is *authoritative*: canonical in its own right, and listed under `auth
 | introduce a toolchain, build plugin, top-level folder, bot or long-lived credential | [decision records](./process/decision-records.md), [the decisions](./decisions/index.md) |
 | state a rule without writing its gate | [unenforced rules](./invariants/unenforced-rules.md) |
 | rename or remove something documented | [doc drift](./runbooks/doc-drift.md), [wiki maintenance](./process/wiki-maintenance.md) |
+| port part of BELAY into another environment | `docs/porting/` (outside the bundle: guides for other teams) |
 | learn the repository's story so far, or measure its size at a commit | [the learnings ledger](./projects/learnings-ledger.md) (a narrative; it indexes lessons, never holds them) |
 
 ## Coverage
 
 Every document under `docs/runbooks/` and `docs/decisions/` has a concept that cites it. A runbook or
 decision record without one is a gap to fix, not a sign that the subject is undocumented.
-`docs/proposals/` and `specs/` are deliberately not covered (see [the brief](./INSTRUCTIONS.md), §2).
+`docs/proposals/`, `docs/porting/` and `specs/` are deliberately not covered (see [the brief](./INSTRUCTIONS.md), §2).
