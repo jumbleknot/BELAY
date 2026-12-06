@@ -4,8 +4,8 @@ title: SAST and SCA — the static security gate
 description: BELAY's keyless static security gate, stage 1 of backlog item #37 — the sast job in guardrails.yml running Semgrep over the whole tree and pnpm audit over the lockfile, how a finding is normalized and gated against the allowlist (High/Critical in code or a runtime dependency blocks, everything else warns), the PR-only dependency-downgrade check that blocks a package moved INTO an advisory in any scope, how to run it locally, how to tell an outage from a finding, the custom rules and their fixtures, the pins, and what stages 2 to 4 add.
 tags: [security, sast, sca, ci, runbook]
 resource: docs/runbooks/sast.md
-resource-sha256: 6fedb64ace841cc6e95154cd51a335a7e89249d49e8be44fcc92e36e2667e2b7
-timestamp: 2026-11-24T11:26:01.649Z
+resource-sha256: 636535b2f6cdca666c8005ce68b7b747290e0875ce6fe481c9a2aea0f36dc1af
+timestamp: 2026-12-06T17:38:52.885Z
 ---
 
 # SAST and SCA — the static security gate
@@ -26,8 +26,8 @@ The `sast` job in `.forgejo/workflows/guardrails.yml` runs on every pull request
   `scripts/check-dependency-downgrade.mjs` runs after the gate. It fails when a package that was
   clean for an advisory at the base now resolves to a version inside its vulnerable range (a
   sideways move counts too). It does not flag a package that was already exposed, or one new to the
-  lockfile. Fix it with a `pnpm-workspace.yaml` override floor, or with an allowlist entry: the main
-  gate's entries apply to it unchanged. It fails closed on a missing report or an unreadable lockfile.
+  lockfile. Fix it on `main` with the same-major `pnpm-workspace.yaml` override floor it prints under each
+  line, or with an allowlist entry: the main gate's entries apply to it unchanged. It fails closed on a missing report or an unreadable lockfile.
 - **TRANSPORT/SERVICE ERROR is an outage, not a finding.** The scanners retry 3 times, then fail
   closed. Re-run the job.
 - **SCA runs in full on every run**, so `main` can go red on a newly published advisory against an
