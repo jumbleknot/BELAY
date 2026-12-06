@@ -4,8 +4,8 @@ title: CI guardrails, the failure digest, and the PR loop
 description: The single guardrails Forgejo Actions workflow required on main — what it runs and how to reproduce it locally, how a failure is read back from the redacted digest and its package bundle with ci-status.mjs, the dedicated repository runner and the one exception to it (the dev-container image job, which never runs pull-request code), the sast job beside guardrails, the report-only registry-retention job, branch protection, the terminal PR loop through forge-pr.mjs, and the rule every new job must follow.
 tags: [ci, forgejo, pull-requests, runbook]
 resource: docs/runbooks/ci.md
-resource-sha256: 4cd39013e03df067e248a13efcb417241a66ee4f151b031dc0cb3bce90544c47
-timestamp: 2026-12-01T00:02:40.467Z
+resource-sha256: a3de46c3c8f2a404a5e279194aedb24756d0a06573f2039dc6d0011f64a22076
+timestamp: 2026-12-06T17:38:15.805Z
 ---
 
 # CI guardrails, the failure digest, and the PR loop
@@ -121,8 +121,12 @@ node scripts/forge-pr.mjs merge <n> --expect-head "$(git rev-parse HEAD)"
   strict validator at the pinned version, and a version-and-checksum pair that moved must agree with
   its release. The bot's own `renovate` workflow is not a merge check; its record is the
   `renovate/verdict` status ([dependency bot](renovate.md)).
-- **The evidence floor is 250 versions**: 25 durations runs × 10 bundle-publishing jobs. A new job that
+- **The evidence floor is 275 versions**: 25 durations runs × 11 bundle-publishing jobs. A new job that
   publishes a bundle fails the retention config until the number is raised.
+- **`security-heal.yml` audits `main` daily at 00:45 UTC** and fixes a new advisory when the fix is mechanical
+  (an in-range refresh, then a same-major override floor). It opens one self-merging PR as the dependency bot,
+  and anything it cannot fix goes to one issue and fails the run. Its record is `security-heal/verdict` on
+  `main`'s commit; a dispatch is a dry run ([ADR-0007](../decisions/adr-0007-self-merging-dependency-fixes.md)).
 - **The bot's health loop is two more scheduled workflows**: `renovate-health.yml` (Wednesday 08:30 UTC, one
   report comment) and `branch-reaper.yml` (daily 03:30 UTC; a dispatch is a dry run). Neither is a merge check
   ([dependency bot](renovate.md)).

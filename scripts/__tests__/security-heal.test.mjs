@@ -1,0 +1,255 @@
+// security-heal.mjs (ADR-0007): the scheduled audit of main that fixes what is mechanical and opens a
+// self-merging PR. Every effect is injected, so the whole run is driven here with no network or git.
+import { after, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { loadAllowlist } from '../check-sast-findings.mjs';
+import {
+  openAdvisories, mergeOverrides, planFloors, prBody, heal, publish, reportHuman, publishVerdict, HEAL_BRANCH, ISSUE_TITLE,
+} from '../security-heal.mjs';
+
+const NOW = new Date('2026-12-06T01:00:00Z');
+const NO_ALLOWLIST = [];
+
+const made = [];
+after(() => made.forEach((d) => rmSync(d, { recursive: true, force: true })));
+const tempDir = (prefix) => { const d = mkdtempSync(join(tmpdir(), prefix)); made.push(d); return d; };
+
+function adv({ name, versions, range, patched, ghsa, severity = 'high' }) {
+  return { module_name: name, vulnerable_versions: range, patched_versions: patched, github_advisory_id: ghsa, severity, title: 't',
+    findings: versions.map((version) => ({ version, paths: ['.>x'] })) };
+}
+const CROSS_SPAWN = adv({ name: 'cross-spawn', versions: ['7.0.6'], range: '<7.0.7', patched: '>=7.0.7', ghsa: 'GHSA-ghv9-86vm-4v8m' });
+const MINIMATCH = adv({ name: 'minimatch', versions: ['11.0.8'], range: '>=11.0.6 <11.0.10', patched: '>=11.0.10', ghsa: 'GHSA-3924-r96c-gp9w', severity: 'low' });
+const NO_FIX = adv({ name: 'old', versions: ['2.5.0'], range: '<3.0.0', patched: '>=3.0.0', ghsa: 'GHSA-xxxx-xxxx-xxxx' });
+const natives = (...advs) => ({ 'pnpm-lock.yaml': { advisories: Object.fromEntries(advs.map((a, i) => [String(i + 1), a])) } });
+
+const WORKSPACE = [
+  'packages:', "  - 'packages/*'", '',
+  '# header comment', 'overrides:',
+  '  # GHSA-ph9p-34f9-6g65 (high): tmp before 0.2.6.',
+  "  'tmp@<0.2.6': '>=0.2.6 <1'",
+  '  # GHSA-3924-r96c-gp9w (low): minimatch 11.0.6 to 11.0.9.',
+  "  'minimatch@>=11.0.6 <11.0.10': '>=11.0.10 <12'",
+  '', 'allowBuilds:', '  esbuild: true', '',
+].join('\n');
+
+// ── what is vulnerable ──────────────────────────────────────────────────────────────────────────────
+
+test('openAdvisories: one row per (package, resolved version, advisory), allowlisted ones dropped', () => {
+  const rows = openAdvisories(natives(CROSS_SPAWN, MINIMATCH), NO_ALLOWLIST, '2026-12-06');
+  assert.deepEqual(rows.map((r) => `${r.location} ${r.id}`), ['cross-spawn@7.0.6 GHSA-ghv9-86vm-4v8m', 'minimatch@11.0.8 GHSA-3924-r96c-gp9w']);
+  const file = join(tempDir('heal-allow-'), 'allowlist.yaml');
+  writeFileSync(file, ['- scanner: "pnpm-audit"', '  id: "GHSA-ghv9-86vm-4v8m"', '  locationPattern: "^cross-spawn@7\\\\.0\\\\.6$"',
+    '  justification: "test"', '  addedBy: "test"', '  expiry: "2099-01-01"', ''].join('\n'));
+  const allow = loadAllowlist(file);
+  assert.deepEqual(openAdvisories(natives(CROSS_SPAWN), allow, '2026-12-06'), [], 'an operator acceptance is never healed over');
+});
+
+// ── the override edit ───────────────────────────────────────────────────────────────────────────────
+
+test('mergeOverrides: a new package is appended inside the block, with its comment, and nothing else moves', () => {
+  const out = mergeOverrides(WORKSPACE, [{ key: 'cross-spawn@>=7.0.0 <7.0.7', value: '>=7.0.7 <8', note: 'GHSA-ghv9 (high): cross-spawn.' }]);
+  const lines = out.split('\n');
+  const at = lines.indexOf("  'cross-spawn@>=7.0.0 <7.0.7': '>=7.0.7 <8'");
+  assert.ok(at > lines.indexOf("  'minimatch@>=11.0.6 <11.0.10': '>=11.0.10 <12'"), 'after the existing entries');
+  assert.ok(at < lines.indexOf('allowBuilds:'), 'still inside overrides:');
+  assert.equal(lines[at - 1], '  # GHSA-ghv9 (high): cross-spawn.');
+  assert.equal(out.replace(/\n {2}# GHSA-ghv9[^\n]*\n[^\n]*cross-spawn[^\n]*/, ''), WORKSPACE, 'only two lines were added');
+});
+
+test('mergeOverrides: the same package and major RAISES the existing floor, both halves, widening the key', () => {
+  const out = mergeOverrides(WORKSPACE, [{ key: 'minimatch@>=11.0.10 <11.0.13', value: '>=11.0.13 <12', note: 'GHSA-next (high): minimatch.' }]);
+  assert.match(out, /'minimatch@>=11\.0\.6 <11\.0\.13': '>=11\.0\.13 <12'/);
+  assert.doesNotMatch(out, /<11\.0\.10'/, 'the old pair is gone, not left beside the new one');
+  assert.match(out, /# GHSA-3924-r96c-gp9w \(low\)[^\n]*\n {2}# GHSA-next/, 'the old comment is kept above the new one');
+});
+
+test('mergeOverrides: a bare-key override stays bare when raised (major 0, no lower bound)', () => {
+  const out = mergeOverrides(WORKSPACE, [{ key: 'tmp@<0.2.9', value: '>=0.2.9 <1', note: 'n' }]);
+  assert.match(out, /'tmp@<0\.2\.9': '>=0\.2\.9 <1'/);
+});
+
+test('mergeOverrides: a different major of the same package is a separate entry', () => {
+  const out = mergeOverrides(WORKSPACE, [{ key: 'minimatch@>=10.0.0 <10.2.1', value: '>=10.2.1 <11', note: 'n' }]);
+  assert.match(out, /'minimatch@>=11\.0\.6 <11\.0\.10': '>=11\.0\.10 <12'/);
+  assert.match(out, /'minimatch@>=10\.0\.0 <10\.2\.1': '>=10\.2\.1 <11'/);
+});
+
+test('mergeOverrides: refuses a workspace file with no overrides: block (never invents one)', () => {
+  assert.throws(() => mergeOverrides('packages: []\n', [{ key: 'a@<1.0.1', value: '>=1.0.1 <2', note: 'n' }]), /no top-level overrides/);
+});
+
+test('planFloors: one floor per package and major (the highest), and the unfixable named with a reason', () => {
+  const rows = openAdvisories(natives(MINIMATCH,
+    adv({ name: 'minimatch', versions: ['11.0.8'], range: '>=11.0.0 <11.0.12', patched: '>=11.0.12', ghsa: 'GHSA-high-er' }), NO_FIX), NO_ALLOWLIST, '2026-12-06');
+  const { floors, unfixable } = planFloors(rows, '2026-12-06');
+  assert.equal(floors.length, 1);
+  assert.equal(floors[0].value, '>=11.0.12 <12');
+  assert.match(floors[0].note, /GHSA-3924-r96c-gp9w \(low\), GHSA-high-er \(high\): minimatch\. Floor set by security-heal on 2026-12-06/);
+  assert.deepEqual(unfixable.map((u) => [u.name, u.reason]), [['old', 'no fixed release in major 2']]);
+});
+
+test('planFloors: a nested workspace lockfile is reported, never guessed at', () => {
+  const rows = openAdvisories({ 'tools/x/pnpm-lock.yaml': natives(CROSS_SPAWN)['pnpm-lock.yaml'] }, NO_ALLOWLIST, '2026-12-06');
+  assert.match(planFloors(rows, '2026-12-06').unfixable[0].reason, /only the root workspace lockfile/);
+});
+
+test('prBody: names each lever and says how to stop the auto-merge', () => {
+  const body = prBody({ refreshed: [{ name: 'cross-spawn', version: '7.0.6', id: 'GHSA-a', severity: 'high' }],
+    floored: [{ key: 'm@<2.0.1', value: '>=2.0.1 <3', note: 'GHSA-b (low): m.' }], runUrl: 'RUN' });
+  assert.match(body, /In-range lockfile refresh[\s\S]*cross-spawn` 7\.0\.6: GHSA-a/);
+  assert.match(body, /Override floors[\s\S]*'m@<2\.0\.1': '>=2\.0\.1 <3'/);
+  assert.match(body, /Close it to stop that/);
+  assert.match(body, /Run: RUN/);
+});
+
+// ── the run, driven through fakes ───────────────────────────────────────────────────────────────────
+
+/** A fake world: `audits` is the sequence of scan results; every effect is recorded. */
+function world({ audits, changed = true, apply = true }) {
+  const calls = [];
+  let i = 0;
+  let workspace = WORKSPACE;
+  return {
+    calls,
+    get workspace() { return workspace; },
+    deps: {
+      apply, now: NOW, allowlist: NO_ALLOWLIST, log: () => {}, error: () => {}, runUrl: 'RUN',
+      scan: () => { calls.push('scan'); return audits[Math.min(i++, audits.length - 1)]; },
+      update: (names) => calls.push(`update ${names.join(' ')}`),
+      install: () => calls.push('install'),
+      readWorkspace: () => workspace,
+      writeWorkspace: (t) => { workspace = t; calls.push('write'); },
+      changed: () => changed,
+      publish: async ({ title }) => { calls.push(`publish ${title}`); return { pr: 7 }; },
+      reportHuman: async (rows) => calls.push(`human ${rows.map((r) => r.name).join(' ')}`),
+      closeStale: async () => calls.push('closeStale'),
+    },
+  };
+}
+
+test('heal: a clean main does nothing but close a stale heal PR, and passes', async () => {
+  const w = world({ audits: [natives()] });
+  const r = await heal(w.deps);
+  assert.equal(r.code, 0);
+  assert.match(r.verdict, /✅ main is clean/);
+  assert.deepEqual(w.calls, ['scan', 'closeStale']);
+});
+
+test('heal: the cross-spawn case — an in-range refresh clears it, no floor is written, a PR opens', async () => {
+  const w = world({ audits: [natives(CROSS_SPAWN), natives()] });
+  const r = await heal(w.deps);
+  assert.equal(r.code, 0, r.verdict);
+  assert.deepEqual(w.calls, ['scan', 'update cross-spawn', 'scan', 'publish fix(deps): security heal: GHSA-ghv9-86vm-4v8m']);
+  assert.equal(w.workspace, WORKSPACE, 'no override when the refresh was enough');
+  assert.match(r.verdict, /✅ 1 finding\(s\) fixed; fix PR #7 opened/);
+});
+
+test('heal: the minimatch case — the refresh cannot reach it, so a same-major floor is written and verified', async () => {
+  const pinned = adv({ name: 'minimatch', versions: ['11.0.10'], range: '>=11.0.10 <11.0.13', patched: '>=11.0.13', ghsa: 'GHSA-next' });
+  const w = world({ audits: [natives(pinned), natives(pinned), natives()] });
+  const r = await heal(w.deps);
+  assert.equal(r.code, 0, r.verdict);
+  assert.deepEqual(w.calls.slice(0, 6), ['scan', 'update minimatch', 'scan', 'write', 'install', 'scan']);
+  assert.match(w.workspace, /'minimatch@>=11\.0\.6 <11\.0\.13': '>=11\.0\.13 <12'/);
+});
+
+test('heal: what no lever can fix goes to a human and fails the run, while the fixable part still ships', async () => {
+  const w = world({ audits: [natives(CROSS_SPAWN, NO_FIX), natives(NO_FIX)] });
+  const r = await heal(w.deps);
+  assert.equal(r.code, 1);
+  assert.match(r.verdict, /❌ 1 advisory finding\(s\) need a human; fix PR #7 opened[^:]*: old@2\.5\.0 GHSA-xxxx-xxxx-xxxx/);
+  assert.ok(w.calls.includes('human old'));
+  assert.ok(w.calls.some((c) => c.startsWith('publish')), 'cross-spawn is still fixed');
+});
+
+test('heal: a floor that did not clear the audit is NOT claimed as fixed', async () => {
+  const w = world({ audits: [natives(MINIMATCH)] });
+  const r = await heal(w.deps);
+  assert.equal(r.code, 1);
+  assert.match(r.verdict, /need a human/);
+  assert.ok(w.calls.includes('human minimatch'));
+});
+
+test('heal: a dry run makes the fix locally but publishes, reports and closes nothing', async () => {
+  const w = world({ audits: [natives(CROSS_SPAWN, NO_FIX), natives(NO_FIX)], apply: false });
+  const r = await heal(w.deps);
+  assert.equal(r.code, 1);
+  assert.match(r.verdict, /dry run: fix made in the working tree, nothing pushed/);
+  assert.ok(!w.calls.some((c) => /^(publish|human|closeStale)/.test(c)), w.calls.join(', '));
+});
+
+test('heal: fixes that changed no tracked file fail loudly instead of reporting success', async () => {
+  const w = world({ audits: [natives(CROSS_SPAWN), natives()], changed: false });
+  const r = await heal(w.deps);
+  assert.equal(r.code, 1);
+  assert.match(r.verdict, /changed no tracked file/);
+});
+
+// ── publishing ──────────────────────────────────────────────────────────────────────────────────────
+
+function fakeApi({ open = null, merge = { ok: true, status: 200 } } = {}) {
+  const calls = [];
+  return {
+    calls,
+    openHealPr: async () => { calls.push('list'); return open; },
+    createPr: async (title) => { calls.push(`create ${title}`); return { number: 9 }; },
+    updatePr: async (n, patch) => { calls.push(`update #${n} ${Object.keys(patch).join(',')}`); },
+    scheduleMerge: async (n) => { calls.push(`merge #${n}`); return merge; },
+    findIssue: async () => { calls.push('findIssue'); return open; },
+    createIssue: async () => { calls.push('createIssue'); return { number: 3 }; },
+    comment: async (n) => { calls.push(`comment #${n}`); },
+  };
+}
+const ENV = { SECURITY_HEAL_TOKEN: 'secret-token', CI_DIGEST_TOKEN: 'digest', GITHUB_SERVER_URL: 'https://forge.example', GITHUB_REPOSITORY: 'o/r' };
+
+test('publish: commits on the heal branch as the bot, pushes with the token OUT of argv, opens the PR, schedules auto-merge', async () => {
+  const git = [];
+  const pushed = [];
+  const api = fakeApi();
+  const r = await publish({ title: 'T', body: 'B' }, { env: ENV, api, git: (cmd, args) => git.push([cmd, ...args].join(' ')), push: (t) => pushed.push(t), log: () => {} });
+  assert.equal(r.pr, 9);
+  assert.equal(git[0], `git checkout -B ${HEAL_BRANCH}`);
+  assert.ok(git.every((c) => !c.includes('secret-token')), 'the token never reaches a git argv');
+  assert.deepEqual(pushed, ['secret-token']);
+  assert.deepEqual(api.calls, ['list', 'create T', 'merge #9']);
+});
+
+test('publish: an open heal PR is updated, not duplicated; an already-scheduled auto-merge (409) is fine', async () => {
+  const api = fakeApi({ open: { number: 4 }, merge: { ok: false, status: 409 } });
+  const r = await publish({ title: 'T', body: 'B' }, { env: ENV, api, git: () => {}, push: () => {}, log: () => {} });
+  assert.equal(r.pr, 4);
+  assert.deepEqual(api.calls, ['list', 'update #4 title,body', 'merge #4']);
+});
+
+test('publish: a refused auto-merge is a failure, and a missing token stops before any git effect', async () => {
+  await assert.rejects(publish({ title: 'T', body: 'B' }, { env: ENV, api: fakeApi({ merge: { ok: false, status: 403 } }), git: () => {}, push: () => {}, log: () => {} }), /auto-merge of #9 was refused: HTTP 403/);
+  const git = [];
+  await assert.rejects(publish({ title: 'T', body: 'B' }, { env: { ...ENV, SECURITY_HEAL_TOKEN: '' }, api: fakeApi(), git: (...a) => git.push(a), push: () => {}, log: () => {} }), /SECURITY_HEAL_TOKEN is not set/);
+  assert.equal(git.length, 0);
+});
+
+test('reportHuman: one issue, commented on while it stays open; never a second one', async () => {
+  const rows = [{ location: 'old@2.5.0', id: 'GHSA-x', severity: 'high', range: '<3.0.0', patched: '>=3.0.0', reason: 'no fixed release in major 2' }];
+  const fresh = fakeApi();
+  await reportHuman(rows, { env: ENV, api: fresh, log: () => {} });
+  assert.deepEqual(fresh.calls, ['findIssue', 'createIssue']);
+  const again = fakeApi({ open: { number: 11, title: ISSUE_TITLE } });
+  await reportHuman(rows, { env: ENV, api: again, log: () => {} });
+  assert.deepEqual(again.calls, ['findIssue', 'comment #11']);
+});
+
+test('publishVerdict: success needs a green job AND a ✅ line; a missing verdict file is a failure', async () => {
+  const sent = [];
+  const doFetch = async (url, init) => { sent.push(JSON.parse(init.body)); return { ok: true }; };
+  const env = { GITHUB_TOKEN: 't', GITHUB_SERVER_URL: 'https://forge.example', GITHUB_REPOSITORY: 'o/r', GITHUB_SHA: 'abc', JOB_STATUS: 'success' };
+  const dir = tempDir('heal-verdict-');
+  writeFileSync(join(dir, 'ok.txt'), '[security-heal] ✅ main is clean\n');
+  assert.equal(await publishVerdict(join(dir, 'ok.txt'), { env, fetch: doFetch, log: () => {} }), 0);
+  assert.equal(await publishVerdict(join(dir, 'absent.txt'), { env, fetch: doFetch, log: () => {} }), 0);
+  assert.equal(await publishVerdict(join(dir, 'ok.txt'), { env: { ...env, JOB_STATUS: 'failure' }, fetch: doFetch, log: () => {} }), 0);
+  assert.deepEqual(sent.map((s) => [s.context, s.state]), [['security-heal/verdict', 'success'], ['security-heal/verdict', 'failure'], ['security-heal/verdict', 'failure']]);
+});
