@@ -6,7 +6,7 @@ way: spec-driven, gated by CI, with the backlog in Forgejo issues and developmen
 container.
 
 Each step says **what** to do, **why** it exists, which **BELAY files** to copy or adapt, and how to
-**check** it worked. The detailed procedures stay in the runbooks under [docs/runbooks/](runbooks/).
+**check** it worked. The detailed procedures stay in the runbooks under [docs/runbooks/](../runbooks/).
 This guide gives the order and links to them, and doesn't repeat them.
 
 > **Reuse, don't rewrite.** BELAY copied most of its tooling from MovieCollectionManager (MCM) and
@@ -59,13 +59,13 @@ Install these on the Windows workstation:
 - **VS Code**, with the Remote-SSH and Dev Containers extensions.
 - **Claude Code**, logged in with the **subscription**.
 - **RTK** (Rust Token Killer) with its Claude Code hook (see
-  [RTK token compression](../openwiki/invariants/rtk-token-compression.md)).
-- **Docker Sandboxes (`sbx`)** at the version in [the dev-container runbook](runbooks/devcontainer.md),
+  [RTK token compression](../../openwiki/invariants/rtk-token-compression.md)).
+- **Docker Sandboxes (`sbx`)** at the version in [the dev-container runbook](../runbooks/devcontainer.md),
   needed only for step 12.
 
 > 🔴 **Never set `ANTHROPIC_API_KEY`** on the workstation, in the sandbox VM or in the container.
 > Claude Code silently prefers it over a subscription login and bills per token. See
-> [the secrets posture](../openwiki/invariants/secrets-management.md).
+> [the secrets posture](../../openwiki/invariants/secrets-management.md).
 
 ---
 
@@ -139,7 +139,7 @@ It also makes sure a Spec Kit upgrade can't quietly undo those changes.
    and ratified as v1.0.0. Copy BELAY's, then rewrite the opening and anything specific to this
    repository. Keep the version-history comment at the top. Every amendment bumps the version:
    MAJOR for a principle, MINOR for guidance, PATCH for a clarification. BELAY's v1.0.1 added the
-   dependency-pinning policy. See [the constitution page](../openwiki/process/constitution.md).
+   dependency-pinning policy. See [the constitution page](../../openwiki/process/constitution.md).
 2. **The TDD task format**: copy `docs/templates/feature-test-tasks-template.md`. Every test task
    names the scenarios it covers and a **Verify RED** with the expected failure. Each one is paired
    with an implementation task that has a **Verify GREEN**.
@@ -177,7 +177,7 @@ node --test scripts/__tests__/check-speckit-overrides.test.mjs
 ## Step 4: Spec Kit extensions and the hook gate
 
 BELAY wrote this step up as a design record first,
-[specs/000-new-repo-setup/2026-11-22-speckit-forgejo-parity-design.md](../specs/000-new-repo-setup/2026-11-22-speckit-forgejo-parity-design.md).
+[specs/000-new-repo-setup/2026-11-22-speckit-forgejo-parity-design.md](../../specs/000-new-repo-setup/2026-11-22-speckit-forgejo-parity-design.md).
 That record also planned steps 5 to 10.
 
 1. **Install the extensions:**
@@ -211,7 +211,7 @@ which changes the bytes.
 
 From here on, use the full Spec Kit loop for every feature: `/speckit-specify`, `/speckit-plan`,
 `/speckit-tasks`, (`/speckit-analyze`), then `/speckit-implement`. See
-[spec-driven development](../openwiki/process/spec-driven-development.md).
+[spec-driven development](../../openwiki/process/spec-driven-development.md).
 
 Asking the maintainer which JavaScript toolchain to use is a structural decision. BELAY chose pnpm +
 Nx, like MCM. Copy and adapt:
@@ -243,7 +243,7 @@ Nx, like MCM. Copy and adapt:
 ### 6a. Register a repository runner
 
 Use a runner registered **for this repository only**, with its own label. BELAY's first run waited
-36 minutes behind MCM's jobs on the shared runner. See [the CI runbook's Runner section](runbooks/ci.md#runner).
+36 minutes behind MCM's jobs on the shared runner. See [the CI runbook's Runner section](../runbooks/ci.md#runner).
 
 1. Go to Forgejo **Settings → Actions → Runners → Create new runner** (BELAY's is named `ci-belay`).
    Note its uuid and secret.
@@ -359,7 +359,7 @@ node scripts/forge-pr.mjs merge <n> --expect-head "$(git rev-parse HEAD)"
 Re-record the override with `--record`.
 
 **Check:** merge feature 002's own PR with `forge-pr.mjs merge`. Details are in
-[the CI runbook](runbooks/ci.md#pull-requests-and-ci-status).
+[the CI runbook](../runbooks/ci.md#pull-requests-and-ci-status).
 
 ---
 
@@ -389,7 +389,7 @@ node scripts/backlog.mjs setup-labels        # type/* (incl. type/proposal), pri
 
 **Conventions:** close an issue with a comment and then `update --state closed`. Never use
 `closes #N`, because issues and PRs share one number sequence. Run no bulk operation without an
-explicit instruction. Details are in [the backlog runbook](runbooks/backlog.md).
+explicit instruction. Details are in [the backlog runbook](../runbooks/backlog.md).
 
 **Check:** `node scripts/taskstoissues.mjs <NNN-slug> --dry-run`, then a real run on the feature's own
 `tasks.md`. Running it a second time creates nothing.
@@ -424,7 +424,7 @@ that page in the same PR. BELAY first kept this by review; step 13 adds the gate
 ## Step 12: Dev container on Docker Sandbox (feature 004)
 
 This gives the maintainer and several concurrent assistant sessions an isolated, reproducible
-environment with default-deny egress. Follow [the dev-container runbook](runbooks/devcontainer.md)
+environment with default-deny egress. Follow [the dev-container runbook](../runbooks/devcontainer.md)
 **Bring-up from nothing** section step by step. In outline:
 
 1. **Committed config** (copy and adapt everything under `.devcontainer/`):
@@ -460,7 +460,7 @@ environment with default-deny egress. Follow [the dev-container runbook](runbook
 - **Approve nothing from the sandbox's approval queue**; dismiss the entries instead. Change
   `egress-allowlist.json` and apply the change.
 - **Commit from a worktree, never from the shared checkout**, when other sessions may be active (see
-  [the worktree rule](runbooks/devcontainer.md#shared-dev-container-commit-from-a-worktree)).
+  [the worktree rule](../runbooks/devcontainer.md#shared-dev-container-commit-from-a-worktree)).
 
 **Check:** inside the container, `pnpm nx run scripts:lint && pnpm nx run scripts:test` pass with
 0 skips, and the container start logged `[assert-egress-governed] PASS`.
@@ -515,7 +515,7 @@ tracked (`scripts/sast-prepare.mjs`, feature 008). Copy `scripts/sast-scan.mjs`,
 `scripts/check-dependency-downgrade.mjs` (feature 007: the PR-only step that blocks a package moved
 into an advisory in any scope) and `security/sast/`, seed the allowlist from a full scan (BELAY's was
 empty), and add `guardrails / sast (pull_request)` to branch protection after its first green run.
-See [the SAST runbook](runbooks/sast.md).
+See [the SAST runbook](../runbooks/sast.md).
 
 **Prepare a later stage's toolchain dormant, and guard its trigger.** An enabled scanner with nothing
 to audit fails the job by design, so it cannot be switched on early. Its install can be. BELAY's
@@ -545,7 +545,7 @@ publishes `step-durations.tsv` alone (feature 008). Port the publication with th
 3. Say the rules are enforced, naming the gates, in `openwiki/INSTRUCTIONS.md`,
    `openwiki/process/wiki-maintenance.md`, the `protected.yaml` header, `AGENTS.md` and `CLAUDE.md`.
 4. Add `REGISTRY_CLEANUP_TOKEN` (step 8), and record the sandbox's image pin under `protect:` after
-   every re-pin (see [the dev-container runbook](runbooks/devcontainer.md#re-pin-the-image)).
+   every re-pin (see [the dev-container runbook](../runbooks/devcontainer.md#re-pin-the-image)).
 
 **Traps:**
 
@@ -641,7 +641,7 @@ goes in the register (step 14).
 - `scripts/install-trivy.mjs`, `scripts/image-scan.mjs`, `scripts/check-image-findings.mjs`;
 - `security/images/`;
 - `.forgejo/workflows/image-scan.yml`, and the scan steps in `devcontainer-image.yml`;
-- [the image-scanning runbook](runbooks/image-scanning.md).
+- [the image-scanning runbook](../runbooks/image-scanning.md).
 
 **Traps:**
 - **Trivy forwards `GITHUB_TOKEN` to ghcr.** On a Forgejo runner that is a Forgejo token, and ghcr answers
@@ -684,7 +684,7 @@ with `Push` skipped.
 ## Step 17: A self-hosted dependency bot (Renovate) (feature 011)
 
 **What:** `.forgejo/workflows/renovate.yml` runs Renovate on the repository's own runner, as a dedicated bot account.
-It **proposes** PRs and never merges them ([ADR-0004](decisions/ADR-0004-renovate-dependency-bot.md)). It has:
+It **proposes** PRs and never merges them ([ADR-0004](../decisions/ADR-0004-renovate-dependency-bot.md)). It has:
 - a security channel every six hours (OSV advisories, a 12-hour cooling-off);
 - one routine window a week in **UTC** (at most 4 PRs, lock files first);
 - dashboard approval for every major.
@@ -720,7 +720,7 @@ pins. MCM measured most of the ways a bot fails silently; the rules and the verd
 - `security/dependencies/`;
 - `.forgejo/workflows/renovate.yml`, and the two `sast` steps in `guardrails.yml`;
 - the `status/bot-managed` handling in `scripts/backlog.mjs`;
-- [the dependency-bot runbook](runbooks/renovate.md).
+- [the dependency-bot runbook](../runbooks/renovate.md).
 
 Then:
 - re-measure the pin inventory, so `check-renovate-config.mjs` reports N managed and M excluded;
@@ -773,7 +773,7 @@ bot broken in four independent ways, each for weeks.
 - `scripts/renovate-health.mjs`, `scripts/check-lockfile-refresh.mjs`, `scripts/reap-merged-branches.mjs`;
 - `scripts/lib/forge-list.mjs`;
 - the two workflows, and the freshness step in `renovate.yml`;
-- "The health loop" in [the dependency-bot runbook](runbooks/renovate.md#the-health-loop).
+- "The health loop" in [the dependency-bot runbook](../runbooks/renovate.md#the-health-loop).
 
 Raise the retention floor for the two new jobs.
 
@@ -902,21 +902,21 @@ aren't true of the new repository until you measure them there.
 ## Where BELAY's history is recorded
 
 - The design record behind steps 4 to 10:
-  [specs/000-new-repo-setup/2026-11-22-speckit-forgejo-parity-design.md](../specs/000-new-repo-setup/2026-11-22-speckit-forgejo-parity-design.md).
-- Each feature's spec, plan, research and tasks: [specs/001-guardrails-ci](../specs/001-guardrails-ci/spec.md),
-  [002-pr-ci-tooling](../specs/002-pr-ci-tooling/spec.md),
-  [003-backlog-taskstoissues](../specs/003-backlog-taskstoissues/spec.md),
-  [004-devcontainer-sandbox](../specs/004-devcontainer-sandbox/spec.md),
-  [005-guardrail-gate-ports](../specs/005-guardrail-gate-ports/spec.md),
-  [006-sast-stage1](../specs/006-sast-stage1/spec.md),
-  [007-dependency-downgrade-gate](../specs/007-dependency-downgrade-gate/spec.md),
-  [008-sast-stage-prep-step-durations](../specs/008-sast-stage-prep-step-durations/spec.md),
-  [009-scripts-coverage-gate](../specs/009-scripts-coverage-gate/spec.md),
-  [010-image-cve-scan](../specs/010-image-cve-scan/spec.md),
-  [011-renovate-dependency-bot](../specs/011-renovate-dependency-bot/spec.md),
-  [012-renovate-health-loop](../specs/012-renovate-health-loop/spec.md),
-  [013-learnings-ledger](../specs/013-learnings-ledger/spec.md).
-- The story so far, the lessons and the measurement log: [BELAY-Learnings.md](BELAY-Learnings.md).
-- The structural decisions and who approved them: [docs/decisions/](decisions/README.md).
+  [specs/000-new-repo-setup/2026-11-22-speckit-forgejo-parity-design.md](../../specs/000-new-repo-setup/2026-11-22-speckit-forgejo-parity-design.md).
+- Each feature's spec, plan, research and tasks: [specs/001-guardrails-ci](../../specs/001-guardrails-ci/spec.md),
+  [002-pr-ci-tooling](../../specs/002-pr-ci-tooling/spec.md),
+  [003-backlog-taskstoissues](../../specs/003-backlog-taskstoissues/spec.md),
+  [004-devcontainer-sandbox](../../specs/004-devcontainer-sandbox/spec.md),
+  [005-guardrail-gate-ports](../../specs/005-guardrail-gate-ports/spec.md),
+  [006-sast-stage1](../../specs/006-sast-stage1/spec.md),
+  [007-dependency-downgrade-gate](../../specs/007-dependency-downgrade-gate/spec.md),
+  [008-sast-stage-prep-step-durations](../../specs/008-sast-stage-prep-step-durations/spec.md),
+  [009-scripts-coverage-gate](../../specs/009-scripts-coverage-gate/spec.md),
+  [010-image-cve-scan](../../specs/010-image-cve-scan/spec.md),
+  [011-renovate-dependency-bot](../../specs/011-renovate-dependency-bot/spec.md),
+  [012-renovate-health-loop](../../specs/012-renovate-health-loop/spec.md),
+  [013-learnings-ledger](../../specs/013-learnings-ledger/spec.md).
+- The story so far, the lessons and the measurement log: [BELAY-Learnings.md](../BELAY-Learnings.md).
+- The structural decisions and who approved them: [docs/decisions/](../decisions/README.md).
 - Gaps that are known and not built yet live in the backlog: `node scripts/backlog.mjs list`. For
   example, items #39, #40 and #41 hold SAST stages 2 to 4.

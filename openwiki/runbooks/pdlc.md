@@ -4,8 +4,8 @@ title: The pdlc server — proposal intake from Claude Desktop
 description: How the pdlc operator-tool MCP server lets a Claude Desktop session on the workstation file and refine feature proposals as forge issues, write each one's spec with the repository's own Spec Kit and publish it on a feature branch, and show a proposal or spec in the right-hand pane — the default branch read-only, building and installing the .mcpb with its four settings, the dedicated pdlc token and its two scopes (write:repository since feature 016), the measured host facts, the skill update rule, the audit trail in the host's stderr log joined to the forge timeline by correlation_id, the refusal codes, and the hand-off that makes another repository (MCM) accept proposals and specs.
 tags: [pdlc, mcp, claude-desktop, proposals, runbook]
 resource: docs/runbooks/pdlc.md
-resource-sha256: ecbd51052ab7b1a11b943369ab45928539f3a3bbbd7b12eaa33bdfeb2a88d66c
-timestamp: 2026-12-01T00:02:40.557Z
+resource-sha256: ce3065a62f191bff0e591b02909a85dbea7650e51da53a1dcb0c029528828629
+timestamp: 2026-12-06T14:21:10.799Z
 ---
 
 # The pdlc server — proposal intake from Claude Desktop
@@ -79,7 +79,8 @@ Full detail is in [docs/runbooks/pdlc.md](../../docs/runbooks/pdlc.md).
   `.specify/feature.json` and branch names Spec Kit would misnumber (`chore/1129-…` with no branch scope). The
   hand-off guide lists the traps MCM hit adopting the intake (#116). An adopter imports the stage change and the
   test-count comment (`scripts/lib/proposal-stage.mjs`, `proposal-test-count.mjs`, feature 021) instead of porting
-  them, passing its own forge access.
+  them, passing its own forge access. Porting the tooling or the workflow to another ecosystem is not this
+  hand-off: `docs/porting/pdlc-core-tools.md` and `docs/porting/pdlc-repository-adoption.md` cover it.
 - **`check_setup` also verifies the copied contract libraries and fixtures** (feature 022, server 0.2.10) against
   `mcp-servers/pdlc/contract/library-files.json` (sha256, line endings normalised): `contract_files` lists each as in
   step, missing, out of step or unchecked, with a warning that never changes `ok`. In BELAY, changing a listed file

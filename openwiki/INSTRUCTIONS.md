@@ -57,6 +57,11 @@ documenting them would fill retrieval with dead ideas. The single
 [spec-driven development page](process/spec-driven-development.md) describes the lifecycle and links
 to the folders for anyone who wants the history.
 
+**Also exclude `docs/porting/**`.** It holds guides for teams bringing part of BELAY into another
+environment. They are written for readers outside this repository and restate what the runbooks
+and concepts already say, so summarising them here would duplicate the bundle. The
+[repository page](projects/repository.md) names the folder.
+
 **`specs/**` may be read, but it is NOT a coverage target.** A feature's spec, plan or research file
 is often the only record of a measured fact, and that context makes a concept accurate. Do **not**
 create a concept per feature, though. Features are historical units of work, superseded by the code

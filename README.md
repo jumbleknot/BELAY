@@ -42,9 +42,18 @@ Coding assistants start at [AGENTS.md](AGENTS.md), an index into the knowledge b
 The backlog is this repository's Forgejo issue tracker, worked with `node scripts/backlog.mjs`. See
 [docs/runbooks/backlog.md](docs/runbooks/backlog.md).
 
-To set up a new repository's foundation the same way (Spec Kit, CI guardrails, branch protection,
-the Forgejo backlog, the dev container), follow
-[docs/repo-foundation-setup.md](docs/repo-foundation-setup.md).
+## Porting BELAY to your environment
+
+[docs/porting/](docs/porting/) is where to start if you want to bring part of BELAY into your own
+environment:
+
+- [repo-foundation-setup.md](docs/porting/repo-foundation-setup.md): set up a new repository's
+  foundation the same way (Spec Kit, CI guardrails, branch protection, the Forgejo backlog, the dev
+  container).
+- [pdlc-core-tools.md](docs/porting/pdlc-core-tools.md): rebuild the AI-PDLC intake and workflow
+  tooling in another ecosystem (part 1).
+- [pdlc-repository-adoption.md](docs/porting/pdlc-repository-adoption.md): make a repository accept
+  proposals and specs through the AI-PDLC workflow (part 2).
 
 ## License
 
