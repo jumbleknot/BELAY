@@ -299,19 +299,42 @@ const LOCK_TOOLCHAINS = [
 ];
 
 const RULES = {
-  // C1 — the bot proposes; a human merges (FR-002, SC-003).
+  // C1 — what the bot may merge itself (ADR-0007, superseding ADR-0004's "a human merges"; FR-002 as
+  // amended). Exactly two tracks: lock-file maintenance and a bare `patch` rule. Everything else (minor,
+  // major, digests, the lockstep groups' wider moves, anything awaiting dashboard approval) waits for a
+  // human. Automerge needs `rebaseWhen: behind-base-branch`, because main merges only up-to-date
+  // branches; Forgejo's own auto-merge (platformAutomerge) does the merging, never a push to main.
   C1({ config }) {
     const v = [];
+    const add = (detail) => v.push({ file: 'renovate.json', detail });
+    const allowed = new Set();
+    if (config.lockFileMaintenance?.automerge === true) allowed.add('lockFileMaintenance.automerge');
+    (config.packageRules ?? []).forEach((r, i) => {
+      if (r?.automerge !== true) return;
+      const types = JSON.stringify(r.matchUpdateTypes ?? null);
+      const widened = Object.keys(r).filter((k) => /^match/.test(k) && k !== 'matchUpdateTypes');
+      if (types !== '["patch"]') add(`packageRules[${i}].automerge is true for matchUpdateTypes ${types}: only a bare ["patch"] rule may merge itself (ADR-0007)`);
+      else if (r.dependencyDashboardApproval) add(`packageRules[${i}] both waits for dashboard approval and merges itself`);
+      else if (widened.length) add(`packageRules[${i}] automerge rule narrows by ${widened.join(', ')}: patch automerge applies to every patch or none`);
+      else allowed.add(`packageRules[${i}].automerge`);
+    });
     const walk = (o, path) => {
       if (Array.isArray(o)) return o.forEach((x, i) => walk(x, `${path}[${i}]`));
       if (!o || typeof o !== 'object') return;
       for (const [k, val] of Object.entries(o)) {
         const here = `${path}${path ? '.' : ''}${k}`;
-        if ((k === 'automerge' || k === 'platformAutomerge') && val !== false) v.push({ file: 'renovate.json', detail: `${here} is ${JSON.stringify(val)}: nothing may merge without a human` });
+        if (k === 'automerge' && val !== false && !allowed.has(here) && !/^packageRules\[\d+\]\.automerge$/.test(here)) {
+          add(`${here} is ${JSON.stringify(val)}: only lock-file maintenance and patch updates may merge themselves (ADR-0007)`);
+        }
+        if (k === 'platformAutomerge' && val === false) add(`${here} is false: the bot would push merges itself instead of Forgejo merging a green PR`);
+        if (k === 'automergeType' && val !== 'pr') add(`${here} is ${JSON.stringify(val)}: branch automerge pushes to the protected main`);
         walk(val, here);
       }
     };
     walk(config, '');
+    if (allowed.size && config.rebaseWhen !== 'behind-base-branch') {
+      add(`rebaseWhen is ${JSON.stringify(config.rebaseWhen)} with automerge on: main merges only up-to-date branches, so it must be "behind-base-branch"`);
+    }
     return v;
   },
 
@@ -606,7 +629,8 @@ function selftestFixture() {
   put('openwiki/x.md', '---\nresource: docs/runbooks/x.md\n---\n');
   const config = {
     timezone: 'UTC', schedule: [window], prHourlyLimit: 4, prConcurrentLimit: 6, osvVulnerabilityAlerts: true,
-    vulnerabilityAlerts: { schedule: [], minimumReleaseAge: '12 hours' }, lockFileMaintenance: { enabled: true, schedule: [window] },
+    rebaseWhen: 'behind-base-branch',
+    vulnerabilityAlerts: { schedule: [], minimumReleaseAge: '12 hours' }, lockFileMaintenance: { enabled: true, schedule: [window], automerge: true },
     dependencyDashboard: { enabled: true, labels: [DASHBOARD_LABEL] },
     customManagers: [{ customType: 'regex', managerFilePatterns: ['/^scripts\\/tool\\.mjs$/'], matchStrings: ["SEMGREP_PIN = '(?<currentValue>[\\d.]+)'"], depNameTemplate: 'semgrep', datasourceTemplate: 'pypi' }],
     packageRules: [
@@ -620,6 +644,7 @@ function selftestFixture() {
       { matchUpdateTypes: ['major'], dependencyDashboardApproval: true, description: 'Why: x. Re-check: y.' },
       { matchPackageNames: ['actions/upload-artifact'], allowedVersions: '<4', description: 'Why: x. item #1. Re-check: y.' },
       ...CHECKSUM_PAIRS.map((p) => ({ matchDepNames: [p.depName], postUpgradeTasks: { commands: [`node scripts/refresh-pin-checksum.mjs ${p.pin}`], fileFilters: [p.file] } })),
+      { matchUpdateTypes: ['patch'], automerge: true },
     ],
   };
   const workflow = { on: { schedule: [{ cron: '17 1,7,13,19 * * *' }, { cron: '0 5 * * 3' }] }, jobs: { r: { steps: [
@@ -630,7 +655,7 @@ function selftestFixture() {
 }
 
 const BREAKS = {
-  C1: (c) => { c.config.automerge = true; },
+  C1: (c) => { c.config.rebaseWhen = 'conflicted'; },
   C2: (c) => { c.config.timezone = 'America/New_York'; },
   C3: (c) => { c.config.vulnerabilityAlerts.schedule = ['* 5-6 * * 3']; },
   C4: (c) => { c.config.prConcurrentLimit = 1; },

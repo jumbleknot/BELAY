@@ -1,18 +1,26 @@
 ---
 type: Runbook
 title: The dependency bot (Renovate) — what it proposes, when, and how it fails loudly
-description: BELAY's self-hosted Renovate on the belay runner, as the restricted belay-renovate account — it proposes and never merges; a security channel four times a day and a Wednesday window in UTC; every pin managed or excluded, held to rules C1–C11 by check-renovate-config.mjs; version-and-sha256 pairs moved together and verified on every PR; the dashboard kept out of backlog ready; and a run judged from its own log, never its exit code.
+description: BELAY's self-hosted Renovate on the belay runner, as the restricted belay-renovate account — it proposes, and only lock-file maintenance and patch updates merge themselves when green (ADR-0007), rebased whenever they fall behind; a security channel four times a day and a Wednesday window in UTC; every pin managed or excluded, held to rules C1–C11 by check-renovate-config.mjs; version-and-sha256 pairs moved together and verified on every PR; the dashboard kept out of backlog ready; and a run judged from its own log, never its exit code.
 tags: [renovate, dependencies, supply-chain, ci, runbook]
 resource: docs/runbooks/renovate.md
-resource-sha256: 6e71251669d94c68a30dedf47f1b2d02d7760b6b7eaa59d3f1f1606079d1c229
-timestamp: 2026-11-26T04:03:08.131Z
+resource-sha256: 71e12c9b163af2b3a1501b1e7e8589792f1c653a3a52f57b3ce49c7e494caf9a
+timestamp: 2026-12-06T17:38:15.695Z
 ---
 
 # The dependency bot (Renovate)
 
 `.forgejo/workflows/renovate.yml` runs Renovate against this repository only, as the restricted
 `belay-renovate` account ([ADR-0004](../decisions/adr-0004-renovate-dependency-bot.md)). It **proposes**
-pull requests; CI judges them like any other, and a human merges. Automerge is off everywhere.
+pull requests, and CI judges them like any other. **Lock-file maintenance and patch updates merge themselves**
+through Forgejo's auto-merge once `guardrails` and `sast` pass; minor, major, digest and approval-gated updates
+wait for a human ([ADR-0007](../decisions/adr-0007-self-merging-dependency-fixes.md)).
+
+- **It rebases its own PRs when they fall behind** (`rebaseWhen: behind-base-branch`), because `main` merges only
+  up-to-date branches. Open PRs land one per run with no tick. Never push to a bot branch.
+- **A bot PR failing `sast` is almost always fixed on `main`**: a new advisory (in-range refresh) or a pinned
+  vulnerable transitive (the downgrade gate prints the override line). The daily `security-heal` job makes that
+  fix itself when it is mechanical, and the bot rebases onto it.
 
 - **When**: a security channel at 01:17, 07:17, 13:17 and 19:17 UTC (advisory fixes only, within about
   18 hours) and a routine window on Wednesday at 05:00 UTC (at most 4 PRs, lock files first). Everything is

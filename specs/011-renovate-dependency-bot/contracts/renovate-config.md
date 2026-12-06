@@ -6,7 +6,7 @@ the requirement it holds up. A failure prints the rule ID, the file and the offe
 
 | ID | Rule | Holds up |
 | --- | --- | --- |
-| **C1** | No `automerge` or `platformAutomerge` key anywhere (top level, `packageRules`, `vulnerabilityAlerts`, `lockFileMaintenance`) is set to anything but `false`. | FR-002, SC-003 |
+| **C1** | *(Amended 2026-12-06, [ADR-0007](../../../docs/decisions/ADR-0007-self-merging-dependency-fixes.md).)* `automerge` is true only at `lockFileMaintenance.automerge` and on `packageRules` entries whose `matchUpdateTypes` is exactly `["patch"]`, with no other `match*` key and no `dependencyDashboardApproval`. No `platformAutomerge: false`, no `automergeType` but `pr`. When anything automerges, `rebaseWhen` is `behind-base-branch`. Originally: no automerge anywhere. | FR-002 (amended), SC-003 |
 | **C2** | `timezone` is `UTC`. Every `schedule` in the config (top level, `lockFileMaintenance`, every `packageRules[].schedule`) is a list of five-field cron expressions, and each intersects at least one of `renovate.yml`'s `on.schedule` crons. The window cron falls inside the top-level window, and **no** security cron falls inside it. `lockFileMaintenance.schedule` is present. A preset default is never assumed. | FR-004, FR-005, FR-013 |
 | **C3** | `vulnerabilityAlerts.schedule` is `[]`, its `minimumReleaseAge` is shorter than the `*` rule's, and `osvVulnerabilityAlerts` is `true`. The worst-case delay (security age + the largest gap between security crons) is ≤ 24 hours. | FR-003, FR-006, SC-001 |
 | **C4** | `prHourlyLimit` ≥ 1 and `prConcurrentLimit` > `prHourlyLimit`. The `prPriority` order is `lockFileMaintenance` (set in `packageRules`) > docker base images > docker digest pins > 0. Every rule that sets `groupName` also sets `prPriority`. | FR-004, SC-004 |
@@ -29,11 +29,11 @@ the requirement it holds up. A failure prints the rule ID, the file and the offe
   "prHourlyLimit": 4,
   "prConcurrentLimit": 6,
   "labels": ["dependencies"],
-  "rebaseWhen": "conflicted",
+  "rebaseWhen": "behind-base-branch",   // ADR-0007; was "conflicted"
   "dependencyDashboard": { "enabled": true, "labels": ["status/bot-managed"] },
   "osvVulnerabilityAlerts": true,
   "vulnerabilityAlerts": { "labels": ["security"], "schedule": [], "minimumReleaseAge": "12 hours" },
-  "lockFileMaintenance": { "enabled": true, "schedule": ["* 5-6 * * 3"] },
+  "lockFileMaintenance": { "enabled": true, "schedule": ["* 5-6 * * 3"], "automerge": true },
   "customManagers": [ /* one per row of data-model.md's inventory marked "custom" */ ],
   "packageRules": [ /* cooldown, priorities, groups, holds, approvals, post-upgrade tasks: order is load-bearing */ ]
 }

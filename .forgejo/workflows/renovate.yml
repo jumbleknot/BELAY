@@ -1,7 +1,8 @@
 # The dependency bot (feature 011, ADR-0004, backlog item 47). Renovate runs against this repository as
-# the dedicated `belay-renovate` account and PROPOSES updates as pull requests. It never merges:
-# automerge is off everywhere (renovate.json, held by scripts/check-renovate-config.mjs rule C1). CI
-# judges every bot PR like any other, and a human merges.
+# the dedicated `belay-renovate` account and PROPOSES updates as pull requests. CI judges every bot PR
+# like any other. Lock-file maintenance and patch updates merge themselves through Forgejo's auto-merge
+# once green, and everything else waits for a human (ADR-0007; renovate.json, held by
+# scripts/check-renovate-config.mjs rule C1). `rebaseWhen: behind-base-branch` keeps open PRs mergeable.
 #
 # TWO CRONS, TWO JOBS (research R2, R4). Both are in UTC, and renovate.json's timezone is UTC too, so
 # daylight saving can never move the window off its trigger. That was MCM's worst silent failure:
