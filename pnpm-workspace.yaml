@@ -34,3 +34,7 @@ overrides:
   # @anthropic-ai/mcpb (dev) → @inquirer/prompts → external-editor@3.1.0, which pins ^0.0.33 and calls
   # only tmp.fileSync, still in 0.2.x. Feature 014; the downgrade gate (item #43) caught it.
   'tmp@<0.2.6': '>=0.2.6 <1'
+  # GHSA-3924-r96c-gp9w (low): minimatch 11.0.6 to 11.0.9. Reached only through nx (dev), whose 24.1.0
+  # pins minimatch 11.0.8 exactly; 11.0.10 is the fixed release in the same major. The downgrade gate
+  # (item #43) caught it on the bot's nx 24.1.0 PR (#131).
+  'minimatch@>=11.0.6 <11.0.10': '>=11.0.10 <12'
