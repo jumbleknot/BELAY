@@ -63,6 +63,7 @@ BELAY is a polyglot monorepo of tooling that other repositories share, so every 
 - [ADR-0005 — operator-tool MCP servers, local stdio, shipped as Claude Desktop Extensions](openwiki/decisions/adr-0005-operator-tool-mcp-servers.md) — constitution 1.1.0; the `pdlc` server
 - [ADR-0006 — the `pdlc` server writes one feature's spec branch; a proposal stays open until merge](openwiki/decisions/adr-0006-pdlc-spec-intake.md) — feature 016; supersedes ADR-0005's token scope
 - [ADR-0007 — lock-file, patch and security-heal PRs merge themselves when green](openwiki/decisions/adr-0007-self-merging-dependency-fixes.md) — supersedes ADR-0004's "never merges"; the heal job reuses the bot's token
+- [ADR-0008 — the pdlc server keeps its settings across an upgrade](openwiki/decisions/adr-0008-pdlc-saved-settings.md) — constitution 1.2.0; one DPAPI-protected file, the host's value wins
 
 ### Gotchas
 
