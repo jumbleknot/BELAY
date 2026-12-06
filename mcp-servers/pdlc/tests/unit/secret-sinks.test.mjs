@@ -124,3 +124,47 @@ test('below the server: a forge failure\'s Refusal itself carries no token or he
     assert.doesNotMatch(`${e.message} ${JSON.stringify(e.toJSON())}`, /canary-|Authorization/, String(failure));
   }
 });
+
+// Feature 024 (US1-AC2, FR-007, SC-003, contracts C5): a start from saved settings leaks neither the
+// token nor its DPAPI blob. The real adapter runs (dpapi.mjs, platform win32) over an execFile
+// double, so the PowerShell argv and env are checked too; a tool call fails against a closed port.
+test('saved settings: the token and its blob appear in no stderr line, tool result or PowerShell argv/env', { timeout: 10_000 }, async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js');
+  const { main } = await import('../../src/server.mjs');
+  const { createDpapi } = await import('../../src/dpapi.mjs');
+  const BLOB = 'QkxPQi1DQU5BUlktc2lua3MtMDEyMzQ1Njc4OQ==';
+  const local = mkdtempSync(join(tmpdir(), 'pdlc-sinks-'));
+  try {
+    const cloneRoot = join(local, 'clones');
+    mkdirSync(cloneRoot);
+    mkdirSync(join(local, 'pdlc'));
+    writeFileSync(join(local, 'pdlc', 'settings.json'), JSON.stringify({
+      format: 1, forge_url: 'http://127.0.0.1:9', forge_owner: 'operator', clone_root: cloneRoot,
+      forge_token: { dpapi: BLOB }, saved_by: '0.2.13',
+    }));
+    const ps = [];
+    const execFile = (file, args, opts, cb) => {
+      const call = { file, args, opts, stdin: '' };
+      ps.push(call);
+      return { stdin: { end(d) { call.stdin += d; queueMicrotask(() => cb(null, call.stdin.startsWith('unprotect\n') ? CANARY : BLOB, '')); } } };
+    };
+    const dpapi = createDpapi({ env: { SystemRoot: 'C:\\Windows' }, platform: 'win32', execFile });
+    const lines = [];
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const code = await main({ env: { LOCALAPPDATA: local, PDLC_FORGE_TOKEN: '${user_config.forge_token}' }, stderr: { write: (s) => { lines.push(s); return true; } }, dpapi, transport: serverTransport, awaitSave: true });
+    assert.equal(code, null, lines.join(''));
+    const client = new Client({ name: 'sinks', version: '0' });
+    await client.connect(clientTransport);
+    const results = [await client.callTool({ name: 'list_repos', arguments: {} })];
+    await client.close();
+    assert.ok(ps.length >= 1, 'the saved token was decrypted through the adapter');
+    const outside = [lines.join(''), JSON.stringify(results), ...ps.map((c) => JSON.stringify({ file: c.file, args: c.args, env: c.opts.env }))].join('\n');
+    assert.doesNotMatch(outside, /canary-/);
+    assert.ok(!outside.includes(BLOB), 'the DPAPI blob leaked');
+  } finally {
+    rmSync(local, { recursive: true, force: true });
+  }
+});

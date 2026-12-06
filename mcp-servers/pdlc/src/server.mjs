@@ -87,21 +87,37 @@ const isEntryPoint = () => {
 
 /**
  * The production wiring: configuration from the environment (Claude Desktop's user_config, through the
- * manifest's mcp_config.env), then every module, then stdio. A ConfigError stops the server with ONE
- * redacted stderr line naming the variable, before anything else starts (spec FR-004).
+ * manifest's mcp_config.env), with each empty setting taken from the server's saved copy (feature 024,
+ * ADR-0008), then every module, then stdio. A ConfigError stops the server with ONE redacted stderr
+ * line naming the variable, before anything else starts (spec FR-004), and nothing is saved. Once
+ * connected, the validated settings are saved if they changed, without delaying readiness.
+ *
+ * Test seams: `dpapi` (the protector; null turns saved settings off), `transport` (in place of stdio),
+ * and `awaitSave` (wait for the background save before returning).
  */
-export async function main({ env = process.env, stderr = process.stderr } = {}) {
+export async function main({ env = process.env, stderr = process.stderr, dpapi, transport, awaitSave = false } = {}) {
   const { loadConfig, ConfigError } = await import('./config.mjs');
   const { createLogger } = await import('./log.mjs');
   const { createRedactor } = await import('./redact.mjs');
+  const saved = await import('./saved-settings.mjs');
+
+  // Saved settings are off off Windows (no protector) or without LOCALAPPDATA (contracts C4).
+  const protector = dpapi !== undefined ? dpapi : (await import('./dpapi.mjs')).createDpapi({ env, platform: process.platform });
+  const path = protector ? saved.settingsPath(env) : null;
+  const previous = await saved.readSaved(path, protector);
+  const { env: resolved, sources } = saved.resolveSettings(env, previous);
 
   let config;
   try {
-    config = loadConfig(env);
+    config = loadConfig(resolved);
   } catch (e) {
     if (!(e instanceof ConfigError)) throw e;
-    const redact = createRedactor({ secrets: [env.PDLC_FORGE_TOKEN] });
-    createLogger({ stream: stderr, redact }).error(`cannot start: ${e.message}; set it in the extension's settings`, { variable: e.variable });
+    const redact = createRedactor({ secrets: [env.PDLC_FORGE_TOKEN, previous.values.PDLC_FORGE_TOKEN, previous.blob] });
+    // Say where a bad value came from, and why a saved token was not used (FR-009). Never the value.
+    const key = Object.keys(saved.SETTING_NAMES).find((k) => saved.SETTING_NAMES[k] === e.variable);
+    const from = key && sources[key] === 'saved' ? ' (from the saved settings)' : '';
+    const unreadable = e.variable === 'PDLC_FORGE_TOKEN' && previous.tokenUnreadable ? '; the saved copy could not be read' : '';
+    createLogger({ stream: stderr, redact }).error(`cannot start: ${e.message}${from}${unreadable}; set it in the extension's settings`, { variable: e.variable });
     return 1;
   }
 
@@ -113,7 +129,7 @@ export async function main({ env = process.env, stderr = process.stderr } = {}) 
     import('./spec-kit-runner.mjs'), import('./spec-worktree.mjs'), import('./spec-files.mjs'), import('./spec-lifecycle.mjs'),
     import('./spec-approval.mjs'), import('./document-pane.mjs'),
   ]);
-  const redact = createRedactor({ secrets: [config.token] });
+  const redact = createRedactor({ secrets: [config.token, previous.blob] });
   const log = createLogger({ stream: stderr, redact });
   const forge = createForgeClient({ config });
   const allowlist = createRepoAllowlist({ forge, config });
@@ -139,8 +155,18 @@ export async function main({ env = process.env, stderr = process.stderr } = {}) 
       approval: createSpecApproval({ git }),
     }),
   };
-  await createServer(deps).connect(new StdioServerTransport());
-  log.info(`started ${SERVER_NAME} ${SERVER_VERSION} for owner ${config.owner}`);
+  await createServer(deps).connect(transport ?? new StdioServerTransport());
+  log.info(`started ${SERVER_NAME} ${SERVER_VERSION} for owner ${config.owner}`, { settings: sources });
+  // After readiness: save the validated values if one changed (FR-004). Logged by setting name only;
+  // a failure is a WARN, never a stop (contracts C6).
+  const save = saved.saveIfChanged({
+    path, previous, protector, version: SERVER_VERSION,
+    values: { PDLC_FORGE_URL: config.forgeUrl, PDLC_FORGE_OWNER: config.owner, PDLC_FORGE_TOKEN: config.token, PDLC_CLONE_ROOT: config.cloneRoot },
+  }).then(
+    (changed) => { if (changed.length > 0) log.info('saved_settings_written', { settings: changed }); },
+    (e) => log.warn('saved_settings_not_written', { reason: String(e?.code ?? e?.name ?? 'error') }),
+  );
+  if (awaitSave) await save;
   return null;
 }
 

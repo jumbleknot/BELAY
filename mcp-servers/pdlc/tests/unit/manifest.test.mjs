@@ -22,12 +22,17 @@ test('the server is node, with entry_point src/server.mjs, launched from the unp
   assert.deepEqual(manifest.server.mcp_config.args, ['${__dirname}/src/server.mjs']);
 });
 
-test('four required user_config entries: forge_token sensitive, clone_root a directory', () => {
+// Feature 024 (FR-001, contracts C1): the four entries are OPTIONAL, so the host does not keep the
+// extension switched off while one is empty and the saved copy can fill it. Updated at the cause:
+// before 024 this asserted required: true.
+const SAVED_HINT = 'Leave empty to use the value saved by an earlier version.';
+test('four optional user_config entries: forge_token sensitive, clone_root a directory, each pointing at the saved copy', () => {
   const uc = manifest.user_config;
   assert.deepEqual(Object.keys(uc).sort(), ['clone_root', 'forge_owner', 'forge_token', 'forge_url']);
   for (const [k, v] of Object.entries(uc)) {
-    assert.equal(v.required, true, k);
+    assert.equal(v.required, false, k);
     assert.ok(v.title && v.description, k);
+    assert.ok(v.description.endsWith(SAVED_HINT), `${k}: description must end "${SAVED_HINT}"`);
   }
   assert.equal(uc.forge_token.type, 'string');
   assert.equal(uc.forge_token.sensitive, true);

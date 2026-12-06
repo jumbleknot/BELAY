@@ -54,9 +54,11 @@ Paths are relative to the repository root. `P` = `mcp-servers/pdlc`.
     obligation, and O-05 ("no general file-write path") still holds, because the one path is fixed
   - `mcp-servers/pdlc/README.md:35` "The token never appears in argv, results, logs or `.git/config`" → T034
   - `user_config`, `0.2.12`, "set it in the extension's settings" → no hits in docs
-- [ ] T002 **Record the test baseline**: `node scripts/backlog.mjs record-tests --spec specs/024-pdlc-settings-survive-upgrade --point baseline`.
+- [x] T002 **Record the test baseline**: `node scripts/backlog.mjs record-tests --spec specs/024-pdlc-settings-survive-upgrade --point baseline`.
   Record the count and commit here. This spec is not from a proposal, so nothing is posted, and that is not a failure.
-- [ ] T003 Set up the worktree for Nx targets: `CI=true pnpm install --frozen-lockfile` in
+  - **Done 2026-12-06**: 2124 test declarations at `5e6f02b`, exit 0, "not from a proposal … nothing posted".
+    `pdlc:test` on the unchanged tree: 441 passed, 0 skipped (T003).
+- [x] T003 Set up the worktree for Nx targets: `CI=true pnpm install --frozen-lockfile` in
   `/home/coder/worktrees/pdlc-settings-survive`, replacing the `node_modules` symlink (AGENTS.md worktree rule).
   **Done when**: `pnpm nx run pdlc:test --output-style=static` passes on the unchanged tree, and its pass count is
   recorded in T002.
@@ -65,14 +67,14 @@ Paths are relative to the repository root. `P` = `mcp-servers/pdlc`.
 
 ## Phase 2: Foundational (blocks every story)
 
-- [ ] T004 [P] Write unit tests for host-value normalisation in `P/tests/unit/config.test.mjs`. `isEmptyHostValue(v)`
+- [x] T004 [P] Write unit tests for host-value normalisation in `P/tests/unit/config.test.mjs`. `isEmptyHostValue(v)`
   is true for `undefined`, `''`, `'   '` and `'${user_config.forge_url}'` (contracts C2, research R2), and false for a
   real value. `loadConfig` is unchanged for real values.
   - **Scenarios covered**: FR-002 (empty falls back), C2
   - **Verify RED**: `node --test --test-name-pattern "isEmptyHostValue" mcp-servers/pdlc/tests/unit/config.test.mjs` → expected: failing — `isEmptyHostValue is not a function` (SyntaxError on the import)
-- [ ] T005 Implement `isEmptyHostValue` in `P/src/config.mjs` (prerequisite: T004 verified RED).
+- [x] T005 Implement `isEmptyHostValue` in `P/src/config.mjs` (prerequisite: T004 verified RED).
   - **Verify GREEN**: the T004 command → 0 failures; then `node --test mcp-servers/pdlc/tests/unit/config.test.mjs` all pass
-- [ ] T006 [P] Write unit tests for the DPAPI adapter in `P/tests/unit/dpapi.test.mjs`, with an injected `execFile`
+- [x] T006 [P] Write unit tests for the DPAPI adapter in `P/tests/unit/dpapi.test.mjs`, with an injected `execFile`
   double (research R3):
   - `protect(token)` runs `%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe` by absolute path, with
     `-NoProfile -NonInteractive -EncodedCommand <constant>`;
@@ -84,12 +86,12 @@ Paths are relative to the repository root. `P` = `mcp-servers/pdlc`.
   - on a non-win32 `platform`, `createDpapi` returns `null`.
   - **Scenarios covered**: FR-006, FR-007 (argv/env), C5
   - **Verify RED**: `node --test mcp-servers/pdlc/tests/unit/dpapi.test.mjs` → expected: failing — `Cannot find module '../../src/dpapi.mjs'`
-- [ ] T007 Implement `P/src/dpapi.mjs`: `createDpapi({ env, platform, execFile })` → `{ protect, unprotect } | null`.
+- [x] T007 Implement `P/src/dpapi.mjs`: `createDpapi({ env, platform, execFile })` → `{ protect, unprotect } | null`.
   The PowerShell script uses `Add-Type -AssemblyName System.Security`, `[Security.Cryptography.ProtectedData]` with
   `CurrentUser` and entropy `pdlc-saved-settings-v1`, reads stdin, and writes base64 or plain text to stdout (data-model.md
   `Saved settings.forge_token.dpapi`). Prerequisite: T006 verified RED.
   - **Verify GREEN**: the T006 command → 0 failures
-- [ ] T008 [P] Write unit tests for reading and resolving in `P/tests/unit/saved-settings.test.mjs`, with an
+- [x] T008 [P] Write unit tests for reading and resolving in `P/tests/unit/saved-settings.test.mjs`, with an
   in-memory fs and a protector double:
   - `settingsPath({LOCALAPPDATA})` is `<LOCALAPPDATA>\pdlc\settings.json`, and `null` when `LOCALAPPDATA` is unset or
     relative (research R1);
@@ -101,7 +103,7 @@ Paths are relative to the repository root. `P` = `mcp-servers/pdlc`.
     returning `{ env, sources }`.
   - **Scenarios covered**: US1-AC1, US1-AC3, FR-002, FR-009
   - **Verify RED**: `node --test mcp-servers/pdlc/tests/unit/saved-settings.test.mjs` → expected: failing — `Cannot find module '../../src/saved-settings.mjs'`
-- [ ] T009 Implement `settingsPath`, `readSavedRecord` (file only), `readSaved` (record + `unprotect`) and
+- [x] T009 Implement `settingsPath`, `readSavedRecord` (file only), `readSaved` (record + `unprotect`) and
   `resolveSettings` in `P/src/saved-settings.mjs`. They read data-model.md `Saved settings.forge_url`,
   `Saved settings.forge_owner`, `Saved settings.clone_root` (a non-string makes that value missing) and
   `Saved settings.format`. Prerequisite: T008 verified RED.
@@ -120,7 +122,7 @@ protector double. `list_repos` works, and the `started` line shows every source 
 
 ### Tests for User Story 1
 
-- [ ] T010 [P] [US1] Write unit tests for saving in `P/tests/unit/saved-settings.test.mjs`. Saving is split so that
+- [x] T010 [P] [US1] Write unit tests for saving in `P/tests/unit/saved-settings.test.mjs`. Saving is split so that
   file I/O never needs a protector (D1):
   - `buildRecord(values, protector)` returns the shape in data-model.md `Saved settings`, with `format: 1`, the token
     only as `forge_token.dpapi`, and `saved_by` set to the server version;
@@ -133,7 +135,7 @@ protector double. `list_repos` works, and the `started` line shows every source 
     creates the folder only if it is missing, and deletes `*.tmp` older than one hour after a successful save.
   - **Scenarios covered**: US1-AC1, FR-004, FR-008, FR-010
   - **Verify RED**: `node --test --test-name-pattern "saveIfChanged|buildRecord|writeSaved" mcp-servers/pdlc/tests/unit/saved-settings.test.mjs` → expected: failing — `saveIfChanged is not a function`
-- [ ] T011 [P] [US1] Write startup tests in `P/tests/unit/server-startup.test.mjs`. The existing spawned-process
+- [x] T011 [P] [US1] Write startup tests in `P/tests/unit/server-startup.test.mjs`. The existing spawned-process
   tests keep today's behaviour, and each one now sets `LOCALAPPDATA` to a fresh temp folder, so a real saved file can
   never leak in. A spawned child cannot take an injected protector, so the **new** cases call
   `main({ env, stderr, dpapi, transport })` **in-process**, with a captured stderr stream, a protector double and an
@@ -145,12 +147,15 @@ protector double. `list_repos` works, and the `started` line shows every source 
   4. A second start with the same values writes nothing and logs no `saved_settings_written`.
   - **Scenarios covered**: US1-AC1, FR-004, FR-011, C6
   - **Verify RED**: `node --test --test-name-pattern "saved settings" mcp-servers/pdlc/tests/unit/server-startup.test.mjs` → expected: failing — exits naming `PDLC_FORGE_URL is not set`
-- [ ] T012 [P] [US1] Extend `P/tests/unit/secret-sinks.test.mjs`: start `main()` from saved settings with the
+  - **Done**: 4 failing as expected; the fifth case (off without a protector) already passed, because it guards
+    today's behaviour. The new cases carry `{ timeout: 5000 }`: without it, today's `main()` ignores the injected
+    transport and holds stdio open, so RED was a hang, not a failure.
+- [x] T012 [P] [US1] Extend `P/tests/unit/secret-sinks.test.mjs`: start `main()` from saved settings with the
   canary token and a recognisable blob (`BLOB-CANARY-…`). Neither the canary nor the blob appears in any stderr line,
   any tool result, or any `execFile` argv (git and PowerShell).
   - **Scenarios covered**: US1-AC2, FR-007, SC-003, C5
   - **Verify RED**: `node --test --test-name-pattern "saved settings" mcp-servers/pdlc/tests/unit/secret-sinks.test.mjs` → expected: failing — the startup from saved settings exits before any tool runs
-- [ ] T013 [P] [US1] Write `P/tests/integration/saved-settings.integration.test.mjs` on the **real file system** in a
+- [x] T013 [P] [US1] Write `P/tests/integration/saved-settings.integration.test.mjs` on the **real file system** in a
   temp `LOCALAPPDATA`, with no doubles of any kind. It exercises only the file functions, `writeSaved` and
   `readSavedRecord`, with records whose `forge_token.dpapi` is an opaque string. No protector is involved, so nothing
   is substituted (constitution "Test Type Integrity"). The real DPAPI round trip is the workstation step T024.
@@ -165,12 +170,12 @@ protector double. `list_repos` works, and the `started` line shows every source 
 
 ### Implementation for User Story 1
 
-- [ ] T014 [US1] Implement `buildRecord`, `saveIfChanged` and the guarded `writeSaved` in `P/src/saved-settings.mjs`.
+- [x] T014 [US1] Implement `buildRecord`, `saveIfChanged` and the guarded `writeSaved` in `P/src/saved-settings.mjs`.
   They write data-model.md `Saved settings.format`, `Saved settings.forge_url`, `Saved settings.forge_owner`,
   `Saved settings.clone_root`, `Saved settings.forge_token.dpapi` and `Saved settings.saved_by`. `writeSaved` checks
   its target against the allowed path **before** any fs call (FR-008). Prerequisite: T010 and T013 verified RED.
   - **Verify GREEN**: the T010 and T013 commands → 0 failures
-- [ ] T015 [US1] Wire `P/src/server.mjs` `main({ env, stderr, dpapi })`:
+- [x] T015 [US1] Wire `P/src/server.mjs` `main({ env, stderr, dpapi })`:
   1. `settingsPath(env)`, then `readSaved`, then `resolveSettings`.
   2. `loadConfig(resolved.env)`.
   3. Give the redactor secrets `[token, savedBlob]`.
@@ -198,13 +203,13 @@ start again: the new value persists. An invalid host value stops the server, and
 
 ### Tests for User Story 2
 
-- [ ] T016 [P] [US2] Add precedence rows to `P/tests/unit/saved-settings.test.mjs`:
+- [x] T016 [P] [US2] Add precedence rows to `P/tests/unit/saved-settings.test.mjs`:
   - a host value differing from the saved one gives `source: host` and its value;
   - `saveIfChanged` then writes it;
   - a host token equal to the decrypted saved token does not write.
   - **Scenarios covered**: US2-AC1, SC-004
   - **Verify RED**: mutation RED. Temporarily swap the precedence in `resolveSettings` (saved before host) → `node --test --test-name-pattern "precedence" mcp-servers/pdlc/tests/unit/saved-settings.test.mjs` → expected: failing — `source: 'saved' !== 'host'`. Revert.
-- [ ] T017 [P] [US2] Add startup tests to `P/tests/unit/server-startup.test.mjs`:
+- [x] T017 [P] [US2] Add startup tests to `P/tests/unit/server-startup.test.mjs`:
   1. With a saved file and an **invalid** host `PDLC_FORGE_URL` (a URL with a path), the server exits 1 naming
      `PDLC_FORGE_URL`.
   2. The file's bytes and mtime are unchanged.
@@ -214,10 +219,12 @@ start again: the new value persists. An invalid host value stops the server, and
      read", with the blob absent from stderr.
   - **Scenarios covered**: US2-AC2, US2-AC3, FR-003, FR-009, edge cases "cannot be read", "clone folder deleted", "all or nothing"
   - **Verify RED**: `node --test --test-name-pattern "host wins|saved copy" mcp-servers/pdlc/tests/unit/server-startup.test.mjs` → expected: failing — missing "(from the saved settings)" / "could not be read" text
+  - **Done**: the 2 wording cases failed as expected. The 2 "host wins" cases already passed after T015, because its
+    wiring gives precedence and no save after a `ConfigError`; they stay as guards.
 
 ### Implementation for User Story 2
 
-- [ ] T018 [US2] In `P/src/server.mjs` and `P/src/saved-settings.mjs`:
+- [x] T018 [US2] In `P/src/server.mjs` and `P/src/saved-settings.mjs`:
   - append "(from the saved settings)" to a `ConfigError` whose variable's source is `saved`;
   - add "the saved copy could not be read" when `tokenUnreadable` and the token is missing;
   - guarantee that no save is attempted after any `ConfigError`.
@@ -231,7 +238,7 @@ start again: the new value persists. An invalid host value stops the server, and
 
 ## Phase 5: Manifest (enables US1 on the host)
 
-- [ ] T019 [US1] Update `P/tests/unit/manifest.test.mjs` **at the cause** (the guard's premise changed; it is not
+- [x] T019 [US1] Update `P/tests/unit/manifest.test.mjs` **at the cause** (the guard's premise changed; it is not
   deleted). It asserts:
   - all four `user_config` entries have `required: false`;
   - `forge_token.sensitive === true` and `clone_root.type === 'directory'` are kept;
@@ -239,7 +246,7 @@ start again: the new value persists. An invalid host value stops the server, and
   - the `mcp_config.env` wiring is unchanged (contracts C1).
   - **Scenarios covered**: FR-001, C1
   - **Verify RED**: `node --test mcp-servers/pdlc/tests/unit/manifest.test.mjs` → expected: failing — `true !== false` for `forge_url.required`
-- [ ] T020 [US1] Edit `P/manifest.json`: set the four `required: false`, update the descriptions, and set `version`
+- [x] T020 [US1] Edit `P/manifest.json`: set the four `required: false`, update the descriptions, and set `version`
   to `0.2.13`. Set `P/package.json` `version` to `0.2.13`. Prerequisite: T019 verified RED.
   - **Verify GREEN**: the T019 command → 0 failures; `pnpm nx run pdlc:lint --output-style=static` passes (`mcpb validate`)
 
