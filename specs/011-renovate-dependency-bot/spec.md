@@ -117,7 +117,8 @@ re-check rule. The cron intersects the window. Automerge is off everywhere. The 
 
 1. **Given** a hold without a justification or a re-check rule, **When** the guard runs, **Then** it fails, naming the rule.
 2. **Given** an invalid configuration, **When** a PR changes it, **Then** CI fails before anything is merged.
-3. **Given** any rule, **When** the guard reads it, **Then** nothing enables automerge.
+3. **Given** any rule, **When** the guard reads it, **Then** nothing enables automerge. *(Amended by ADR-0007: nothing
+   but lock-file maintenance and one bare patch rule enables it.)*
 
 ---
 
@@ -158,6 +159,9 @@ appear in the agent-driven backlog's "ready" list as work. Its run verdict is vi
 - **FR-001**: A scheduled CI workflow MUST run the bot against BELAY's own forge, as a dedicated bot account whose token
   lives only in an Actions secret, never in the dev container or a committed file.
 - **FR-002**: The bot MUST only propose. Automerge MUST be disabled for every rule, and a human merges.
+  *Amended 2026-12-06 by [ADR-0007](../../docs/decisions/ADR-0007-self-merging-dependency-fixes.md):* lock-file
+  maintenance and patch updates merge themselves through Forgejo's auto-merge once the required checks pass, with
+  `rebaseWhen: behind-base-branch`. Every other update still waits for a human. Contract rule C1 holds the boundary.
 - **FR-003**: Security updates MUST be proposed outside the routine window, within a day of a fixed version existing.
 - **FR-004**: Routine updates MUST be limited to one weekly window and a maximum number of new PRs per run, prioritised
   as: lock files, base images, digest pins, then the rest.

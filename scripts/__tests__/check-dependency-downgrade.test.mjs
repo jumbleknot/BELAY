@@ -10,6 +10,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   compileRange, compareVersions, resolvedVersions, findRegressions, applyAllowlist, DowngradeCheckError,
+  suggestOverrideFloor, formatRegression,
 } from '../check-dependency-downgrade.mjs';
 
 // Every throwaway root is removed when the file finishes (in MCM these once leaked, 5,366 at once).
@@ -188,4 +189,41 @@ test('CLI: a base lockfile that cannot be read (an unknown base ref) fails close
   const r = cli(['--base', 'refs/heads/no-such-branch-for-this-test', '--native', native]);
   assert.equal(r.status, 1, r.stderr);
   assert.match(r.stderr, /git show refs\/heads\/no-such-branch-for-this-test:pnpm-lock\.yaml failed/);
+});
+
+// ── the override recipe (printed beside a regression, and written by security-heal.mjs) ────────────
+
+test('suggestOverrideFloor: the measured minimatch case yields the line that fixed PR #131', () => {
+  const f = suggestOverrideFloor({ name: 'minimatch', version: '11.0.8', range: '>=11.0.6 <11.0.10', patched: '>=11.0.10' });
+  assert.deepEqual(f, { key: 'minimatch@>=11.0.6 <11.0.10', value: '>=11.0.10 <12', line: "'minimatch@>=11.0.6 <11.0.10': '>=11.0.10 <12'" });
+});
+
+test('suggestOverrideFloor: a major-0 range with no lower bound keeps the bare key form (the tmp override)', () => {
+  const f = suggestOverrideFloor({ name: 'tmp', version: '0.0.33', range: '<0.2.6', patched: '>=0.2.6' });
+  assert.equal(f.line, "'tmp@<0.2.6': '>=0.2.6 <1'");
+});
+
+test('suggestOverrideFloor: never forces a LOWER major up — the key is clamped to the resolved major', () => {
+  const f = suggestOverrideFloor({ name: 'x', version: '3.0.0', range: '>=1.0.0 <3.1.4', patched: '>=3.1.4' });
+  assert.equal(f.key, 'x@>=3.0.0 <3.1.4');
+  assert.equal(f.value, '>=3.1.4 <4');
+});
+
+test('suggestOverrideFloor: picks the fix in the SAME major from a multi-branch patched range', () => {
+  const f = suggestOverrideFloor({ name: 'u', version: '6.1.0', range: '>=6.0.0 <6.21.2 || >=7.0.0 <7.29.1', patched: '>=6.21.2 <7.0.0 || >=7.29.1' });
+  assert.equal(f.line, "'u@>=6.0.0 <6.21.2': '>=6.21.2 <7'");
+});
+
+test('suggestOverrideFloor: null when no fixed release exists in the resolved major (needs a human)', () => {
+  assert.equal(suggestOverrideFloor({ name: 'y', version: '2.5.0', range: '<3.0.0', patched: '>=3.0.0' }), null);
+  assert.equal(suggestOverrideFloor({ name: 'y', version: '2.5.0', range: '<3.0.0', patched: null }), null);
+  assert.equal(suggestOverrideFloor({ name: 'y', version: '2.5.0', range: '*', patched: '<0.0.0' }), null);
+});
+
+test('formatRegression: a regression carries the exact override line to add, or says none exists', () => {
+  const base = { location: 'minimatch@11.0.8', name: 'minimatch', baseVersions: ['11.0.6'], id: 'GHSA-3924-r96c-gp9w', severity: 'low', lockfile: 'pnpm-lock.yaml' };
+  assert.match(formatRegression({ ...base, version: '11.0.8', range: '>=11.0.6 <11.0.10', patched: '>=11.0.10' }),
+    /add to pnpm-workspace\.yaml overrides: 'minimatch@>=11\.0\.6 <11\.0\.10': '>=11\.0\.10 <12'/);
+  assert.match(formatRegression({ ...base, version: '11.0.8', range: '<12.0.0', patched: '>=12.0.0' }),
+    /no fixed release in major 11/);
 });

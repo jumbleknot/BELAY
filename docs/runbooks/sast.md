@@ -74,9 +74,11 @@ through `ci-log-step.sh`, so the digest names the failing step and carries its o
   a package INTO an advisory's vulnerable range, and none of that package's versions at the base was
   in it. That blocks in **every** scope, dev included, because the dev tree runs in CI jobs that hold
   tokens. A sideways move into a range counts as well as a downgrade. It is usually a dependency that
-  pins an older release of a shared transitive. **Restore the clean resolution** with a
-  `pnpm-workspace.yaml` override floor (such as `undici@>=7.0.0 <7.29.1: ">=7.29.1 <8"`), or record
-  an allowlist entry: the same entry, matcher and expiry as the main gate, so one entry accepts the
+  pins an older release of a shared transitive. **Restore the clean resolution** with the
+  `pnpm-workspace.yaml` override floor the check prints under each line (`add to pnpm-workspace.yaml
+  overrides: '<pkg>@<range>': '>=<fixed> <next major>'`, always inside the resolved major). Land it on `main`,
+  never on a bot branch, because the bot rebases onto it. Where no fixed release exists in that major, the line
+  says so: upgrade the parent, or record an allowlist entry: the same entry, matcher and expiry as the main gate, so one entry accepts the
   version in both. Not a regression, and not reported: a package that was already exposed at the base
   (the main gate owns it), and a package or lockfile new in this PR (an ordinary finding). It reads
   the advisories from the scan's `pnpm-audit-native.json` and the base lockfiles from git, and fails

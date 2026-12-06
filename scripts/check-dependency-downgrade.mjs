@@ -227,10 +227,52 @@ export function applyAllowlist(regressions, allowlist, now) {
   return { failures, suppressed };
 }
 
-export function formatRegression(r) {
+// ── the override recipe ────────────────────────────────────────────────────────────────────────────
+//
+// The fix for a regression is almost always one line in pnpm-workspace.yaml's `overrides:`. The PR #131
+// `minimatch` floor was worked out by hand from this gate's output. Printing the line removes that
+// arithmetic, and scripts/security-heal.mjs writes the same line on its own (ADR-0007). The shape is the
+// one check-override-consistency.mjs holds: the key's exclusive upper bound IS the value's floor.
+
+/** Every `>=X` lower bound in a range, as full versions. */
+function lowerBounds(range) {
+  return [...String(range ?? '').matchAll(/>=\s*v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/g)].map((m) => m[1]);
+}
+
+/**
+ * The override that forces `version` of `name` out of an advisory, staying in the resolved MAJOR so it
+ * never forces a breaking change: `{ key, value, line }`, or null when that major has no fixed release
+ * (then a human decides: upgrade the parent, or record an allowlist entry). PURE.
+ */
+export function suggestOverrideFloor({ name, version, range, patched }) {
+  const v = parseLoose(version);
+  if (!v || v.minor === null || v.patch === null || !patched) return null;
+  const inRange = compileRange(range);
+  const fixed = lowerBounds(patched)
+    .filter((x) => parseLoose(x).major === v.major && compareVersions(x, version) > 0 && !inRange(x))
+    .sort(compareVersions)[0];
+  if (!fixed) return null;
+  // The key's lower bound is the vulnerable branch's own, clamped to the resolved major, so a range that
+  // spans majors never drags an older major up. Major 0 with no lower bound keeps the bare `<fixed` form.
+  const branch = String(range).split('||').map((s) => s.trim()).find((s) => compileRange(s)(version)) ?? '';
+  const own = lowerBounds(branch).find((x) => parseLoose(x).major === v.major);
+  const lower = own ?? (v.major > 0 ? `${v.major}.0.0` : null);
+  const key = `${name}@${lower ? `>=${lower} ` : ''}<${fixed}`;
+  const value = `>=${fixed} <${v.major + 1}`;
+  return { key, value, line: `'${key}': '${value}'` };
+}
+
+export function formatRegression(r, { recipe = true } = {}) {
+  let tail = '';
+  if (recipe) {
+    const floor = suggestOverrideFloor(r);
+    tail = floor
+      ? `\n      add to pnpm-workspace.yaml overrides: ${floor.line}`
+      : `\n      no fixed release in major ${parseLoose(r.version)?.major}: upgrade the parent, or record an allowlist entry`;
+  }
   return (
     `${r.location}: ${r.name} ${r.baseVersions.join(', ')} -> ${r.version} enters ${r.id} ` +
-    `(${r.severity}; vulnerable ${r.range}${r.patched ? `; fixed ${r.patched}` : ''}) [${r.lockfile}]`
+    `(${r.severity}; vulnerable ${r.range}${r.patched ? `; fixed ${r.patched}` : ''}) [${r.lockfile}]${tail}`
   );
 }
 
@@ -268,14 +310,15 @@ export function main(argv = process.argv.slice(2)) {
   const allowlist = loadAllowlist(resolve(values.get('--allowlist') ?? DEFAULT_ALLOWLIST));
   const { failures, suppressed } = applyAllowlist(regressions, allowlist);
 
-  for (const r of suppressed) console.log(`accepted by allowlist: ${formatRegression(r)}`);
+  for (const r of suppressed) console.log(`accepted by allowlist: ${formatRegression(r, { recipe: false })}`);
   if (failures.length) {
     console.error(`✗ ${failures.length} package resolution(s) moved INTO a known advisory relative to ${base} (item #43):`);
     for (const r of failures) console.error(`  ${formatRegression(r)}`);
     console.error(
       '\nEach package above was clean for that advisory at the base, and this change resolves it to an affected\n' +
-        'version — usually a dependency that pins an older release. Restore the clean resolution (a pnpm override\n' +
-        'floor such as `undici@>=7.0.0 <7.29.1: ">=7.29.1 <8"`), or record an operator-approved allowlist entry.\n' +
+        'version — usually a dependency that pins an older release. Restore the clean resolution with the override\n' +
+        'line printed under it, landed on main (never on a bot branch: the bot rebases onto main), or record an\n' +
+        'operator-approved allowlist entry.\n' +
         'This blocks in every scope, dev included: see docs/runbooks/sast.md.',
     );
     return 1;

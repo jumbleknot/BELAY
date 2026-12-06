@@ -1,0 +1,80 @@
+# The security heal (ADR-0007). A newly published advisory can hit a lockfile nothing has touched, and
+# until this job existed the first anyone heard of it was an unrelated PR going red in `sast` (PR #132,
+# 2026-12-06), followed by every open bot PR. This audits `main` daily, BEFORE the bot's security runs
+# (01:17, 07:17, 13:17, 19:17), and makes the fix when it is mechanical:
+#   1. an in-range lockfile refresh (`pnpm update -r --depth Infinity <pkg>`);
+#   2. a same-major override floor in pnpm-workspace.yaml (never across a major).
+# It pushes the fix to its own branch, `security-heal/sca`, opens a PR as the dependency bot and asks
+# Forgejo to auto-merge it once `guardrails` and `sast` pass. Under `rebaseWhen: behind-base-branch`
+# the bot then rebases its own open PRs onto the fix at its next run, so they heal too.
+#
+# What it cannot fix (no fixed release in the resolved major; a nested workspace lockfile) is posted on
+# ONE issue, "security-heal: main carries an advisory it cannot fix", and fails the run. An advisory the
+# allowlist accepts is an operator's decision and is never touched.
+#
+# A DISPATCH DEFAULTS TO A DRY RUN, as renovate.yml's does: the fix is made in the runner's tree and
+# logged, and nothing is pushed or posted. The schedule is always live.
+#
+# THE VERDICT STATUS security-heal/verdict on main's commit is the readable record of every run (the
+# forge has no log endpoint): `node scripts/ci-status.mjs status --sha <sha>`.
+#
+# TOKENS. SECURITY_HEAL_TOKEN is the bot's RENOVATE_TOKEN, reused by decision (ADR-0007), and mapped to
+# this name only at the one step that pushes. A personal token, so the PR it opens runs CI (a PR opened
+# with the run's own token would not). The checkout does NOT persist the run token, so the only git
+# credential in the job is the one the script puts in the push's environment. CI_DIGEST_TOKEN posts the
+# issue. The belay container runner, never belay-host: the job holds a token that can push branches.
+#
+# Pinned by scripts/__tests__/security-heal-workflow.guard.test.mjs.
+name: security-heal
+
+on:
+  schedule:
+    - cron: '45 0 * * *'
+  workflow_dispatch:
+    inputs:
+      dryRun:
+        description: 'Dry run (make the fix in the runner, push and post nothing)'
+        type: boolean
+        default: true
+
+concurrency:
+  group: security-heal
+  cancel-in-progress: false
+
+jobs:
+  heal:
+    runs-on: belay
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Set up Node (constitution pin)
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 26.13.1
+      - name: Install pnpm (version from package.json packageManager)
+        run: bash scripts/ci-log-step.sh security-heal-install-pnpm bash scripts/install-pnpm.sh
+      - name: Install workspace dependencies (frozen lockfile)
+        run: bash scripts/ci-log-step.sh security-heal-install-deps pnpm install --frozen-lockfile
+      - name: Audit main and heal what is mechanical
+        env:
+          APPLY: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.dryRun)) && '--apply' || '' }}
+          SECURITY_HEAL_TOKEN: ${{ secrets.RENOVATE_TOKEN }}
+          CI_DIGEST_TOKEN: ${{ secrets.CI_DIGEST_TOKEN }}
+        run: bash scripts/ci-log-step.sh security-heal node scripts/security-heal.mjs $APPLY --verdict-out security-heal-verdict.txt
+      - name: Publish the verdict status (security-heal/verdict)
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          JOB_STATUS: ${{ job.status }}
+        run: bash scripts/ci-log-step.sh security-heal-verdict node scripts/security-heal.mjs --publish-verdict security-heal-verdict.txt
+      - name: Publish failure digest
+        if: always()
+        continue-on-error: true
+        env:
+          CI_DIGEST_TOKEN: ${{ secrets.CI_DIGEST_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          CI_DIGEST_JOB_STATUS: ${{ job.status }}
+        run: node scripts/ci-failure-digest.mjs

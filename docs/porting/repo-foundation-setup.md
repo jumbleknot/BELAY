@@ -684,13 +684,15 @@ with `Push` skipped.
 ## Step 17: A self-hosted dependency bot (Renovate) (feature 011)
 
 **What:** `.forgejo/workflows/renovate.yml` runs Renovate on the repository's own runner, as a dedicated bot account.
-It **proposes** PRs and never merges them ([ADR-0004](../decisions/ADR-0004-renovate-dependency-bot.md)). It has:
+It **proposes** PRs ([ADR-0004](../decisions/ADR-0004-renovate-dependency-bot.md)). Lock-file maintenance and patch
+updates merge themselves once the required checks pass, and everything else waits for a human
+([ADR-0007](../decisions/ADR-0007-self-merging-dependency-fixes.md)). It has:
 - a security channel every six hours (OSV advisories, a 12-hour cooling-off);
 - one routine window a week in **UTC** (at most 4 PRs, lock files first);
 - dashboard approval for every major.
 
 `scripts/check-renovate-config.mjs` holds `renovate.json` to eleven offline rules. Among them:
-- no automerge;
+- automerge on the lock-file and patch tracks only;
 - every schedule meets its cron;
 - every hold explained;
 - lockstep groups complete;
@@ -739,9 +741,10 @@ Then:
   `node-version` datasource. Match it by name.
 - **Routine updates wait for the window, even on a manual dispatch.** To force one early, tick its box on the
   Dependency Dashboard, then dispatch a live run. A PR forced this way does not prove the window works.
-- **With "block on outdated branch" on `main`, bot PRs merge one at a time.** Each merge outdates every other open
-  PR. Don't push to a bot branch yourself: tick the PR's rebase box on the Dependency Dashboard, dispatch a live
-  run, wait for CI, merge, and repeat. Merge your own PRs in the gaps, rebasing them yourself.
+- **With "block on outdated branch" on `main`, set `rebaseWhen: behind-base-branch`.** Each merge outdates every
+  other open PR. With `conflicted`, someone has to tick each PR's rebase box and dispatch a run, once per merge. With
+  `behind-base-branch`, the bot rebases them at every run, and a PR that merges itself lands when it is green. Never
+  push to a bot branch yourself.
 - **The first window may open no lock-file PR, and that can be correct.** Renovate's result `no-work` means the lock
   file is already current. Confirm it by regenerating the lock file from scratch (`pnpm install --lockfile-only`
   after deleting it) and checking the diff is empty.

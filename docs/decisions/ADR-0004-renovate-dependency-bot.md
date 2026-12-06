@@ -1,6 +1,7 @@
 # ADR-0004: A self-hosted Renovate bot proposes dependency, digest and lockfile updates
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by [ADR-0007](ADR-0007-self-merging-dependency-fixes.md) ("proposes and
+  never merges" and the rejected patch automerge: lock-file maintenance and patch updates now merge themselves when green)
 - **Date:** 2026-11-23
 - **Approved by:** the maintainer, 2026-11-23, in a Claude Code session, after a gap review of BELAY against MCM's learnings
 - **Related:** backlog item 47 (adopt the bot, needs a spec), backlog item 48 (its health loop), backlog item 49 (image CVE scanning); MCM features 057 and 058

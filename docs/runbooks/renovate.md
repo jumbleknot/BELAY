@@ -2,9 +2,12 @@
 
 BELAY runs a self-hosted Renovate as `.forgejo/workflows/renovate.yml`, against this repository only, as the
 dedicated `belay-renovate` account ([ADR-0004](../decisions/ADR-0004-renovate-dependency-bot.md), feature 011). It
-**proposes** updates as pull requests. It never merges: `automerge` is off everywhere, CI judges each bot PR like any
-other, and a human merges. Because BELAY is a dependency of other repositories, a merge here is a release to its
-consumers.
+**proposes** updates as pull requests, and CI judges each bot PR like any other. Two kinds merge themselves once
+`guardrails` and `sast` are green: **lock-file maintenance** and **patch** updates
+([ADR-0007](../decisions/ADR-0007-self-merging-dependency-fixes.md), which supersedes ADR-0004's "a human merges").
+Everything else, meaning minor, major, digest and anything waiting for dashboard approval, still waits for a human.
+Because BELAY is a dependency of other repositories, a merge here is a release to its consumers, so the self-merging
+tracks are kept to the two where the change is smallest.
 
 The design and its measured reasons are in `specs/011-renovate-dependency-bot/research.md` (R1–R13). Most of them
 were measured in MovieCollectionManager, which runs the same bot.
@@ -51,14 +54,36 @@ hours, or a dispatch. One tick covers every member of its group. Review the majo
 For a **Spec Kit** PR, also run `specify integration upgrade` on the PR's branch before it merges
 ([spec-kit.md](spec-kit.md)). The raw version bump alone leaves the checked-in scripts behind the CLI.
 
+## What merges itself, and how
+
+- **Forgejo's own auto-merge does the merging** (`platformAutomerge`, Renovate's default). The bot schedules "merge
+  when checks succeed" on the PR, and the forge merges it when the required checks pass. Nothing pushes to `main`.
+- **`rebaseWhen: behind-base-branch`.** `main` merges only up-to-date branches. Each run rebases every open bot PR
+  that has fallen behind, its checks re-run, and the scheduled auto-merge fires. Open bot PRs therefore land one per
+  run, about six hours apart, with no tick and no dispatch.
+- **`check-renovate-config.mjs` rule C1 holds the boundary.** `automerge` may be true only on `lockFileMaintenance` and
+  on one bare `matchUpdateTypes: ["patch"]` rule. It may never be true on a rule that also waits for dashboard approval
+  or that narrows by package, never with `automergeType` other than `pr`, and never without `behind-base-branch`.
+- **To stop one PR merging itself**, add a hold for that update (below). A PR you merge by hand is fine at any time.
+
+## When a bot PR fails `sast`
+
+The cause is almost always on `main`, not in the PR: an advisory published after the branch was cut (an in-range
+refresh fixes it), or a dependency that now pins a vulnerable transitive (the downgrade gate prints the exact
+override line to add). **Fix it on `main`, never on the bot branch.** The daily `security-heal` workflow does this
+on its own when the fix is mechanical ([ci.md](ci.md#the-security-heal-workflow)). Once the fix merges, the bot
+rebases its PRs onto it at its next run.
+
 ## Bot pull requests: what not to do
 
 - **Never close a bot PR by hand.** The bot reads a closed PR as "rejected" and never proposes that version again. The
   exception is lock-file maintenance, which is recreated. To stop an update, add a hold (below).
-- **Never push to a bot branch.** Tick "rebase" on the dashboard or in the PR instead.
+- **Never push to a bot branch.** It rebases itself when it falls behind. To force it sooner, tick "rebase" on the
+  dashboard or in the PR, then dispatch a live run.
 - **Merge with branch deletion.** `forge-pr.mjs merge` deletes the head branch, and the repository deletes merged
   branches by default. A surviving bot branch is reused verbatim and opens an empty PR.
-- Bot PRs need the same required checks as any PR, `guardrails` and `sast`, and a human merge.
+- Bot PRs need the same required checks as any PR, `guardrails` and `sast`. Minor, major and digest PRs also need a
+  human merge.
 
 ## Adding a pin
 
@@ -249,7 +274,7 @@ config, caches and host types:
   token comes from `RENOVATE_TOKEN`. Key any future host rule for the forge on `forgejo`.
 - **The repository cache started empty** at the switch, so that first run could rebase open bot PRs once.
 - **Upstream tested the `forgejo` path against Forgejo 16.** This forge runs 15.0.3. Its version checks pass: native
-  automerge needs 10.0.0, and BELAY turns automerge off anyway.
+  automerge needs 10.0.0, which BELAY's self-merging tracks rely on (ADR-0007).
 
 ## The token
 

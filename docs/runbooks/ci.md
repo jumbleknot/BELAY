@@ -194,6 +194,28 @@ These are the bot's health loop (feature 012), both on the `belay` runner and ne
 The bot's own run fails its verdict when the weekly report is more than 8 days old. The details are in
 [the dependency-bot runbook](renovate.md#the-health-loop).
 
+## The security-heal workflow
+
+[`.forgejo/workflows/security-heal.yml`](../../.forgejo/workflows/security-heal.yml) audits `main`'s pnpm lockfile
+daily at 00:45 UTC, before the dependency bot's first security run ([ADR-0007](../decisions/ADR-0007-self-merging-dependency-fixes.md)).
+A newly published advisory can hit a lockfile nothing touched. Before this job existed, the first anyone heard of one
+was an unrelated PR failing `sast`. `scripts/security-heal.mjs` tries two mechanical fixes for each un-allowlisted
+advisory, re-auditing after each:
+
+1. an in-range refresh, `pnpm update -r --depth Infinity <pkg>`;
+2. an override floor in `pnpm-workspace.yaml`, in the same major only, raising an existing floor for that package and
+   major rather than adding a second one.
+
+The fix goes to the branch `security-heal/sca` (force-pushed from `main` on each run). The job opens or updates one PR
+as the dependency bot and schedules Forgejo's auto-merge, so the PR merges when `guardrails` and `sast` pass. Close it
+to stop that. The bot's own open PRs then rebase onto the fix at its next run (`rebaseWhen: behind-base-branch`).
+
+What it cannot fix (no fixed release in the resolved major, or a nested workspace lockfile) is posted to one open issue,
+`security-heal: main carries an advisory it cannot fix`, and the run fails. An advisory the allowlist accepts is
+never touched. A dispatch is a dry run unless `dryRun` is unticked. The record of every run is the commit status
+`security-heal/verdict` on `main`'s commit: `node scripts/ci-status.mjs status --sha <sha>`. To try it locally,
+`node scripts/security-heal.mjs` (no `--apply`) makes the fix in your tree and pushes nothing.
+
 ## The feature-merged workflow
 
 [`.forgejo/workflows/feature-merged.yml`](../../.forgejo/workflows/feature-merged.yml) closes a proposal when its
@@ -264,10 +286,10 @@ registry. It is not a merge check.
   - `belay-devcontainer`: the newest 4, or anything younger than 21 days, plus every digest under
     `protect:`.
   - `belay-ci-failures`: failure bundles, plus a durations-only version for every green job (feature 008).
-    At least 250 versions and 45 days, the floor `ci-status durations` needs. The
-    floor is 25 runs × 10 bundle-publishing jobs (guardrails, sast, devcontainer-image,
-    registry-retention, image-scan, renovate, renovate-health, branch-reaper, feature-merged, pdlc-release), so a new job that publishes a bundle makes the config fail until the number
-    is raised.
+    At least 275 versions and 45 days, the floor `ci-status durations` needs. The
+    floor is 25 runs × 11 bundle-publishing jobs (guardrails, sast, devcontainer-image,
+    registry-retention, image-scan, renovate, renovate-health, branch-reaper, feature-merged, pdlc-release,
+    security-heal), so a new job that publishes a bundle makes the config fail until the number is raised.
   - A package the file does not list (another repository's, under the same owner) is reported and
     never deleted.
 - **Deleting takes two keys.** `--apply` reaches the script only on a dispatch with `apply: true`, and
@@ -284,11 +306,11 @@ registry. It is not a merge check.
 
 | Name | Where | Scopes | Used by |
 | --- | --- | --- | --- |
-| `CI_DIGEST_TOKEN` | Repository **Settings → Actions → Secrets** | `write:issue`, `write:package`, `read:repository` | The failure-digest step; the weekly dependency-bot health report (`renovate-health.yml`, which also creates its tracking issue); and, read-only, `/branch_protections` for that report and `branch-reaper.yml`, because the run token gets 403 there |
+| `CI_DIGEST_TOKEN` | Repository **Settings → Actions → Secrets** | `write:issue`, `write:package`, `read:repository` | The failure-digest step; the weekly dependency-bot health report (`renovate-health.yml`, which also creates its tracking issue); the `security-heal` needs-a-human issue; and, read-only, `/branch_protections` for that report and `branch-reaper.yml`, because the run token gets 403 there |
 | `PDLC_RELEASE_TOKEN` | Repository **Settings → Actions → Secrets** | `write:repository` | Optional. The `pdlc-release` workflow's plan, publish and prune steps, only when the run token is refused with 401/403. Create it only if a run fails naming it |
 | `REGISTRY_TOKEN` | Repository **Settings → Actions → Secrets** | `write:package` | The `devcontainer-image` push step only |
 | `REGISTRY_CLEANUP_TOKEN` | Repository **Settings → Actions → Secrets** | `write:package` | The `registry-retention` report step only. Without it, the job fails loudly rather than reporting an empty registry |
-| `RENOVATE_TOKEN` | Repository **Settings → Actions → Secrets** | `read:user`, `read:organization`, `write:repository`, `write:issue`, on the restricted `belay-renovate` account | The `renovate` workflow's preflight and run steps only. Without it, the preflight fails the run by name ([renovate.md](renovate.md#the-token)) |
+| `RENOVATE_TOKEN` | Repository **Settings → Actions → Secrets** | `read:user`, `read:organization`, `write:repository`, `write:issue`, on the restricted `belay-renovate` account | The `renovate` workflow's preflight and run steps, and the `security-heal` heal step, where it is mapped to `SECURITY_HEAL_TOKEN` to push `security-heal/sca`, open its PR and schedule its auto-merge ([ADR-0007](../decisions/ADR-0007-self-merging-dependency-fixes.md)). Without it, the renovate preflight fails the run by name ([renovate.md](renovate.md#the-token)) |
 | `RENOVATE_GITHUB_COM_TOKEN` | Repository **Settings → Actions → Secrets** | a github.com fine-grained token: public-repository read, no permissions | Optional. Release and changelog lookups in the `renovate` run, past github.com's anonymous rate limit |
 
 Guardrails needs no repository variables. If `CI_DIGEST_TOKEN` is missing or empty, the digest falls back to the run token, then to the job log. CI never fails because of it.
