@@ -41,7 +41,7 @@ const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // ── pins: the ONE source (FR-009). The workflow carries none. ─────────────────────────────────────
 
 /** Equal to `.devcontainer/toolchain.Dockerfile`'s `--default-toolchain` (guarded by a test). */
-export const RUST_TOOLCHAIN = '1.100.0';
+export const RUST_TOOLCHAIN = '1.100.1';
 export const RUSTUP_VERSION = '1.29.3';
 export const RUSTUP_INIT_URL = `https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/x86_64-unknown-linux-gnu/rustup-init`;
 export const RUSTUP_INIT_SHA256 = 'b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55';
