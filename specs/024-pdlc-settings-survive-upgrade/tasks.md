@@ -355,7 +355,7 @@ date.
 - [x] T037 **Record the test count**: `node scripts/backlog.mjs record-tests --spec specs/024-pdlc-settings-survive-upgrade --point close-out`.
   Record the count, the delta and the exit code. It is not from a proposal, so nothing is posted.
   **Done 2026-12-06**: 2176 test declarations, +52 against the merge base `a372c94` (2124); exit 0; not from a proposal, nothing posted.
-- [ ] T038 **Open the PR** from a real branch (`docs/runbooks/ci.md`):
+- [x] T038 **Open the PR** from a real branch (`docs/runbooks/ci.md`):
   1. `git push origin HEAD:024-pdlc-settings-survive-upgrade`
   2. `node scripts/forge-pr.mjs open --head 024-pdlc-settings-survive-upgrade --title "feat(pdlc): settings survive an upgrade (024, constitution 1.2.0, ADR-0008)" --body-file <file>`
   3. `node scripts/ci-status.mjs watch --pr <n>`, until it exits 0
@@ -364,6 +364,7 @@ date.
   Tick this in the branch's last commit, with the branch and PR number. CI evidence goes in the PR's closing
   comment, not here.
 
+  **Opened 2026-12-07**: branch `024-pdlc-settings-survive-upgrade`, PR #137. CI evidence in the PR's closing comment.
 ---
 
 ## Dependencies & Execution Order
