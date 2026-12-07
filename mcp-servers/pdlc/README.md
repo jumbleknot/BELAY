@@ -32,7 +32,13 @@ It is built from feature 014 ([spec](../../specs/014-pdlc-proposal-intake/spec.m
   against exact allowed shapes, and a protected default branch is the forge's second line of defence. Never stash.
 - **Files**: only `spec.md` and `checklists/*.md` inside the spec folder, and the server's own state and drafts
   under the clone root.
-- **The token** never appears in argv, results, logs or `.git/config`.
+- **The token** never appears in argv, results, logs or `.git/config`, nor in any file but the saved settings, and
+  only DPAPI-encrypted there.
+- **Saved settings** (0.2.13, constitution 1.2.0, ADR-0008): at every start where one changed, the server saves the
+  four validated settings to `%LOCALAPPDATA%\pdlc\settings.json` (redirected into Claude's package folder on the
+  Store build), replaced whole, the token only as a Windows DPAPI blob for the current user. A setting left empty in
+  Claude Desktop uses the saved value; a value typed in always wins. Off outside Windows. Removal is in
+  [the runbook](../../docs/runbooks/pdlc.md#remove-the-saved-settings).
 
 ## Layout
 

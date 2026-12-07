@@ -61,9 +61,11 @@ scopes and nothing else:
 Before feature 016 the second scope was `read:repository`. A token's scopes cannot be widened, so **to upgrade**:
 create a new `pdlc` token with these two scopes, paste it into the extension's settings, then delete the old one.
 
-It is used by nothing else: not the dev container, not CI, not another tool. Store it only in the extension's
-settings (below). **To revoke it**, delete the `pdlc` token in the same settings page; nothing else stops working,
-because nothing else uses it. Then create a new one and paste it into the extension's settings.
+It is used by nothing else: not the dev container, not CI, not another tool. Paste it only into the extension's
+settings (below). From 0.2.13 the server also keeps its own copy, encrypted with Windows DPAPI for your user
+([Remove the saved settings](#remove-the-saved-settings), ADR-0008). **To revoke it**, delete the `pdlc` token in
+the same settings page; nothing else stops working, because nothing else uses it. Then create a new one and paste it
+into the extension's settings: the server replaces its saved copy at the next start.
 
 ### Download the two files from the release
 
@@ -92,17 +94,26 @@ Download both to the workstation (VS Code Explorer → right-click → **Downloa
 ### Install the extension and fill in the four settings
 
 1. In Claude Desktop, **Settings → Extensions → Advanced settings → Install Extension…**, and pick
-   `pdlc-<version>.mcpb` (or drag it onto the Extensions page). Replace the earlier version when updating.
-2. Fill in the settings. Each is required; a missing one stops the server at startup with a log line naming it.
+   `pdlc-<version>.mcpb` (or drag it onto the Extensions page).
+2. Fill in the settings on the first install. The server needs all four: one that is neither filled in nor saved
+   stops it at startup with a log line naming it. From 0.2.13 the server saves a copy of the four at every start
+   where one changed, so after that a setting left empty uses the saved value, and a value typed in always wins.
 
    | Setting | Variable | Value |
    | --- | --- | --- |
    | Forge URL | `PDLC_FORGE_URL` | The forge root, `http://<forge host>:3000` on the tailnet. The scheme is used as written; no path |
    | Forge owner | `PDLC_FORGE_OWNER` | The one account whose repositories the server may address |
-   | Forge token (pdlc) | `PDLC_FORGE_TOKEN` | The `pdlc` token. A sensitive setting: masked, and stored encrypted (see "Measured on the host") |
+   | Forge token (pdlc) | `PDLC_FORGE_TOKEN` | The `pdlc` token. A sensitive setting: masked, and stored encrypted (see "Measured on the host"). The server's saved copy holds it only DPAPI-encrypted |
    | Clone folder | `PDLC_CLONE_ROOT` | The clone folder created above |
 
 3. Enable the extension.
+
+**To upgrade**, open the newer `pdlc-<version>.mcpb` the same way, with the old one still installed. Measured
+2026-12-06 (Claude Desktop 18.35363.2): it is offered as **Update**, Claude Desktop keeps all four settings and the
+extension stays enabled, so there is nothing to type. If the settings are lost anyway (an uninstall first, or a
+Claude Desktop that does not keep them), leave them empty: the server starts from its saved copy (measured, same
+date). Restart Claude Desktop, and check that `main.log`'s `started pdlc <version>` line shows where each setting
+came from (`host`, `saved`). The skill zip is still re-uploaded by hand (below).
 
 ### Add the skill, and where to run a session
 
@@ -121,10 +132,39 @@ Download both to the workstation (VS Code Explorer → right-click → **Downloa
 
 The master skill is `mcp-servers/pdlc/skill/proposal-intake/SKILL.md`. A change to it, or to the tool contract,
 merges with a pull request, with a version bump; after it merges, download the new `pdlc-v<version>` release and
-re-upload `proposal-intake-<version>.zip` (and reinstall the `.mcpb` if the server changed). Nothing updates itself.
+re-upload `proposal-intake-<version>.zip` (and open the new `.mcpb` over the old one if the server changed: see
+"To upgrade" above). Nothing updates itself.
 
 **Rebuild after feature 016** (server 0.2.4): reinstall the `.mcpb`, re-upload the skill, and replace the token
 (above). Run `check_setup` on BELAY: `ok: true`, and `default_branch_protected: true`.
+
+### Remove the saved settings
+
+From 0.2.13 the server keeps its own copy of the four settings (constitution 1.2.0, ADR-0008), so a newer build
+starts with nothing to type even if Claude Desktop forgets them. That copy **outlives uninstalling the extension**.
+On the Microsoft Store build of Claude Desktop, Windows redirects the server's `%LOCALAPPDATA%` into Claude's package
+folder, so the file is at
+`%LOCALAPPDATA%\Packages\Claude_<publisher id>\LocalCache\Local\pdlc\settings.json`, not
+`%LOCALAPPDATA%\pdlc\settings.json` (measured below). File Explorer and a PowerShell outside Claude Desktop see only
+the real path. Uninstalling Claude Desktop itself removes its package folder, and the copy with it.
+
+To forget the settings:
+
+1. Clear all four settings in **Configure** and save, or uninstall the extension. A value still in Configure is
+   saved again at the next start.
+2. Quit Claude Desktop from the tray icon.
+3. In PowerShell, remove both possible locations:
+
+   ```powershell
+   Remove-Item -Recurse -Force -ErrorAction SilentlyContinue -Path "$env:LOCALAPPDATA\Packages\Claude_*\LocalCache\Local\pdlc", "$env:LOCALAPPDATA\pdlc"
+   ```
+
+4. Start Claude Desktop. With the settings empty, the server stops with one `ERROR` line naming the first missing
+   setting.
+
+The saved token decrypts only for your Windows user on this machine, but anything running as you can decrypt it.
+**Revoking the `pdlc` token on the forge is the real kill switch** (above): removing the file only stops it being
+reused.
 
 ### Measured on the host
 
@@ -151,6 +191,23 @@ Measured on 2026-11-27 for feature 016 (research R1, R6, R9, R10, R11):
 | How a pane sees a chat edit (T003) | Nothing is pushed to an open page: it polls `read_pane_document` every 2 seconds. `ui/update-model-context` is accepted but the model never sees it, so a pane edit reaches the model only through a re-read (`pane_edit_pending`) |
 | How long `start_spec` takes (T068, live forge, dev container, 2026-11-28) | 2.5 to 3.0 s over four runs against `ci-smoke` (sync, scratch clone, dry run, template, worktree, stage move), against the plan's 30 s target. Not yet measured from the workstation |
 | Can CI's run token comment on and close an issue on `push` (T006) | Yes. `feature-merged` uses it; `CI_DIGEST_TOKEN` is only a fallback for a 401/403 |
+
+
+Measured on 2026-12-06 for feature 024 (saved settings, server 0.2.13) with Claude Desktop 18.35363.2 (Microsoft
+Store build):
+
+| Fact | Observed |
+| --- | --- |
+| Installing a newer `.mcpb` over the installed one (T022) | Offered as **Update**. Claude Desktop logs `already exists, preserving settings and removing old version`, then `Restoring settings`: all four settings, the token included, are kept, and the extension stays enabled. About 4 s from install to the server's `started` line. Nothing to retype, even before the saved copy existed |
+| Where the saved copy is written (T024, research R1) | `%LOCALAPPDATA%\Packages\Claude_<publisher id>\LocalCache\Local\pdlc\settings.json`: the MSIX redirect, not `%LOCALAPPDATA%\pdlc` |
+| What the file holds (T024) | `format`, `forge_url`, `forge_owner`, `clone_root`, `forge_token`, `saved_by`. `forge_token` holds only `dpapi`, 352 base64 characters for a 40-character token; no 40-hex string anywhere in the file |
+| Who can open it (T024) | Inherited from the user profile: the user, `SYSTEM`, `Administrators`, and Claude Desktop's package capability SID (`S-1-15-3-…`, which Windows gives every Store app over its own data). No other principal. Node's `0o700`/`0o600` modes have no effect on Windows; these inherited entries are the privacy |
+| What a cleared setting reaches the server as (T023, research R2) | Empty: Configure saves with all four fields cleared, and the server reads every one from the saved copy (`started` line: all four `saved`) |
+| Uninstalling the extension, then installing it again (T026, US3) | Claude Desktop forgets all four settings, token included (the page shows them empty), and the reinstalled extension is enabled. The server starts from the saved copy, and `list_repos` works with nothing typed |
+| A start with every setting empty (T025, SC-001) | `list_repos` works; the `started` line shows all four `saved`, and nothing is rewritten |
+| A value typed in Configure (T025, US2) | Wins: `clone_root: host`, the other three `saved`, and only `["clone_root"]` is rewritten. An invalid Forge URL stops the server with one `ERROR` line per launch naming `PDLC_FORGE_URL` (no token in it), and nothing is saved |
+| What decrypting the saved token costs (T025, research R4) | Under 1 s more at startup, against the 3 s budget (the log's launch lines show whole seconds only) |
+| How many server copies start | Claude Desktop launches the server two or three times within about a second. On the very first save two copies may each write; the file is replaced whole, so the result is the same |
 
 ## Specs from a proposal
 
@@ -300,10 +357,17 @@ Every refusal says what was refused and why, and changes nothing (FR-019).
 
 If the server does not start at all, `main.log` has one `"level":"ERROR"` line from it naming the missing or invalid
 setting (`PDLC_FORGE_URL`, `PDLC_FORGE_OWNER`, `PDLC_FORGE_TOKEN` or `PDLC_CLONE_ROOT`), for example
-`cannot start: PDLC_CLONE_ROOT does not exist`; the token's value is never printed. Find it with
+`cannot start: PDLC_CLONE_ROOT does not exist`; the token's value is never printed. A value that came from the
+saved copy adds `(from the saved settings)`, and a saved token that would not decrypt (another Windows user or
+machine) adds `; the saved copy could not be read`: type the token in again. A saved copy that cannot be written
+logs a `WARN` `saved_settings_not_written` and the server runs on. Find it with
 `Select-String -Path "$env:LOCALAPPDATA\Claude\logs\main.log" -SimpleMatch '"service":"pdlc"' | Select-Object -Last 3`.
 **Do not trust the per-server log for this**: measured, `mcp-server-pdlc proposal intake.log` still says `Server
 started and connected successfully` and logs the client's `initialize` after the server has exited.
+
+**In the chat, a server that did not start looks like a different answer, not an error.** Its tools are simply
+absent, so Claude may answer `list_repos` with another connector, for example "no GitHub account is linked".
+Measured 2026-12-06. An answer about GitHub (or any tool that is not `pdlc`'s) means: look for the `ERROR` line above.
 
 ## Hand off to a target repository (worked example: MCM)
 

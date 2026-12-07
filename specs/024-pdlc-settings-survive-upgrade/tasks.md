@@ -264,7 +264,7 @@ date.
   - **Done 2026-12-06** at `ef37483`: the bundled `manifest.json` has `"version": "0.2.13"` and the four settings
     `required: false`, and `src/dpapi.mjs` and `src/saved-settings.mjs` are in the bundle. `mcpb info` prints the
     name and size only (unsigned, as before). sha256 `6f1ae82a…97189f4` (mcpb), `61f92b06…0cb9d` (skill zip).
-- [ ] T022 [US3] **Workstation (operator)**: run quickstart.md step 1 (install over 0.2.12). Record:
+- [x] T022 [US3] **Workstation (operator)**: run quickstart.md step 1 (install over 0.2.12). Record:
   - each setting kept or not;
   - the token kept or not;
   - enabled or not;
@@ -272,24 +272,29 @@ date.
   - the Claude Desktop version.
 
   **Done when**: the facts are pasted into this task.
-- [ ] T023 [US3] **Workstation (operator)**: record what Claude Desktop passes for an empty optional string,
+  **Recorded 2026-12-06** (Claude Desktop 18.35363.2): offered as **Update**; log `already exists, preserving settings and removing old version` then `Restoring settings`; all four settings and the token kept; still enabled.
+- [x] T023 [US3] **Workstation (operator)**: record what Claude Desktop passes for an empty optional string,
   directory and sensitive setting (research R2), from a temporary diagnostic run or the `started` line's sources.
   **Done when**: recorded here, and C2's list covers it.
-- [ ] T024 [US3] **Workstation (operator)**: run quickstart.md step 2. Record the actual path of `settings.json`
+  **Recorded 2026-12-06**: Configure saves with all four cleared, and the server reads each as empty (`started`: all four `saved`). C2's list (blank, or a literal `${user_config.*}`) covers it.
+- [x] T024 [US3] **Workstation (operator)**: run quickstart.md step 2. Record the actual path of `settings.json`
   (research R1: direct or MSIX-virtualised), and confirm the file holds no plain token. Also run `Get-Acl` on its
   folder and confirm that only the user, `SYSTEM` and `Administrators` have access (FR-005, constitution 1.2.0
   "private to the logged-in OS user"). If any other principal has access, add a fix task here: the server creates
   the folder with an explicit user-only ACL. **Done when**: the path, the `Select-String` result and the ACL are
   recorded.
-- [ ] T025 [US3] **Workstation (operator)**: run quickstart.md steps 3, 4 and 6:
+  **Recorded 2026-12-06**: path `%LOCALAPPDATA%\Packages\Claude_<publisher id>\LocalCache\Local\pdlc\settings.json` (MSIX redirect). Fields as data-model.md; `forge_token` holds only `dpapi` (352 chars); no 40-hex string in the file. ACL, all inherited: user, `SYSTEM`, `Administrators`, plus Claude's package capability SID `S-1-15-3-…` (Windows' own grant to the app over its data; not another user). No fix task.
+- [x] T025 [US3] **Workstation (operator)**: run quickstart.md steps 3, 4 and 6:
   - an upgrade with no typing, timed against SC-002 (< 2 min);
   - the host-wins checks;
   - DPAPI cost against R4 (< 3 s).
 
   **Done when**: the results are recorded. A failure becomes a fix task here, before the docs.
-- [ ] T026 [US3] **Workstation (operator)**: run quickstart.md step 5 (uninstall then install). Record the same facts
+  **Recorded 2026-12-06**: empty settings → all four `saved`, `list_repos` works, no rewrite (SC-001; install-to-`started` about 4 s, SC-002). Host wins: `clone_root: host`, only `["clone_root"]` rewritten; invalid URL → `ERROR` naming `PDLC_FORGE_URL`, no token, nothing saved. DPAPI cost under 1 s (R4). Found: Claude Desktop starts two or three copies at once, so a first save can be written twice (harmless, whole-file replace); a server that fails to start shows in chat as another connector answering (runbook troubleshooting note added).
+- [x] T026 [US3] **Workstation (operator)**: run quickstart.md step 5 (uninstall then install). Record the same facts
   as T022. **Done when**: recorded.
-- [ ] T027 [US3] Add the measured rows (install-over, uninstall-then-install, empty optional values, saved-settings
+  **Recorded 2026-12-06** (18.35363.2): after uninstall and install, all four settings and the token are empty, the extension is enabled, and after a restart `list_repos` works from the saved copy.
+- [x] T027 [US3] Add the measured rows (install-over, uninstall-then-install, empty optional values, saved-settings
   path, DPAPI cost), with the version and date, to the "Measured on the host" table in `docs/runbooks/pdlc.md`.
   Keep the existing dated rows. **Done when**: the rows are present and match T022–T026.
 
@@ -297,24 +302,27 @@ date.
 
 ## Phase 7: User Story 4 — Forget the saved settings (P3)
 
-- [ ] T028 [US4] Add a "Remove the saved settings" section to `docs/runbooks/pdlc.md` (FR-013):
+- [x] T028 [US4] Add a "Remove the saved settings" section to `docs/runbooks/pdlc.md` (FR-013):
   - state that the saved copy outlives an uninstall;
   - give the exact path from T024 and the PowerShell `Remove-Item` line;
   - say that revoking the token on the forge is the real kill switch.
 
   **Done when**: the section exists and names the measured path.
-- [ ] T029 [US4] **Workstation (operator)**: run quickstart.md step 7. After removal, a start with empty settings
+  **Done 2026-12-06**: "Remove the saved settings" in the runbook, with the measured MSIX path and both locations in one `Remove-Item`.
+- [x] T029 [US4] **Workstation (operator)**: run quickstart.md step 7. After removal, a start with empty settings
   stops, naming the first missing setting. **Done when**: recorded here.
 
+  **Recorded 2026-12-06**: removal per the runbook, then a start with empty settings stopped with an `ERROR` naming `PDLC_FORGE_URL`. Settings retyped afterwards.
 ---
 
 ## Phase 8: Polish & cross-cutting
 
-- [ ] T030 [P] Confirm the live-forge tier is unaffected. `pdlc:integration-forge` builds its config in-process from
+- [x] T030 [P] Confirm the live-forge tier is unaffected. `pdlc:integration-forge` builds its config in-process from
   `PDLC_*` values and never calls `main()`, so saved settings cannot apply to it. On Linux the protector is `null`
   anyway. **Done when**: a code read of `P/tests/integration-forge/*.mjs` confirms that `main()` is never called,
   noted here.
-- [ ] T031 [P] Update `docs/runbooks/pdlc.md` install and update sections (sweep hits :64, :95, :96, :102, :124,
+  **Done 2026-12-06**: `grep "main("` over `tests/integration-forge/*.mjs` finds nothing, and none imports `src/server.mjs`.
+- [x] T031 [P] Update `docs/runbooks/pdlc.md` install and update sections (sweep hits :64, :95, :96, :102, :124,
   :302–303):
   - the settings are optional after the first install;
   - **upgrade = open the new `.mcpb`**, following T022/T026;
@@ -323,23 +331,30 @@ date.
   - the startup error wording.
 
   **Done when**: no hit from T001 still states the old procedure.
-- [ ] T032 [P] Update `openwiki/invariants/secrets-management.md` (canonical; sweep hit :22): the `pdlc` token's
+  **Done 2026-12-06**: token paragraph (saved copy, revocation), install step 2 (first install, then optional; host wins), a "To upgrade" paragraph from T022/T026, the skill stays manual, and the startup-error wording.
+- [x] T032 [P] Update `openwiki/invariants/secrets-management.md` (canonical; sweep hit :22): the `pdlc` token's
   storage cell names both at-rest copies, both DPAPI-protected for the user, links ADR-0008, and says the saved copy
   outlives an uninstall. **Done when**: the OKF gate passes.
-- [ ] T033 Refresh `openwiki/runbooks/pdlc.md` (V17; sweep hits :36–37, :69) after T027, T028 and T031:
+  **Done 2026-12-06**: the storage cell names both DPAPI copies, links ADR-0008, and says the saved copy outlives an uninstall.
+- [x] T033 Refresh `openwiki/runbooks/pdlc.md` (V17; sweep hits :36–37, :69) after T027, T028 and T031:
   `node scripts/wiki-refresh.mjs --diff openwiki/runbooks/pdlc.md`, edit, `--record`. **Done when**: `--stale` prints
   nothing.
-- [ ] T034 [P] Update `mcp-servers/pdlc/README.md`: a settings paragraph (saved copy, precedence, path) and line 35
+  **Done 2026-12-06**: edited and `--record`ed; `--stale` prints nothing.
+- [x] T034 [P] Update `mcp-servers/pdlc/README.md`: a settings paragraph (saved copy, precedence, path) and line 35
   (the token also never appears in any file but the saved settings, and only DPAPI-encrypted there). **Done when**:
   the README states contracts C3–C5.
-- [ ] T035 **Close-out re-search**: re-run T001's searches. Every remaining hit that states current procedure is
+  **Done 2026-12-06**: the token bullet now names the saved settings; a "Saved settings" bullet states C3–C5 (path, precedence, DPAPI, off outside Windows). The manifest's long description now cites constitution 1.2.0 and ADR-0008.
+- [x] T035 **Close-out re-search**: re-run T001's searches. Every remaining hit that states current procedure is
   fixed or justified here.
-- [ ] T036 Run CI's targets: `pnpm nx run scripts:lint --output-style=static`, `scripts:test`, `pdlc:lint`,
+  **Done 2026-12-06**: remaining hits are justified: "Nothing updates itself" (runbook :136, openwiki :70) is still true of the skill zip; `docs/porting/pdlc-core-tools.md:342` O-06 is unchanged (see T001); the 2026-11-25 "Claude Extensions Settings" row is a dated measurement; the `PDLC_FORGE_TOKEN` hits are the live-forge tier (T030) and the settings table.
+- [x] T036 Run CI's targets: `pnpm nx run scripts:lint --output-style=static`, `scripts:test`, `pdlc:lint`,
   `pdlc:test`, `pdlc:integration`, plus `node scripts/check-openwiki-okf.mjs` and
   `node scripts/check-topology-scrub.mjs`. **Done when**: all pass, the SKIP count is 0, and the counts are recorded
   here.
-- [ ] T037 **Record the test count**: `node scripts/backlog.mjs record-tests --spec specs/024-pdlc-settings-survive-upgrade --point close-out`.
+  **Done 2026-12-06** (uncached): `scripts:lint` and `pdlc:lint` pass; `pdlc:test` 488 passed, 0 skipped (coverage 99.03 %); `scripts:test` 1773 passed, 0 skipped; `pdlc:integration` 26 passed, 0 skipped; OKF gate and topology scrub exit 0.
+- [x] T037 **Record the test count**: `node scripts/backlog.mjs record-tests --spec specs/024-pdlc-settings-survive-upgrade --point close-out`.
   Record the count, the delta and the exit code. It is not from a proposal, so nothing is posted.
+  **Done 2026-12-06**: 2176 test declarations, +52 against the merge base `a372c94` (2124); exit 0; not from a proposal, nothing posted.
 - [ ] T038 **Open the PR** from a real branch (`docs/runbooks/ci.md`):
   1. `git push origin HEAD:024-pdlc-settings-survive-upgrade`
   2. `node scripts/forge-pr.mjs open --head 024-pdlc-settings-survive-upgrade --title "feat(pdlc): settings survive an upgrade (024, constitution 1.2.0, ADR-0008)" --body-file <file>`
