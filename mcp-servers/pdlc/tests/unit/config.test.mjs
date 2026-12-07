@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadConfig, ConfigError } from '../../src/config.mjs';
+import { loadConfig, ConfigError, isEmptyHostValue } from '../../src/config.mjs';
 
 const CANARY = 'canary-0123456789abcdef0123456789abcdef';
 const root = mkdtempSync(join(tmpdir(), 'pdlc-config-'));
@@ -80,4 +80,18 @@ test('the clone root must be absolute and exist as a directory', () => {
   const file = join(root, 'a-file');
   writeFileSync(file, 'x');
   refusal({ ...valid(), PDLC_CLONE_ROOT: file }, 'PDLC_CLONE_ROOT', /not a directory/);
+});
+
+// Feature 024 (contracts C2, research R2): a host value that is unset, blank, or the literal
+// unsubstituted placeholder counts as empty, so the saved copy is used for it.
+test('isEmptyHostValue: unset, blank and the ${user_config.*} placeholder are empty', () => {
+  for (const v of [undefined, null, '', '   ', '\t', '${user_config.forge_url}', '${user_config.forge_token}', ' ${user_config.clone_root} ']) {
+    assert.equal(isEmptyHostValue(v), true, JSON.stringify(v));
+  }
+});
+
+test('isEmptyHostValue: a real value, or text that only resembles a placeholder, is not empty', () => {
+  for (const v of ['https://forge.example', 'operator', CANARY, root, '${user_config.}', 'x${user_config.forge_url}', '${HOME}']) {
+    assert.equal(isEmptyHostValue(v), false, JSON.stringify(v));
+  }
 });

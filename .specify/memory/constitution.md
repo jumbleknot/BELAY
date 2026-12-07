@@ -7,7 +7,12 @@ VERSION HISTORY:
 - v1.1.0: Operator-tool MCP servers admitted as a second MCP server class (local stdio,
   Node or Python, no Dockerfile), with their transport and audit rules; the Python/Docker
   MCP rules scoped to servers the Agent Gateway serves (feature 014, ADR-0005); Package Manager
-  corrected to the enforced rule: `packageManager` is declared once, in the root (2026-11-25) [CURRENT]
+  corrected to the enforced rule: `packageManager` is declared once, in the root (2026-11-25)
+- v1.2.0: Operator-tool MCP servers may keep their own credential across an extension upgrade in
+  one saved-settings file of their own, outside the extension's install folder and private to the
+  OS user, encrypted under the OS's user-scoped data protection (Windows DPAPI, CurrentUser); the
+  stated exception to Secrets Management and Encryption at Rest for this class (feature 024,
+  ADR-0008) (2026-12-06) [CURRENT]
 -->
 
 # BELAY Constitution
@@ -500,7 +505,8 @@ An **operator-tool MCP server** is a local MCP server that a desktop or IDE assi
 
 - **Stack:** Node (ESM, through pnpm and Nx, like `scripts/`) or Python (through `uv` and Nx) is permitted. No `Dockerfile` is required. The server lives at `/mcp-servers/{{server-name}}/` like any other MCP server project, and every operation is an Nx target.
 - **Core Principles still apply in full:** AI Assistant Constraints, Security, Test-Driven Development, Test Type Integrity and Logging & Monitoring apply, except where this subsection states a rule for this class.
-- **Narrowest-scope credential:** the server holds its own dedicated credential with the narrowest scope that serves its tools, used by nothing else and revocable on its own. It is configured through the launching host's settings or environment, never in source, and never appears in argv, results, logs or files the server writes.
+- **Narrowest-scope credential:** the server holds its own dedicated credential with the narrowest scope that serves its tools, used by nothing else and revocable on its own. It is configured through the launching host's settings or environment, never in source, and never appears in argv, results, logs or files the server writes, with one exception, stated below.
+- **Saved settings across an upgrade:** so that installing a newer version of the server needs no retyping, the server MAY keep its settings, the credential included, in exactly **one** file it writes: its saved settings. That file lives outside the extension's install folder, in a location private to the logged-in OS user, and is replaced whole. The credential in it is **never in plain text**: it is encrypted at rest under the operating system's user-scoped data protection (Windows DPAPI, `CurrentUser` scope), whose key the OS holds apart from the file, so the file decrypts only for the same user on the same machine. Neither the credential nor its encrypted form ever appears in argv, results, logs or any other file. A value configured through the launching host always takes precedence over the saved one and replaces it. The runbook MUST state that the file outlives an uninstall and how to remove it. This is the stated exception to Data Protection's Secrets Management and Encryption at Rest for this class only. Rationale: the launching host does not reliably keep an extension's settings across an upgrade, and its own store protects the credential with the same user-scoped key, so this adds no new exposure to anything already running as that user (feature 024, ADR-0008).
 - **Write allowlist:** every write the server can make — to the forge, to git, to the file system — is enumerated by an allowlist enforced in code before the write is attempted. Anything not on the list is refused, and a refusal changes nothing.
 - **Testing tiers:** unit tests (with injected doubles) and contract tests over the real protocol gate the merge; integration tests run against the real dependency (real git, a real forge) with no doubles, and a tier that cannot run for want of a credential fails rather than skips.
 - **Transport rule:** for operator-tool MCP servers, transport over the **tailnet (WireGuard)** meets Transport Security's TLS requirement. The server reaches the forge on the tailnet, as every BELAY forge tool does, and takes the configured URL's scheme as written. A server that reaches any endpoint outside the tailnet must use TLS 1.3 to it.
@@ -1038,4 +1044,4 @@ All pull requests and code reviews MUST verify compliance with active principles
 
 Runtime development guidance for AI Assistants is maintained in [AGENTS.md](../../AGENTS.md), which `CLAUDE.md` imports. It is separate from this constitution and must not contradict it.
 
-**Version**: 1.1.0 | **Ratified**: 2026-11-21 | **Last Amended**: 2026-11-25
+**Version**: 1.2.0 | **Ratified**: 2026-11-21 | **Last Amended**: 2026-12-06

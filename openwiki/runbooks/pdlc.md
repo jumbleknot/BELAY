@@ -4,8 +4,8 @@ title: The pdlc server — proposal intake from Claude Desktop
 description: How the pdlc operator-tool MCP server lets a Claude Desktop session on the workstation file and refine feature proposals as forge issues, write each one's spec with the repository's own Spec Kit and publish it on a feature branch, and show a proposal or spec in the right-hand pane — the default branch read-only, building and installing the .mcpb with its four settings, the dedicated pdlc token and its two scopes (write:repository since feature 016), the measured host facts, the skill update rule, the audit trail in the host's stderr log joined to the forge timeline by correlation_id, the refusal codes, and the hand-off that makes another repository (MCM) accept proposals and specs.
 tags: [pdlc, mcp, claude-desktop, proposals, runbook]
 resource: docs/runbooks/pdlc.md
-resource-sha256: ce3065a62f191bff0e591b02909a85dbea7650e51da53a1dcb0c029528828629
-timestamp: 2026-12-06T14:21:10.799Z
+resource-sha256: fecec27695e4a906adf3c0090e7d2ca6794a250966afca3b96b4647d8d8c9597
+timestamp: 2026-12-07T02:32:29.074Z
 ---
 
 # The pdlc server — proposal intake from Claude Desktop
@@ -33,8 +33,9 @@ Full detail is in [docs/runbooks/pdlc.md](../../docs/runbooks/pdlc.md).
   numbers come from the repository's own script, run as a dry run in a credential-free scratch clone; a branch not
   yet published is invisible to the numbering.
 - **A dedicated token**, named `pdlc`, with `write:issue` + `write:repository` only (`read:repository` before 016;
-  scopes cannot be widened, so upgrading means a new token), used by nothing else, held only
-  in the extension's sensitive setting (encrypted at rest under a key Windows DPAPI protects for the user). It never reaches argv, results, logs or `.git/config`: git authenticates
+  scopes cannot be widened, so upgrading means a new token), used by nothing else, held in the extension's
+  sensitive setting and, from 0.2.13, the server's saved copy (both encrypted at rest under Windows DPAPI for the
+  user). It never reaches argv, results, logs or `.git/config`: git authenticates
   through `GIT_CONFIG_*` in each child's environment.
 - **The default-branch copies are fast-forward only.** A dirty, off-branch, diverged or foreign copy is refused and
   left byte-identical; the operator fixes it in their own tools. Specs live in worktrees under `.pdlc-specs\`, drafts
@@ -68,6 +69,14 @@ Full detail is in [docs/runbooks/pdlc.md](../../docs/runbooks/pdlc.md).
   `FORGE_ISSUE_TOKEN` cannot push. Its published branches stay until the operator agrees to delete them.
 - **Rebuild and re-upload after every merge** that changes the server or the master skill. Nothing updates itself.
   A rebuild meant for installing bumps the server's patch version, which also names the skill zip.
+- **Upgrade by opening the new `.mcpb` over the old one.** Measured 2026-12-06: Claude Desktop offers **Update** and
+  keeps all four settings. From 0.2.13 the server also saves its own copy (constitution 1.2.0, ADR-0008), so after an
+  uninstall the settings can be left empty; a value typed in always wins, and `started` logs each one's source.
+- **The saved copy outlives an uninstall, and is not where it looks.** The Store build redirects it to
+  `%LOCALAPPDATA%\Packages\Claude_<publisher id>\LocalCache\Local\pdlc\settings.json`; the runbook's
+  removal step deletes both locations. Revoking the token on the forge is the real kill switch.
+- **A server that did not start looks like another connector answering** in the chat (measured: "no GitHub account
+  is linked"). Look for its `ERROR` line in `main.log`.
 - **A target's stage hook is recognised by its name.** The Claude Desktop route takes over a mandatory stage hook only
   when it is named `speckit.<extension id>.spec-stage` (BELAY's `speckit.belay.spec-stage`, MCM's
   `speckit.mcm.spec-stage`; server 0.2.7 or later, feature 018), because `start_spec` makes the same stage change

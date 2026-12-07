@@ -4,8 +4,8 @@ title: The governing constitution
 description: BELAY's ratified, versioned constitution, derived from MovieCollectionManager's — the non-negotiable principles (AI assistant constraints, security, TDD), the common stack rules (pnpm, Nx, RTK, dependency pinning, documentation and the doc-impact sweep), the per-layer principles a future project inherits, and the amendment process every spec and plan is checked against.
 tags: [constitution, governance, process, spec-kit]
 resource: .specify/memory/constitution.md
-resource-sha256: 8611f5ddd5c7480ba1260163ec48c92af4f1e02330e1c4005d4fde03c54ba8a8
-timestamp: 2026-11-25T12:39:02.048Z
+resource-sha256: fe8586ad9e6a5bf68972fb30da1642c66b8c46caf7299bcdd1a1b9379662ced1
+timestamp: 2026-12-06T22:03:13.150Z
 ---
 
 # The governing constitution
@@ -13,7 +13,7 @@ timestamp: 2026-11-25T12:39:02.048Z
 `.specify/memory/constitution.md` holds the principles every spec, plan and task list is checked
 against. Every `/speckit-*` command reads it. It was ratified on 2026-11-21 as v1.0.0, derived from
 MovieCollectionManager's constitution v2.11.0, and its version history is at the top of the file.
-It is at **1.1.0** (2026-11-25).
+It is at **1.2.0** (2026-12-06).
 The constitution supersedes every other practice. `AGENTS.md` and this wiki are runtime guidance and
 must never contradict it.
 
@@ -41,7 +41,9 @@ must never contradict it.
 - **Operator-tool MCP servers** (added in 1.1.0, [ADR-0005](../decisions/adr-0005-operator-tool-mcp-servers.md)):
   local stdio servers that a desktop or IDE assistant launches for one operator. Node or Python, no
   Dockerfile, a narrowest-scope credential and a write allowlist. The first is `mcp-servers/pdlc/`.
-  The Python/Docker MCP rules now apply only to servers the Agent Gateway serves.
+  The Python/Docker MCP rules now apply only to servers the Agent Gateway serves. Since 1.2.0
+  ([ADR-0008](../decisions/adr-0008-pdlc-saved-settings.md)) such a server may keep its settings,
+  credential included, across an upgrade in one saved-settings file of its own.
 - **Governance**: how the constitution is amended.
 
 ## Gotchas
@@ -57,6 +59,11 @@ must never contradict it.
   transport meets the TLS 1.3 requirement. The audit log is the launching host's capture of the
   server's stderr plus the forge's issue history, with the host's retention rather than 90 days. The
   server writes one `audit` line per call and never opens the log.
+- **An operator-tool server's credential may sit in exactly one file it writes** (1.2.0): its saved
+  settings, outside the extension folder, private to the OS user, with the credential encrypted under
+  the OS's user-scoped protection (Windows DPAPI). Neither it nor its encrypted form goes in argv,
+  results, logs or any other file, and the host's configured value always wins. This is the stated
+  exception to Secrets Management and Encryption at Rest, for that class only.
 - **The doc-impact sweep is a constitutional requirement, not just a template task.** It applies even
   when the tasks template is not used (see [doc drift](../runbooks/doc-drift.md)).
 - **`/speckit-constitution` checks the core tasks template, not the override,** when it reviews

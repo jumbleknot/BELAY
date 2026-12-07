@@ -18,6 +18,18 @@ export class ConfigError extends Error {
 
 const OWNER_CHARS = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 
+// Feature 024 (contracts C2, research R2). The host may pass an optional setting the operator left
+// empty as nothing, as blanks, or as the literal unsubstituted placeholder; each means "use the saved
+// copy". The placeholder is never a valid value of any setting, so treating it as empty is safe.
+const PLACEHOLDER = /^\$\{user_config\.[A-Za-z0-9_]+\}$/;
+
+/** @param {unknown} v @returns {boolean} */
+export function isEmptyHostValue(v) {
+  if (typeof v !== 'string') return true;
+  const t = v.trim();
+  return t === '' || PLACEHOLDER.test(t);
+}
+
 const required = (env, variable) => {
   const v = env[variable];
   if (typeof v !== 'string' || v.trim() === '') throw new ConfigError(variable, 'is not set');
