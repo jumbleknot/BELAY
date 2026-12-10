@@ -10,9 +10,9 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 
 const WORKFLOW = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '.forgejo', 'workflows', 'guardrails.yml');
-const CHECKOUT = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1';
-const SETUP_NODE = 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1';
-const NODE_VERSION = '26.13.1';
+// WHICH action runs where. The SHA and Node version are workflow-pins.guard.test.mjs's: the bot moves them.
+const CHECKOUT = /^actions\/checkout@/;
+const SETUP_NODE = /^actions\/setup-node@/;
 
 const load = () => parse(readFileSync(WORKFLOW, 'utf8'));
 
@@ -37,15 +37,14 @@ test('two jobs, guardrails and sast, each on the belay runner label with a timeo
   assert.equal(jobs.guardrails['timeout-minutes'], 10);
 });
 
-test('steps run in contract order with pinned actions, Node 26 and the Nx targets', () => {
+test('steps run in contract order with checkout, Node and the Nx targets', () => {
   const steps = load().jobs.guardrails.steps;
   // Feature 014 added the three pdlc steps (pdlc:lint, pdlc:test, pdlc:integration) after scripts:test.
   // Feature 016 added the pinned pwsh install just before pdlc:integration (research M9), and the outcomes step just
   // before the digest (decision M10). Feature 025 added the coverage gate right after pdlc:integration.
   assert.equal(steps.length, 13, 'the contract defines exactly thirteen steps');
-  assert.equal(steps[0].uses, CHECKOUT);
-  assert.equal(steps[1].uses, SETUP_NODE);
-  assert.equal(String(steps[1].with['node-version']), NODE_VERSION);
+  assert.match(steps[0].uses, CHECKOUT);
+  assert.match(steps[1].uses, SETUP_NODE);
   // Every run step goes through ci-log-step.sh, so an install failure still reaches the digest
   // with its output and a failing-step marker (enforced by check-ci-digest-coverage.mjs).
   assert.equal(steps[2].run.trim(), 'bash scripts/ci-log-step.sh guardrails-install-pnpm bash scripts/install-pnpm.sh');
@@ -101,7 +100,6 @@ test('the last step publishes the failure digest and can never change the job ou
 
 // ── The sast job (feature 006, SAST stage 1). MCM's feature-033 job is the baseline; Rust and the
 // Python env syncs are stages 2 and 3, so they must not appear here until those stages land.
-const UPLOAD_ARTIFACT = 'actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5';
 const sastJob = () => load().jobs.sast;
 const stepNamed = (re) => sastJob().steps.find((st) => re.test(st.name ?? ''));
 
@@ -115,10 +113,9 @@ test('sast runs on the belay runner, keyless, with a bounded timeout', () => {
 
 test('sast checks out full history and pins Node before any Node use', () => {
   const steps = sastJob().steps;
-  assert.equal(steps[0].uses, CHECKOUT);
+  assert.match(steps[0].uses, CHECKOUT);
   assert.equal(steps[0].with['fetch-depth'], 0, 'the changed-files scope diffs against the PR base');
-  assert.equal(steps[1].uses, SETUP_NODE);
-  assert.equal(String(steps[1].with['node-version']), NODE_VERSION);
+  assert.match(steps[1].uses, SETUP_NODE);
 });
 
 test('uv is installed from a PINNED installer URL, never an unversioned one', () => {
@@ -163,7 +160,7 @@ test('the dependency-downgrade check runs on PRs only, after the gate, against t
 test('the reports are uploaded whatever the outcome, and the digest is the last step', () => {
   const steps = sastJob().steps;
   const upload = steps.find((st) => st.uses?.startsWith('actions/upload-artifact@'));
-  assert.equal(upload.uses, UPLOAD_ARTIFACT);
+  assert.ok(upload, 'the SAST report upload step is gone');
   assert.equal(upload.if, '${{ always() }}');
   assert.equal(upload.with.path, 'security/sast/reports/');
   const digest = steps.at(-1);

@@ -40,10 +40,9 @@ test('runs on the belay container runner, never the belay-host host runner, one 
   assert.deepEqual(wf().concurrency, { group: 'renovate', 'cancel-in-progress': false });
 });
 
-test('setup-node pins 26.13.1 and comes before the pnpm install', () => {
+test('setup-node comes before the pnpm install', () => {
   const node = idx(/actions\/setup-node@[0-9a-f]{40}/);
   assert.ok(node >= 0);
-  assert.equal(String(steps()[node].with['node-version']), '26.13.1');
   assert.ok(node < idx(/install-pnpm\.sh/), 'setup-node must precede install-pnpm.sh');
 });
 

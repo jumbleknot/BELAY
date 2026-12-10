@@ -21,7 +21,7 @@ A push to a branch with an open PR runs once, through the `pull_request` event. 
 **Steps.** The `guardrails` job runs:
 
 1. Checkout.
-2. Node 26.13.1, through `actions/setup-node`.
+2. The exact Node 26 release the workflow names, through `actions/setup-node`.
 3. pnpm at exactly `package.json` `packageManager`, through `scripts/install-pnpm.sh`.
 4. `pnpm install --frozen-lockfile`.
 5. `pnpm nx run scripts:lint`:
@@ -139,7 +139,7 @@ BELAY has two runners of its own, both **repository** runners registered for BEL
 
 The host-side setup (the users, their daemons and the systemd-user units) lives in MovieCollectionManager's server runbook, §7.5, because that repository owns the host.
 
-- **Container jobs:** jobs use `runs-on: belay`. The runner maps it to `docker://node:26-bookworm`, so a job starts in a Node 26 container. `setup-node` still pins the exact 26.13.1 in the workflow.
+- **Container jobs:** jobs use `runs-on: belay`. The runner maps it to `docker://node:26-bookworm`, so a job starts in a Node 26 container. `setup-node` still pins an exact 26.x.y in the workflow, the same in every workflow (`workflow-pins.guard.test.mjs`).
 - **The one exception:** the `devcontainer-image` job runs on `ci-belay-host` (`runs-on: belay-host`), because building an image needs a Docker daemon and `ci-belay` deliberately has no host Docker access. That job runs on the host itself, so **it must never run pull-request code**: its triggers are push to `main`, manual dispatch and the weekly schedule only. `scripts/__tests__/devcontainer-image-workflow.guard.test.mjs` fails if a `pull_request` or `pull_request_target` trigger is added.
 - **`DOCKER_HOST` is derived, never written down.** The Docker check step sets it to `unix:///run/user/$(id -u)/docker.sock`, the daemon of whichever user the runner runs as. Until item #92 it was a literal uid, which would have pointed the job at the old user's daemon after the move. The same guard fails a `/run/user/<number>` literal.
 - **The retired label is `kvm`.** It belongs to the instance-wide runner that BELAY shared with MovieCollectionManager until item #92; that runner is now scoped to MovieCollectionManager. A BELAY job left on `runs-on: kvm` would wait for a runner for ever, with no failure to read. `scripts/__tests__/host-runner-shared-state.guard.test.mjs` fails any workflow that still names it.
