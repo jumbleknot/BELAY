@@ -9,7 +9,7 @@
     `feature-validation-checklist.md`, `nx-task-runner.md`, `docs/porting/repo-foundation-setup.md` → T008
   - `README.md`, `mcp-servers/pdlc/README.md`, `docs/BELAY-Learnings.md`, `docs/templates/feature-test-tasks-template.md`
     → no change: they describe the 70% rule, which stands (FR-007)
-- [ ] T002 **Record the test baseline**: `node scripts/backlog.mjs record-tests --spec specs/025-changed-lines-coverage --point baseline`
+- [x] T002 **Record the test baseline** (2176 declarations at `6998831`; not from a proposal, nothing posted): `node scripts/backlog.mjs record-tests --spec specs/025-changed-lines-coverage --point baseline`
 
 ## Phase 2: US1 and US2 - the check (P1)
 
@@ -41,5 +41,5 @@
   `unenforced-rules.md` what the gate does not enforce yet
 - [x] T009 **Close-out re-search** of T001's terms
 - [x] T010 All five CI targets and the gate pass locally
-- [ ] T011 **Record the test count**: the T002 command with `--point close-out`
-- [ ] T012 **Open the PR** (`docs/runbooks/ci.md`)
+- [x] T011 **Record the test count** (2207 at `4b0504a`, +31; nothing posted; exit 0): the T002 command with `--point close-out`
+- [x] T012 **Open the PR** (`docs/runbooks/ci.md`): branch `025-changed-lines-coverage`, PR #142
