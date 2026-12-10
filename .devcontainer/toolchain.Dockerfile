@@ -17,7 +17,7 @@
 #
 # Guarded by scripts/__tests__/toolchain-dockerfile.guard.test.mjs.
 
-FROM node:26-bookworm@sha256:893ea48106e988a5f91e69629d6472600daa9d0494adf7db87eb0b886ce82255
+FROM node:26-bookworm@sha256:b355f0cc26c413eda7a4e04be3d14a992b5aa37ee2a5d772f626f01f77c47255
 
 # --- apt base -----------------------------------------------------------------------------------
 # build-essential + pkg-config + libssl-dev let the personal layer's `cargo install` of RTK compile
@@ -40,8 +40,8 @@ RUN apt-get update && export DEBIAN_FRONTEND=noninteractive \
 # with a FIXABLE Critical. When the pinned upstream base carries one and no newer base digest exists,
 # the fixed package is upgraded here. DELETE this layer once a re-pin of the FROM line above carries the
 # fix (security/images/allowlist.yaml's matching entry then goes UNMATCHED, which is the signal).
-#   CVE-2026-99362: linux-libc-dev 6.1.192-2 → 6.1.192-3 (measured 2026-11-28, sweep run 8667; item #97)
-#   (CVE-2026-99083, 6.1.190-1 → 6.1.192-1, was discharged by the 2026-11-28 re-pin, which ships 6.1.192-2.)
+#   CVE-2026-139281: linux-libc-dev 6.1.192-3 → 6.1.194-1 (measured 2026-12-10, sweep run 9354)
+#   (CVE-2026-99362, fixed in 6.1.192-3, was discharged by the 2026-12-10 re-pin, which ships it.)
 RUN apt-get update && export DEBIAN_FRONTEND=noninteractive \
     && apt-get install -y --no-install-recommends --only-upgrade linux-libc-dev \
     && rm -rf /var/lib/apt/lists/*

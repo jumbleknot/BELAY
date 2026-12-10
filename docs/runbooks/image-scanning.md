@@ -101,10 +101,12 @@ and they move together.
   rebuilt `node:26-bookworm` as `sha256:893ea481…`, with `linux-libc-dev` 6.1.192-2. That fixes CVE-2026-99083, but a
   newer Critical, CVE-2026-99362, is fixed only in 6.1.192-3.
   - The base was re-pinned to `893ea481…` by hand, and the CVE-2026-99083 entry was deleted.
-  - CVE-2026-99362 is allowlisted against the new pin until 2026-12-28.
-  - The `--only-upgrade linux-libc-dev` layer stays. It now carries CVE-2026-99362.
+  - CVE-2026-99362 was allowlisted against that pin. The `--only-upgrade linux-libc-dev` layer stayed, to carry it.
   - A re-pin can clear one advisory and expose the next on the same package. Scan the candidate digest before
     deleting the upgrade layer.
+- **It happened again on 2026-12-10 (run 9354).** The base was re-pinned to `sha256:b355f0cc…`, with `linux-libc-dev`
+  6.1.192-3. That discharged CVE-2026-99362, but CVE-2026-139281 is fixed only in 6.1.194-1.
+  - CVE-2026-139281 is allowlisted against the new pin until 2027-01-09. The upgrade layer now carries it.
 
 ## Not a required check
 
