@@ -13,11 +13,11 @@
 //
 // The verdict functions are PURE (lcov text, a policy, the module list and `today` in, a verdict
 // out), so the rules are unit-tested without running anything.
-import { spawnSync } from 'node:child_process';
 import { existsSync, globSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join, matchesGlob, resolve } from 'node:path';
 import { classifyExpiry, daysUntil, WARNING_WINDOW_DAYS } from './allowlist-expiry.mjs';
 import { isMain } from './lib/is-main.mjs';
+import { runMeasured } from './lib/line-coverage.mjs';
 import { resultsReporterArgs } from './lib/node-test-with-results.mjs';
 
 /** A usage problem (bad arguments, an invalid policy): exit 2. */
@@ -31,7 +31,8 @@ export class CoverageReportError extends Error {
 }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-const POLICY_KEYS = new Set(['version', 'floor', 'include', 'exceptions']);
+const POLICY_KEYS = new Set(['version', 'floor', 'include', 'exceptions', 'changedLines', 'totalFloor', 'reports', 'decisions']);
+const DECISION_KEYS = ['date', 'by', 'field', 'from', 'to', 'reason'];
 const EXCEPTION_KEYS = new Set(['module', 'floor', 'reason', 'addedBy', 'expiry']);
 const MIN_FLOOR = 50;
 
@@ -125,7 +126,18 @@ export function validatePolicy(raw, { modules }) {
     // PERMANENT exception. The date is therefore required and checked here.
     if (typeof e.expiry !== 'string' || !ISO_DATE.test(e.expiry)) bad(`exception for ${e.module}: expiry must be a YYYY-MM-DD date (got ${JSON.stringify(e.expiry)})`);
   }
-  return { version: 1, floor, include: [...include], exceptions: exceptions.map((e) => ({ ...e })) };
+  // The keys scripts/coverage-gate.mjs judges (feature 025). Validated here, because both gates read this file.
+  const { changedLines, totalFloor, reports, decisions } = raw;
+  if (changedLines !== undefined && !(typeof changedLines === 'number' && changedLines >= MIN_FLOOR && changedLines <= 100)) bad(`changedLines must be a number from ${MIN_FLOOR} to 100 (got ${JSON.stringify(changedLines)})`);
+  if (totalFloor !== undefined && !(Number.isInteger(totalFloor) && totalFloor >= floor && totalFloor <= 100)) bad(`totalFloor must be a whole number from the floor of ${floor} to 100 (got ${JSON.stringify(totalFloor)})`);
+  if (reports !== undefined && !(Array.isArray(reports) && reports.length > 0 && reports.every((r) => !blank(r)))) bad('reports must be a non-empty list of lcov paths');
+  if (decisions !== undefined && !Array.isArray(decisions)) bad('decisions must be a list');
+  for (const d of decisions ?? []) {
+    const absent = DECISION_KEYS.filter((k) => d?.[k] === undefined || d[k] === '');
+    if (absent.length) bad(`a decision for ${d?.field ?? '(no field)'} has no ${absent.join(', ')}`);
+  }
+  const gateKeys = Object.fromEntries(Object.entries({ changedLines, totalFloor, reports, decisions }).filter(([, v]) => v !== undefined));
+  return { version: 1, floor, include: [...include], exceptions: exceptions.map((e) => ({ ...e })), ...gateKeys };
 }
 
 /** Every source module the include patterns match ON DISK (not git: an untracked new script counts), sorted. */
@@ -272,6 +284,8 @@ export function coverageSelftest(deps = {}) {
 
 export const POLICY_PATH = 'scripts/coverage-policy.yaml';
 export const REPORT_PATH = 'coverage/scripts.lcov';
+/** The order-independent report coverage-gate.mjs reads (feature 025; see lib/line-coverage.mjs). */
+export const LINES_REPORT_PATH = 'coverage/scripts-lines.lcov';
 const TEST_GLOB = 'scripts/__tests__/*.test.mjs';
 const USAGE = `Usage: check-coverage.mjs --run [--results <file>] | [--policy <file>] [--report <lcov>] | --selftest | --help
   --run              delete the report, run ${TEST_GLOB} under coverage, then gate (scripts:test)
@@ -356,9 +370,7 @@ function runTests({ root, policy, reportPath, results = '' }) {
   const env = { ...process.env };
   for (const k of INHERITED_TEST_RUNNER_VARS) delete env[k];
   const args = buildTestArgs({ policy, reportPath, results: results ? resolve(root, results) : '' });
-  const r = spawnSync(process.execPath, args, { cwd: root, env, stdio: 'inherit' });
-  if (r.error) throw r.error;
-  return r.status ?? 1;
+  return runMeasured({ command: process.execPath, args, include: policy.include, out: LINES_REPORT_PATH, root, env });
 }
 
 export async function main(argv, { root = process.cwd(), today = new Date().toISOString().slice(0, 10) } = {}) {

@@ -27,3 +27,18 @@ include:
   - "scripts/lib/*.mjs"
 
 exceptions: []
+
+# The rest is judged by scripts/coverage-gate.mjs (feature 025), over every report below together.
+# Loosening anything here needs a `decisions` entry in the same PR: {date, by, field, from, to, reason}, append-only.
+
+# Percent of the executable lines a PR adds or modifies that the tests must run.
+changedLines: 80
+
+# The project's figure may not fall below this. Raise it at feature close-out when the gate says a raise is due.
+totalFloor: 89
+
+# The lcov reports that count, one per gating tier. All are required: a missing one fails.
+reports:
+  - "coverage/scripts-lines.lcov"
+
+decisions: []

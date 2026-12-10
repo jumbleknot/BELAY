@@ -4,8 +4,8 @@ title: CI guardrails, the failure digest, and the PR loop
 description: The single guardrails Forgejo Actions workflow required on main — what it runs and how to reproduce it locally, how a failure is read back from the redacted digest and its package bundle with ci-status.mjs, the dedicated repository runner and the one exception to it (the dev-container image job, which never runs pull-request code), the sast job beside guardrails, the report-only registry-retention job, branch protection, the terminal PR loop through forge-pr.mjs, and the rule every new job must follow.
 tags: [ci, forgejo, pull-requests, runbook]
 resource: docs/runbooks/ci.md
-resource-sha256: a3de46c3c8f2a404a5e279194aedb24756d0a06573f2039dc6d0011f64a22076
-timestamp: 2026-12-06T17:38:15.805Z
+resource-sha256: 0f15b228d5a3966bbb79eaacc30424decfa6a089dfa71cf408032fb271700917
+timestamp: 2026-12-10T03:27:16.413Z
 ---
 
 # CI guardrails, the failure digest, and the PR loop
@@ -30,7 +30,8 @@ resource naming, OpenWiki OKF and governance, each after its selftest) and `pnpm
 tests under coverage, then the 70% line-coverage gate, whose verdict is the step's last line), then the `pdlc`
 server's three targets: `pdlc:lint`, `pdlc:test` (unit and contract tests, its own 70% gate) and
 `pdlc:integration` (real git, and BELAY's real Spec Kit scripts under a pinned, checksum-verified `pwsh` that the job
-installs just before it). So **those five commands, run locally, reproduce the required check**. The
+installs just before it), then `node scripts/coverage-gate.mjs --base origin/main` (80% of the lines a PR changes, and
+each project's floor). So **those six commands, run locally in that order, reproduce the required check**. The
 server's live-forge tier, `pdlc:integration-forge`, is operator-run and never in CI. On a push to `main` the three test
 steps also write per-test reports, and a step that can never change the result posts the merged commit's suite
 outcomes on the proposal it completed. A failure-digest step always runs last and never changes the result.

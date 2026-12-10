@@ -12,7 +12,11 @@ VERSION HISTORY:
   one saved-settings file of their own, outside the extension's install folder and private to the
   OS user, encrypted under the OS's user-scoped data protection (Windows DPAPI, CurrentUser); the
   stated exception to Secrets Management and Encryption at Rest for this class (feature 024,
-  ADR-0008) (2026-12-06) [CURRENT]
+  ADR-0008) (2026-12-06)
+- v1.3.0: Code Coverage: the seventy-percent minimum in three quality standards replaced by one
+  Code Coverage Policy for every project, present and future: changed-lines bars, per-project
+  floors, scope by tier (feature 025, adapted from MovieCollectionManager's v2.13.0) (2026-12-10)
+  [CURRENT]
 -->
 
 # BELAY Constitution
@@ -114,6 +118,18 @@ Conditional Access (CA) policies — including network location checks, device c
 **Test Type Integrity (NON-NEGOTIABLE):** A test's classification must match what it actually exercises. Unit tests test a single function or class in isolation — external dependencies (HTTP clients, databases, caches, identity providers) MAY be mocked. Integration tests verify the contract between a component and its real external dependencies — those dependencies MUST NOT be mocked or substituted with in-memory fakes. A test that mocks the dependency it is supposed to integrate with is a unit test, regardless of which directory it lives in or what it is called. E2E tests drive the full application stack through a real UI or API surface — no mocking of any kind is permitted. The AI Assistant must never use HTTP client mocking libraries (e.g., `axios-mock-adapter`, `nock`, `msw` in server mode), in-memory database substitutes, or `jest.mock()` / `mockall` for external service clients in any file under a `tests/integration/` directory. Violations are integration tests in name only and provide false confidence.
 
 **Sanctioned exception — the agent golden tier:** Tests carrying the `golden` pytest marker are **model-decision** tests, not integration tests, and MAY substitute the LLM dimension via the record/replay cassette seam (e.g., `agents/{{orchestration-name}}/src/eval/cassette.py`). They reside physically under `tests/integration/` only because the runner selects by marker (`pytest tests/integration -m golden`); the live-key integration run excludes them with `-m "not golden"`, so the two selectors are complementary and neither tier is diluted. This is the **only** sanctioned substitution anywhere in the repository, and it covers the **LLM dimension only** — every other collaborator (databases, the identity provider, caches, MCP servers, Backend Services and third-party APIs) stays real in every tier. Cassettes are keyed on `sha256(model_id + normalized prompt)` so a prompt or model change produces a loud miss, never a stale pass; a cassette miss MUST fail the run and MUST NOT be converted to a skip. Extending this exception to any other dependency requires a further constitution amendment.
+
+### Code Coverage Policy
+
+The one coverage rule for every project, in every language and layer. A required check on every pull request MUST enforce it, reading only each project's own `coverage-policy.yaml` (features 009 and 025):
+
+- **Changed lines:** in each project a PR touches, at least 80% of the executable lines it adds or changes MUST be run by that project's gated tiers; 50% for shell files, whose only job is wiring (route and layout files, process entry points). A project's shell files are named in its policy, stay measured, and are judged separately from the rest.
+- **Floors and the ratchet:** each project's gated figure (its gated tiers together; a line counts when any of them ran it) MUST NOT fall below its floor, which starts at the project's first measurement, never below 70%. A floor is raised at feature close-out when the check reports `raise due`. Lowering a floor or a bar, measuring less code, naming a file as shell, or changing a tier's status requires a recorded decision in the policy file.
+- **Per-module minimum:** every source module MUST have at least 70% of its lines covered, unless its policy records an expiring exception.
+- **Scope by tier:** a tier is gated only when the same commit always runs the same lines. Unit, contract, integration and golden (replay) tiers are gated. Live-model integration and the blocking web E2E tier are informational. Model-decision E2E, mobile flows, operator-run live tiers and guard tests are not measured.
+- **Aspiration:** 75% for every project's gated figure, reported and never enforced. It is a direction, never a reason to lower a floor.
+- **Informational figures carry no target:** they are measured and shown, and never fail a PR.
+- **No project is exempt:** a new project MUST arrive with its coverage policy, and the check MUST support its language, in the PR that adds it. A missing measurement is a failure, never a pass.
 
 ### Logging & Monitoring
 
@@ -270,7 +286,6 @@ Deviations from this stack require constitution amendment with documented justif
 
 ### Backend Service Quality Standards
 
-- **Code Coverage:** Minimum 70% for new features (measured via coverage tools)
 - **Linting:** All code must pass `cargo clippy` with no warnings
 - **Formatting:** `cargo fmt` enforced in CI/CD
 - **Documentation:** README updated for user-facing changes
@@ -385,7 +400,6 @@ Deviations from this stack require constitution amendment with documented justif
 - **Reliable Teardown:** All E2E write tests must perform teardown in a `afterEach` post-test hook using direct BFF API calls, not UI interactions. API teardown must silently swallow 404s (record already deleted). A cleanup script must exist to delete all test-prefixed data on demand, for recovery after crashed runs.
 - **Test Run Protocol:** The AI Assistant must follow a tiered test execution order: (1) isolated failing test first, (2) affected user-story suite second, (3) full suite only at final validation. Running the full suite after every change is prohibited when a narrower target is available.
 - **Integration Test Real-Dependency Requirement:** Integration tests for BFF modules and API routes MUST run against real instances of all external dependencies (identity provider, session cache, downstream services). Tests that verify state in an external dependency — session TTL, user creation, rate-limit counters — MUST assert against the real dependency directly (e.g., via a direct cache client), not infer correctness from the HTTP response alone. Test data and accounts created during integration test runs MUST be deleted in `afterAll` hooks. Leaked test state in shared infrastructure is a defect. Integration tests MUST use an isolated namespace (key prefix, database index, or dedicated test schema) to avoid colliding with the running development environment.
-- **Code Coverage:** Minimum 70% for new features (measured via coverage tools)
 - **Linting:** All code must pass ESLint with no warnings
 - **Formatting:** Prettier enforced in CI/CD
 - **Documentation:** README updated for user-facing changes
@@ -493,7 +507,6 @@ Deviations from this stack require constitution amendment with documented justif
 - **Test-Driven Development:** TDD and Test Type Integrity (Core Principles) apply in full. Integration tests for agent tools and MCP servers must run against real MCP servers and real Backend Services — mocking the dependency under integration is prohibited.
 - **Test Framework:** `pytest`, executed through Nx targets.
 - **Agent Behaviour Evaluation:** The LangFuse golden-pair regression suite is mandatory and must gate deployment.
-- **Code Coverage:** Minimum 70% for new features.
 - **Linting & Type Checking:** All code must pass `ruff` with no warnings and a static type checker (`mypy` or `pyright`) with no errors.
 - **Formatting:** `ruff format` (or Black) enforced in CI/CD.
 - **Documentation:** README updated for user-facing changes; tool schemas and agent allowlists kept current.
@@ -1044,4 +1057,4 @@ All pull requests and code reviews MUST verify compliance with active principles
 
 Runtime development guidance for AI Assistants is maintained in [AGENTS.md](../../AGENTS.md), which `CLAUDE.md` imports. It is separate from this constitution and must not contradict it.
 
-**Version**: 1.2.0 | **Ratified**: 2026-11-21 | **Last Amended**: 2026-12-06
+**Version**: 1.3.0 | **Ratified**: 2026-11-21 | **Last Amended**: 2026-12-10
