@@ -4,8 +4,8 @@ title: The governing constitution
 description: BELAY's ratified, versioned constitution, derived from MovieCollectionManager's — the non-negotiable principles (AI assistant constraints, security, TDD), the common stack rules (pnpm, Nx, RTK, dependency pinning, documentation and the doc-impact sweep), the per-layer principles a future project inherits, and the amendment process every spec and plan is checked against.
 tags: [constitution, governance, process, spec-kit]
 resource: .specify/memory/constitution.md
-resource-sha256: 1cb4a8358cb3a9773e42ee024a6191fa35caf27d857ccb1486aca9eeffcd24cb
-timestamp: 2026-12-10T03:33:48.701Z
+resource-sha256: 05afc472e1f0a0ce312c13162c12876296d6b952b78eea0dca0db690b20f8612
+timestamp: 2026-12-10T11:49:03.396Z
 ---
 
 # The governing constitution
@@ -13,7 +13,7 @@ timestamp: 2026-12-10T03:33:48.701Z
 `.specify/memory/constitution.md` holds the principles every spec, plan and task list is checked
 against. Every `/speckit-*` command reads it. It was ratified on 2026-11-21 as v1.0.0, derived from
 MovieCollectionManager's constitution v2.11.0, and its version history is at the top of the file.
-It is at **1.3.0** (2026-12-10).
+It is at **1.3.1** (2026-12-10).
 The constitution supersedes every other practice. `AGENTS.md` and this wiki are runtime guidance and
 must never contradict it.
 
