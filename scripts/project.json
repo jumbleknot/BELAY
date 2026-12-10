@@ -29,6 +29,7 @@
           "node scripts/check-sast-findings.mjs --selftest",
           "node scripts/sast-scan.mjs --selftest",
           "node scripts/check-coverage.mjs --selftest",
+          "node scripts/coverage-gate.mjs --selftest",
           "node scripts/image-scan.mjs --selftest",
           "node scripts/check-image-findings.mjs --selftest",
           "node scripts/check-renovate-config.mjs --selftest",
@@ -76,6 +77,7 @@
     },
     "test": {
       "executor": "nx:run-commands",
+      "outputs": ["{workspaceRoot}/coverage/scripts.lcov", "{workspaceRoot}/coverage/scripts-lines.lcov"],
       "options": {
         "cwd": "{workspaceRoot}",
         "command": "node scripts/check-coverage.mjs --run --results \"{args.results}\""

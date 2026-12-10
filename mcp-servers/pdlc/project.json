@@ -21,6 +21,7 @@
     "test": {
       "executor": "nx:run-commands",
       "inputs": ["default", "^default", "{workspaceRoot}/scripts/lib/**/*", "{workspaceRoot}/scripts/__tests__/fixtures/stage-trailer/**/*"],
+      "outputs": ["{workspaceRoot}/coverage/pdlc.lcov", "{workspaceRoot}/coverage/pdlc-lines.lcov"],
       "options": {
         "cwd": "{workspaceRoot}",
         "parallel": false,
@@ -30,7 +31,7 @@
             "forwardAllArgs": false
           },
           {
-            "command": "node scripts/lib/node-test-with-results.mjs \"{args.results}\" --test --experimental-test-coverage \"--test-coverage-include=mcp-servers/pdlc/src/*.mjs\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/pdlc.lcov \"mcp-servers/pdlc/tests/unit/*.test.mjs\"",
+            "command": "node scripts/lib/line-coverage.mjs --policy mcp-servers/pdlc/coverage-policy.yaml --out coverage/pdlc-lines.lcov -- node scripts/lib/node-test-with-results.mjs \"{args.results}\" --test --experimental-test-coverage \"--test-coverage-include=mcp-servers/pdlc/src/*.mjs\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/pdlc.lcov \"mcp-servers/pdlc/tests/unit/*.test.mjs\"",
             "forwardAllArgs": false
           },
           {
@@ -47,10 +48,10 @@
       "executor": "nx:run-commands",
       "options": {
         "cwd": "{workspaceRoot}",
-        "command": "node scripts/lib/node-test-with-results.mjs \"{args.results}\" --test \"mcp-servers/pdlc/tests/integration/*.test.mjs\""
+        "command": "node scripts/lib/line-coverage.mjs --policy mcp-servers/pdlc/coverage-policy.yaml --out coverage/pdlc-integration-lines.lcov -- node scripts/lib/node-test-with-results.mjs \"{args.results}\" --test \"mcp-servers/pdlc/tests/integration/*.test.mjs\""
       },
       "metadata": {
-        "description": "Real git against local bare repositories in a temp folder; no doubles, no forge. Gating in guardrails."
+        "description": "Real git against local bare repositories in a temp folder; no doubles, no forge. Gating in guardrails. Both test targets write the line reports scripts/coverage-gate.mjs reads."
       }
     },
     "integration-forge": {

@@ -3,7 +3,8 @@
 # Read by `node scripts/check-coverage.mjs --policy mcp-servers/pdlc/coverage-policy.yaml`, the gate
 # step of `pdlc:test`. It lives inside the project root so a changed floor invalidates a cached pass.
 # The floor is the constitution's 70% of lines, per module and in total. The shape, and the shape of
-# an exception, are the same as scripts/coverage-policy.yaml.
+# an exception, are the same as scripts/coverage-policy.yaml. The gate step sees pdlc:test's report alone;
+# scripts/coverage-gate.mjs adds pdlc:integration's.
 
 version: 1
 
@@ -13,3 +14,19 @@ include:
   - "mcp-servers/pdlc/src/*.mjs"
 
 exceptions: []
+
+# The rest is judged by scripts/coverage-gate.mjs (feature 025), over every report below together.
+# Loosening anything here needs a `decisions` entry in the same PR: {date, by, field, from, to, reason}, append-only.
+
+# Percent of the executable lines a PR adds or modifies that the tests must run.
+changedLines: 80
+
+# The project's figure may not fall below this. Raise it at feature close-out when the gate says a raise is due.
+totalFloor: 98
+
+# The lcov reports that count, one per gating tier. All are required: a missing one fails.
+reports:
+  - "coverage/pdlc-lines.lcov"
+  - "coverage/pdlc-integration-lines.lcov"
+
+decisions: []

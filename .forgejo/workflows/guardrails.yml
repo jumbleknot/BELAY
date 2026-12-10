@@ -44,8 +44,10 @@ jobs:
     runs-on: belay
     timeout-minutes: 10
     steps:
-      - name: Checkout
+      - name: Checkout (full history, so the coverage gate can find the merge-base)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
       - name: Set up Node (constitution pin)
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
@@ -75,6 +77,22 @@ jobs:
           CI_LOG_STEP
       - name: pdlc server real-git integration (pdlc:integration)
         run: bash scripts/ci-log-step.sh guardrails-pdlc-integration pnpm nx run pdlc:integration --results=target/test-results/pdlc-integration.jsonl
+      # Feature 025: 80% of the executable lines a PR changes must be run by the tests above, and no project may fall
+      # below its recorded floor. It reads the line reports those steps wrote and runs no test. A push to main has no
+      # change to judge, so only the floors are. The event decides the mode, never an empty BASE_REF.
+      - name: Coverage gate (changed lines and per-project floors)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          bash scripts/ci-log-step.sh guardrails-coverage-gate bash -e /dev/stdin <<'CI_LOG_STEP'
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            git fetch --no-tags origin "$BASE_REF"
+            node scripts/coverage-gate.mjs --base "origin/$BASE_REF"
+          else
+            node scripts/coverage-gate.mjs --floors-only
+          fi
+          CI_LOG_STEP
       # Feature 016 (contracts/feature-merged.md, decision M10): on a push to main, the merged commit's suite outcomes
       # (passed, failed, skipped, todo per target) from THIS run's collector reports, as a comment on the proposal the
       # merge completed. No test runs twice. always() + continue-on-error + an unconditional exit 0 in the script: it

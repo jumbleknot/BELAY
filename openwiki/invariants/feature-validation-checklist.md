@@ -25,6 +25,8 @@ whenever its trigger is in the diff, even outside a Spec Kit feature.
       `pnpm nx run pdlc:test` (last line `[coverage] ✅`) and `pnpm nx run pdlc:integration` pass, each with
       skip count 0; CI runs all three. Run `pnpm nx run pdlc:integration-forge` too when the change touches
       the forge or git paths: it is operator-run and never in CI ([the pdlc runbook](../runbooks/pdlc.md)).
+- [ ] **If the diff touches measured code:** after the test targets, `node scripts/coverage-gate.mjs --base origin/main`
+      passes. `git add` new files first, or it cannot see them. If it says `raise due`, raise that `totalFloor` in this PR.
 - [ ] **If the diff touches `.specify/`, `.claude/skills/speckit-*` or `docs/runbooks/spec-kit.md`:**
       `node scripts/check-speckit-overrides.mjs` passes. It also runs inside `scripts:lint`. Run it
       on its own first, because its failure codes name the fix.

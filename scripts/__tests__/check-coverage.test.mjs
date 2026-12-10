@@ -449,3 +449,16 @@ test('016: --results adds the collector pair before the test glob; an empty --re
   assert.ok(withR.includes('--test-reporter-destination=/tmp/r/scripts-test.jsonl'));
   assert.ok(withR.includes('--test-reporter=spec') && withR.includes('--test-reporter=lcov'), 'the existing reporters stay');
 });
+
+// ── the keys coverage-gate.mjs judges (feature 025) ─────────────────────────────────────────────
+
+test('policy: the gate keys are optional, kept when valid, and refused when not', () => {
+  const base = { version: 1, floor: 70, include: ['scripts/*.mjs'], exceptions: [] };
+  const ok = (over) => validatePolicy({ ...base, ...over }, { modules: ['scripts/a.mjs'] });
+  const decision = { date: '2026-12-10', by: 'x', field: 'totalFloor', from: 90, to: 88, reason: 'y' };
+  const keys = { changedLines: 80, totalFloor: 90, reports: ['r.lcov'], decisions: [decision] };
+  assert.deepEqual(ok(keys), { ...base, ...keys });
+  for (const bad of [{ changedLines: 40 }, { changedLines: '80' }, { totalFloor: 69 }, { totalFloor: 90.5 }, { totalFloor: 101 }, { reports: [] }, { reports: [''] }, { decisions: {} }, { decisions: [{ ...decision, reason: '' }] }, { decisions: [null] }]) {
+    assert.throws(() => ok(bad), (e) => e.exitCode === 2, JSON.stringify(bad));
+  }
+});

@@ -617,6 +617,11 @@ costs no new job.
 - **Resolve `--report` paths with `resolve`, not `join`.** An absolute path joined onto the root silently names a file
   that does not exist.
 
+- **Node's lcov lists comment and blank lines, as covered.** Any gate on changed lines must drop them, or a commented
+  untested function passes. `scripts/coverage-gate.mjs` (feature 025: changed lines, floors) does; copy it and
+  `scripts/lib/line-coverage.mjs` (Node's merged lcov flips a few lines from run to run; this does not) with the
+  `changedLines`, `totalFloor`, `reports` and `decisions` keys, and check out full history in CI for the merge-base.
+
 **Check:** `pnpm nx run scripts:test` ends with `[coverage] ✅ N modules ≥ 70% lines`. Delete a test file and confirm
 its module fails the gate.
 

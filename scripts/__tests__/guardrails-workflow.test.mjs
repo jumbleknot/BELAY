@@ -41,8 +41,8 @@ test('steps run in contract order with pinned actions, Node 26 and the Nx target
   const steps = load().jobs.guardrails.steps;
   // Feature 014 added the three pdlc steps (pdlc:lint, pdlc:test, pdlc:integration) after scripts:test.
   // Feature 016 added the pinned pwsh install just before pdlc:integration (research M9), and the outcomes step just
-  // before the digest (decision M10).
-  assert.equal(steps.length, 12, 'the contract defines exactly twelve steps');
+  // before the digest (decision M10). Feature 025 added the coverage gate right after pdlc:integration.
+  assert.equal(steps.length, 13, 'the contract defines exactly thirteen steps');
   assert.equal(steps[0].uses, CHECKOUT);
   assert.equal(steps[1].uses, SETUP_NODE);
   assert.equal(String(steps[1].with['node-version']), NODE_VERSION);
@@ -68,6 +68,20 @@ test('pdlc: the server\'s lint, test and real-git integration run after scripts:
   const pwsh = runs.findIndex((r) => r.startsWith('bash scripts/ci-log-step.sh guardrails-install-pwsh '));
   assert.equal(pwsh, integ - 1, `the pinned pwsh install is the step before pdlc:integration: ${runs.join(' | ')}`);
   assert.ok(integ < steps.length - 1, 'the digest stays the last step');
+});
+
+test('the coverage gate runs right after the last test step, over a full history, on a PR and on a push', () => {
+  const steps = load().jobs.guardrails.steps;
+  assert.equal(steps[0].with?.['fetch-depth'], 0, 'the changed lines are counted from the merge-base');
+  const at = steps.findIndex((st) => /guardrails-coverage-gate/.test(st.run ?? ''));
+  assert.ok(at > 0, 'the coverage gate step is gone: update this guard rather than deleting it');
+  assert.match(steps[at - 1].run, /pdlc:integration/, 'it reads the reports every test step writes');
+  const step = steps[at];
+  assert.equal(step.if, undefined, 'it must never be skippable');
+  assert.equal(step['continue-on-error'], undefined);
+  assert.equal(step.env.BASE_REF, '${{ github.base_ref }}');
+  assert.equal(step.env.EVENT_NAME, '${{ github.event_name }}');
+  assert.match(step.run, /"\$EVENT_NAME" = "pull_request"[\s\S]*coverage-gate\.mjs --base "origin\/\$BASE_REF"[\s\S]*else[\s\S]*coverage-gate\.mjs --floors-only/);
 });
 
 test('pdlc: the live-forge tier is operator-run and never in CI', () => {

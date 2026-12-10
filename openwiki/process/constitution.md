@@ -4,8 +4,8 @@ title: The governing constitution
 description: BELAY's ratified, versioned constitution, derived from MovieCollectionManager's — the non-negotiable principles (AI assistant constraints, security, TDD), the common stack rules (pnpm, Nx, RTK, dependency pinning, documentation and the doc-impact sweep), the per-layer principles a future project inherits, and the amendment process every spec and plan is checked against.
 tags: [constitution, governance, process, spec-kit]
 resource: .specify/memory/constitution.md
-resource-sha256: fe8586ad9e6a5bf68972fb30da1642c66b8c46caf7299bcdd1a1b9379662ced1
-timestamp: 2026-12-06T22:03:13.150Z
+resource-sha256: 1cb4a8358cb3a9773e42ee024a6191fa35caf27d857ccb1486aca9eeffcd24cb
+timestamp: 2026-12-10T03:33:48.701Z
 ---
 
 # The governing constitution
@@ -13,7 +13,7 @@ timestamp: 2026-12-06T22:03:13.150Z
 `.specify/memory/constitution.md` holds the principles every spec, plan and task list is checked
 against. Every `/speckit-*` command reads it. It was ratified on 2026-11-21 as v1.0.0, derived from
 MovieCollectionManager's constitution v2.11.0, and its version history is at the top of the file.
-It is at **1.2.0** (2026-12-06).
+It is at **1.3.0** (2026-12-10).
 The constitution supersedes every other practice. `AGENTS.md` and this wiki are runtime guidance and
 must never contradict it.
 
@@ -26,6 +26,9 @@ must never contradict it.
     transport and infrastructure hardening.
   - **Test-Driven Development** (non-negotiable), with the **TDD Checkpoint Format** and **Test Type
     Integrity**.
+  - **Code Coverage Policy** (1.3.0), one rule for every project, present and future: 80% of changed
+    lines (50% for shell files), a floor per project that only rises, 70% per module, and which tiers count.
+    What the gate cannot enforce yet is in [the unenforced register](../invariants/unenforced-rules.md).
   - **Logging & Monitoring**.
 - **Common technology stack and standards:**
   - pnpm only, with `packageManager` declared once, in the root `package.json` (stated so since 1.1.0;
