@@ -16,6 +16,8 @@ VERSION HISTORY:
 - v1.3.0: Code Coverage: the seventy-percent minimum in three quality standards replaced by one
   Code Coverage Policy for every project, present and future: changed-lines bars, per-project
   floors, scope by tier (feature 025, adapted from MovieCollectionManager's v2.13.0) (2026-12-10)
+- v1.3.1: Node.js named by its major (26 LTS) in the Frontend App stack; the exact release is the
+  repository's pin, which the dependency bot moves (2026-12-10)
   [CURRENT]
 -->
 
@@ -348,7 +350,7 @@ Each Frontend App code must be structured into 6 distinct layers: App-Layer, BFF
 The following technologies MUST be used unless explicitly amended:
 
 - **Framework:** React Native + Expo
-  - **JavaScript Runtime:** Node.js 26 LTS (v26.13.1)
+  - **JavaScript Runtime:** Node.js 26 LTS. The exact release is pinned in the repository, not here, so that a routine update needs no amendment
   - **React Native JS Engine:** Hermes
   - **React Native Architecture:** JavaScript Interface (JSI)
   - **Package Manager:** pnpm
@@ -357,7 +359,7 @@ The following technologies MUST be used unless explicitly amended:
   - **Prod Expo Build:** `eas build`
 - **Monorepo Build Tool Integration:** @nx/expo plugin for Nx
 - **Backend-for-Frontend:** Expo Router API Routes implement BFF and deployed server-side (`app.json` web output `"output": "static"`, with `apiRoutes: true` on the `expo-router` plugin: pages are prerendered at build time, and API routes run in the same Node process)
-  - **BFF API:** Expo Router API Routes deployed in a Node.js Docker container with same version of Node as used by React Native and Expo (`node:26.13.1-alpine3.23`, and install glibc compatibility `RUN apk add --no-cache gcompat`)
+  - **BFF API:** Expo Router API Routes deployed in a Node.js Docker container with same version of Node as used by React Native and Expo (`node:26.x.y-alpine3.23` at the exact pinned release, and install glibc compatibility `RUN apk add --no-cache gcompat`)
   - **BFF Cache:** Session state cached in separate Redis in-memory database Docker container (Docker image `redis:8.6.2-alpine3.23`)
 - **Protected Screens:** Expo Router must be used with protected routes to prevent access of screens that require authentication and authorization
 - **Authentication Library:** Expo AuthSession (expo-auth-session) must be used for implementing authentication
@@ -1057,4 +1059,4 @@ All pull requests and code reviews MUST verify compliance with active principles
 
 Runtime development guidance for AI Assistants is maintained in [AGENTS.md](../../AGENTS.md), which `CLAUDE.md` imports. It is separate from this constitution and must not contradict it.
 
-**Version**: 1.3.0 | **Ratified**: 2026-11-21 | **Last Amended**: 2026-12-10
+**Version**: 1.3.1 | **Ratified**: 2026-11-21 | **Last Amended**: 2026-12-10
