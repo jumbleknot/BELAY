@@ -60,7 +60,7 @@ jobs:
       - name: Set up Node (constitution pin)
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: 26.13.1
+          node-version: 26.14.0
       # Renovate regenerates pnpm-lock.yaml with the pnpm on PATH. Without it the lock-file channel dies
       # silently (rule C5).
       - name: Install pnpm (version from package.json packageManager)

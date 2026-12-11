@@ -51,7 +51,7 @@ jobs:
       - name: Set up Node (constitution pin)
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: 26.13.1
+          node-version: 26.14.0
       - name: Install pnpm (version from package.json packageManager)
         run: bash scripts/ci-log-step.sh guardrails-install-pnpm bash scripts/install-pnpm.sh
       - name: Install workspace dependencies (frozen lockfile)
@@ -148,7 +148,7 @@ jobs:
       - name: Set up Node (constitution pin)
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: 26.13.1
+          node-version: 26.14.0
       - name: Ensure the PR base ref is available for the changed-files diff
         if: ${{ github.event_name == 'pull_request' }}
         env:
