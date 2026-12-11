@@ -184,6 +184,12 @@
       "minimumReleaseAgeBehaviour": "timestamp-optional"
     },
     {
+      "description": "The same for an action's SHA: PR #141 stayed pending nine days after upstream released it. An update that has a timestamp is still aged, and a digest update never merges itself.",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["pinDigest", "digest"],
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
+    },
+    {
       "description": "ghcr.io and quay.io publish no tag timestamps the docker datasource can read.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["/^ghcr\\.io\\//", "/^quay\\.io\\//"],

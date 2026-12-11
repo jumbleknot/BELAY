@@ -23,6 +23,8 @@ were measured in MovieCollectionManager, which runs the same bot.
   cron. MCM lost four weekly windows that way.
 - **Cooling-off**: a release is proposed once it is **3 days** old, or **12 hours** old for a security fix. The worst
   case for a security fix is about 18 hours.
+- **A digest update with no release date skips the cooling-off** (`timestamp-optional`, for Docker images and actions).
+  Renovate would otherwise hold it for ever. It waits for a human merge, so check the new digest then.
 - **Every major** waits for approval on the dashboard. Spec Kit waits for approval on every update.
 - **Lockstep groups** move as one PR each: `node toolchain`, `nx`, `rust toolchain`, `uv` and `spec kit`.
   `check-toolchain-consistency.mjs` runs on every bot PR.
