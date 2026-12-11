@@ -67,7 +67,7 @@ jobs:
       # Pin Node: without this the job runs the host runner's implicit Node, not the repository's.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: 26.13.1
+          node-version: 26.14.0
 
       - name: Decide whether the image inputs changed
         id: gate
