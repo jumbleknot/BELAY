@@ -514,9 +514,11 @@ const RULES = {
       if (missing.length) v.push({ file: 'renovate.json', detail: `lockstep group "${g.groupName}" does not match ${missing.join(', ')}, so a bump would split it` });
     }
     if (starRule(config)?.minimumReleaseAge !== '3 days') v.push({ file: 'renovate.json', detail: 'the routine cooling-off ({ matchPackageNames: ["*"], minimumReleaseAge }) must be "3 days"' });
-    const tsOptional = rules(config).some((r) => (r.matchDatasources ?? []).includes('docker') && ['pinDigest', 'digest'].every((t) => (r.matchUpdateTypes ?? []).includes(t))
-      && r.minimumReleaseAgeBehaviour === 'timestamp-optional');
-    if (!tsOptional) v.push({ file: 'renovate.json', detail: 'docker pinDigest/digest updates need minimumReleaseAgeBehaviour "timestamp-optional", or they stay pending for ever' });
+    for (const [matcher, source] of [['matchDatasources', 'docker'], ['matchManagers', 'github-actions']]) {
+      const tsOptional = rules(config).some((r) => (r[matcher] ?? []).includes(source) && ['pinDigest', 'digest'].every((t) => (r.matchUpdateTypes ?? []).includes(t))
+        && r.minimumReleaseAgeBehaviour === 'timestamp-optional');
+      if (!tsOptional) v.push({ file: 'renovate.json', detail: `${source} pinDigest/digest updates need minimumReleaseAgeBehaviour "timestamp-optional", or they stay pending for ever` });
+    }
     return v;
   },
 
@@ -641,6 +643,7 @@ function selftestFixture() {
         ...(g.groupName === 'spec kit' ? { dependencyDashboardApproval: true, description: 'Why: x. Re-check: y.' } : {}) })),
       { matchDatasources: ['docker'], matchUpdateTypes: ['pinDigest', 'digest'], groupName: 'docker digest pins', prPriority: 2 },
       { matchDatasources: ['docker'], matchUpdateTypes: ['pinDigest', 'digest'], minimumReleaseAgeBehaviour: 'timestamp-optional' },
+      { matchManagers: ['github-actions'], matchUpdateTypes: ['pinDigest', 'digest'], minimumReleaseAgeBehaviour: 'timestamp-optional' },
       { matchUpdateTypes: ['major'], dependencyDashboardApproval: true, description: 'Why: x. Re-check: y.' },
       { matchPackageNames: ['actions/upload-artifact'], allowedVersions: '<4', description: 'Why: x. item #1. Re-check: y.' },
       ...CHECKSUM_PAIRS.map((p) => ({ matchDepNames: [p.depName], postUpgradeTasks: { commands: [`node scripts/refresh-pin-checksum.mjs ${p.pin}`], fileFilters: [p.file] } })),

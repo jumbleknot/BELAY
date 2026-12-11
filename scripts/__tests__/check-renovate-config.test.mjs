@@ -145,6 +145,7 @@ function goodConfig() {
       { matchUpdateTypes: ['major'], dependencyDashboardApproval: true, description: 'Why: every major is toolchain. Re-check: never.' },
       { matchPackageNames: ['actions/upload-artifact'], allowedVersions: '<4',
         description: 'Why: Forgejo rejects v4. Tracked in item #62. Re-check: a Forgejo release with the v4 API.' },
+      { matchManagers: ['github-actions'], matchUpdateTypes: ['pinDigest', 'digest'], minimumReleaseAgeBehaviour: 'timestamp-optional' },
       { matchUpdateTypes: ['patch'], automerge: true, description: 'ADR-0007: a green patch merges itself.' },
     ],
   };
@@ -279,6 +280,11 @@ test('C10 fails a lockstep group that is missing', () => assert.equal(run('C10',
 test('C10 fails a group whose matchers miss a member (nx without @nx/*)', () => assert.equal(run('C10', (c) => { c.config.packageRules[4].matchPackageNames = ['nx']; }).length, 1));
 test('cooling-off fails a routine minimumReleaseAge other than 3 days', () => assert.equal(run('C10', (c) => { c.config.packageRules[0].minimumReleaseAge = '1 day'; }).length, 1));
 test('cooling-off fails docker digest updates without timestamp-optional', () => assert.equal(run('C10', (c) => { c.config.packageRules.splice(9, 1); }).length, 1));
+test('cooling-off fails action digest updates without timestamp-optional', () => {
+  const v = run('C10', (c) => { c.config.packageRules = c.config.packageRules.filter((r) => !r.matchManagers); });
+  assert.equal(v.length, 1);
+  assert.match(v[0].detail, /^github-actions /);
+});
 
 // ── classifyPins and C6 ─────────────────────────────────────────────────────────────────────────
 
