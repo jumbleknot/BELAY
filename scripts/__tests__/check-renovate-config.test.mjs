@@ -9,7 +9,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   RENOVATE_VERSION, detectPins, classifyPins, loadExclusions, checkRules, judgeRun, publishVerdict, cronIntersects,
-  renovateConfigSelftest,
+  renovateConfigSelftest, pinLineDetectors,
 } from '../check-renovate-config.mjs';
 
 const CLI = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'check-renovate-config.mjs');
@@ -92,6 +92,50 @@ test('detectPins reads the Spec Kit version from init-options.json', () => {
 // ── loadExclusions / checkRules scaffold ────────────────────────────────────────────────────────
 
 const EXCL = "- file: 'a.txt'\n  match: 'foo'\n  reason: 'a fixture that tests the rule, not an install'\n  addedBy: 'claude (feature 011)'\n";
+
+// Feature 026 (T010, US1-AC8): C6's per-line detectors, exported so the auto-merge policy's pinOnlyPaths rule judges
+// a diff line with exactly the detectors C6 uses. One list, two readers: the two cannot drift.
+const isPinLine = (file, line) => pinLineDetectors().some((d) => d.match(file, line).length > 0);
+
+test('pinLineDetectors recognises an action SHA line in a workflow', () => {
+  assert.ok(isPinLine('.forgejo/workflows/ci.yml', `      - uses: actions/checkout@${SHA40} # v7`));
+});
+
+test('pinLineDetectors recognises a node-version line in a workflow', () => {
+  assert.ok(isPinLine('.forgejo/workflows/ci.yml', '          node-version: 26.14.0'));
+});
+
+test('pinLineDetectors recognises a FROM …@sha256 line', () => {
+  assert.ok(isPinLine('.devcontainer/toolchain.Dockerfile', `FROM node:26-bookworm@sha256:${SHA64}`));
+});
+
+test('pinLineDetectors recognises a SEMGREP_PIN constant', () => {
+  assert.ok(isPinLine('scripts/sast-scan.mjs', "export const SEMGREP_PIN = '1.186.0';"));
+});
+
+test('pinLineDetectors recognises an ARG …_VERSION line in a Dockerfile', () => {
+  assert.ok(isPinLine('.devcontainer/toolchain.Dockerfile', 'ARG POWERSHELL_VERSION=7.7.0'));
+});
+
+test('pinLineDetectors recognises a versioned installer URL', () => {
+  assert.ok(isPinLine('.forgejo/workflows/ci.yml', '      - run: curl -LsSf https://astral.sh/uv/0.13.9/install.sh | sh'));
+});
+
+test('pinLineDetectors recognises a frozen pin field (version / sha256) in a script', () => {
+  assert.ok(isPinLine('scripts/install-trivy.mjs', "  version: '0.76.2',"));
+  assert.ok(isPinLine('scripts/install-trivy.mjs', `  sha256: '${SHA64}',`));
+});
+
+test('pinLineDetectors rejects an ordinary code line, a run: line and a comment', () => {
+  assert.ok(!isPinLine('scripts/install-trivy.mjs', "const NOT_A_PIN = 'hello';"));
+  assert.ok(!isPinLine('.forgejo/workflows/ci.yml', '      - run: node scripts/check-everything.mjs'));
+  assert.ok(!isPinLine('.forgejo/workflows/ci.yml', `      # - uses: old/action@${SHA40}`));
+  assert.ok(!isPinLine('scripts/install-trivy.mjs', "  version: 'latest',"));
+});
+
+test('pinLineDetectors: a workflow-only detector does not fire outside a workflow', () => {
+  assert.ok(!isPinLine('scripts/tool.mjs', '          node-version: 26.14.0'));
+});
 
 test('loadExclusions parses a valid exclusion list', () => {
   assert.deepEqual(loadExclusions(EXCL), [{ file: 'a.txt', match: 'foo', reason: 'a fixture that tests the rule, not an install', addedBy: 'claude (feature 011)' }]);

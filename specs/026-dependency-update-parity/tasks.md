@@ -30,7 +30,7 @@ description: "Task list for feature 026, dependency update parity"
 
 ## Phase 1: Setup
 
-- [ ] T001 **Doc-impact sweep** (constitution "Documentation"). Run while generating this file, on 2026-12-14.
+- [X] T001 **Doc-impact sweep** (constitution "Documentation"). Run while generating this file, on 2026-12-14.
   - **Command**: `git grep --untracked -n -F "<term>" -- '*.md' ':!specs/' ':!docs/proposals/' ':!docs/decisions/'`
   - **Terms**: `ADR-0007`, `automerge`, `auto-merge`, `platformAutomerge`, `prHourlyLimit`, `push to a bot branch`,
     `merge_when_checks_succeed`, `docker digest pins`, `docker base images`, `main carries an advisory it cannot fix`,
@@ -64,19 +64,22 @@ description: "Task list for feature 026, dependency update parity"
     - [x] `docs/runbooks/renovate.md:64`: "the scheduled auto-merge fires" → T082.
     - [x] No hits for `merge_when_checks_succeed`, `docker digest pins`, `docker base images` or `25 × 11` outside
       specs. The code hits for these are covered by the tasks below.
-- [ ] T002 **Record the test baseline** (feature 016, FR-040). Run this before the first code task:
+- [X] T002 **Record the test baseline** (feature 016, FR-040). Run this before the first code task:
   `node scripts/backlog.mjs record-tests --spec specs/026-dependency-update-parity --point baseline`.
   - Record the count and the commit it prints in this task. It also comments the baseline on proposal #147.
   - On a non-zero exit (3, 4 or 5), record the counts and the exit code here and continue.
-- [ ] T003 Replace the worktree's symlinked `node_modules` with a real install.
+  - **Recorded 2026-12-14**: 2211 test declarations at `0af74b3`, exit 0, posted on proposal #147.
+- [X] T003 Replace the worktree's symlinked `node_modules` with a real install.
   - **Command**: `rm node_modules && CI=true pnpm install --frozen-lockfile` in the worktree.
   - **Why**: any `pnpm nx` target needs a real install (`docs/runbooks/devcontainer.md`).
   - **Done when**: `pnpm nx run scripts:test --output-style=static` passes on the unchanged tree and prints its test
     count.
-- [ ] T004 **Owner gate notice** (FR-044). Copy quickstart §0's six owner steps into the PR description draft as an
+  - **Done 2026-12-14**: `scripts:test` (uncached) → tests 1814, pass 1814, fail 0, skipped 0.
+- [X] T004 **Owner gate notice** (FR-044). Copy quickstart §0's six owner steps into the PR description draft as an
   unchecked list. Code work continues without them. Work **stops and asks** before T092, the first live controller
   pass.
   - **Done when**: the list is in the draft, and each step names who performs it.
+  - **Done 2026-12-14**: the draft is `/home/coder/worktrees/026-dependency-update-parity.pr-draft.md` (untracked).
 
 ---
 
@@ -85,7 +88,7 @@ description: "Task list for feature 026, dependency update parity"
 **Purpose**: the policy loader, the ledger, the shared pin detectors, repeatable flags and the event-scoped check
 verdict. Every story uses them.
 
-- [ ] T005 [P] Test the policy schema and `policyProblems()` in `scripts/__tests__/automerge-policy.test.mjs`.
+- [X] T005 [P] Test the policy schema and `policyProblems()` in `scripts/__tests__/automerge-policy.test.mjs`.
   - **Scenarios covered**: US1-AC3 (`majors` is only `"never"`), US1-AC4 (the self-exclusions are required), US3-AC5
     (`dependencyBot == automerge` is refused). It also covers `automerge == ciDigest`, `dependencyBot == ciDigest`,
     `order` not equal to the `eligible` ids, `lock-file-maintenance` not last, `ledgerItem: 0`, `major` in
@@ -95,7 +98,7 @@ verdict. Every story uses them.
     `automerge`, `ciDigest`).
   - **Verify RED**: `node --test scripts/__tests__/automerge-policy.test.mjs` → fails with
     `ERR_MODULE_NOT_FOUND … scripts/lib/automerge-policy.mjs`.
-- [ ] T006 Create `scripts/schemas/dependency-automerge-policy.schema.json` and `scripts/lib/automerge-policy.mjs`
+- [X] T006 Create `scripts/schemas/dependency-automerge-policy.schema.json` and `scripts/lib/automerge-policy.mjs`
   (`loadPolicy`, `policyProblems`, `orderIndex`), per [contracts/automerge-policy.md](contracts/automerge-policy.md).
   It enforces `data-model.md` Auto-merge policy.`updateTypes` (never `major`), Auto-merge policy.`order` (exactly the
   eligible ids, `lock-file-maintenance` last), Auto-merge policy.`routineCap`, Auto-merge policy.`majors`
@@ -105,13 +108,13 @@ verdict. Every story uses them.
   built-ins; schema validation is a small hand-written checker for the keywords the schema uses.
   - **Prerequisite**: T005 RED.
   - **Verify GREEN**: `node --test scripts/__tests__/automerge-policy.test.mjs` → 0 failures.
-- [ ] T007 Create `.forgejo/dependency-automerge-policy.json` exactly as in
+- [X] T007 Create `.forgejo/dependency-automerge-policy.json` exactly as in
   [contracts/automerge-policy.md](contracts/automerge-policy.md).
   - Leave `accounts.ciDigest`, `ledgerItem` and `dashboardItem` as the placeholders the contract shows. T092 fills
     them after the owner steps.
   - **Done when**: `loadPolicy()` parses the file, and `policyProblems()` reports exactly the placeholder problems
     (`ledgerItem`, `dashboardItem`, `ciDigest`) and nothing else.
-- [ ] T008 [P] Test the ledger in `scripts/__tests__/automerge-ledger.test.mjs`, per
+- [X] T008 [P] Test the ledger in `scripts/__tests__/automerge-ledger.test.mjs`, per
   [contracts/automerge-ledger.md](contracts/automerge-ledger.md).
   - **What it covers**:
     - the `formatRecord`/`parseTrailer` round trip for every kind;
@@ -124,24 +127,26 @@ verdict. Every story uses them.
   - **Scenarios covered**: US8-AC1, US8-AC2, US2-AC6.
   - **Verify RED**: `node --test scripts/__tests__/automerge-ledger.test.mjs` → `ERR_MODULE_NOT_FOUND …
     automerge-ledger.mjs`.
-- [ ] T009 Create `scripts/lib/automerge-ledger.mjs`, ported from MCM:`scripts/lib/automerge-ledger.mjs`, with
+- [X] T009 Create `scripts/lib/automerge-ledger.mjs`, ported from MCM:`scripts/lib/automerge-ledger.mjs`, with
   `deploy` renamed to `main-run` and `missing-record` added. Values follow `data-model.md` Automatic merge record
   (`kind`, `outcome`).
   - **Prerequisite**: T008 RED.
   - **Verify GREEN**: `node --test scripts/__tests__/automerge-ledger.test.mjs` → 0 failures.
-- [ ] T010 [P] Test `pinLineDetectors()` in `scripts/__tests__/check-renovate-config.test.mjs`.
+- [X] T010 [P] Test `pinLineDetectors()` in `scripts/__tests__/check-renovate-config.test.mjs`.
   - **What it covers**: the export exists and recognises an action SHA line, `node-version:`, a `FROM …@sha256:`
     line, `SEMGREP_PIN = '…'`, `ARG POWERSHELL_VERSION=…` and a versioned installer URL. It rejects an ordinary code
     line.
   - **Scenarios covered**: US1-AC8 (pin-group PRs touching workflows and scripts stay eligible).
   - **Verify RED**: `node --test --test-name-pattern "pinLineDetectors" scripts/__tests__/check-renovate-config.test.mjs`
     → fails with `pinLineDetectors is not a function`.
-- [ ] T011 Export the C6 detectors as `pinLineDetectors()` from `scripts/check-renovate-config.mjs`, with no behaviour
+  - **Observed RED**: under ESM the missing export fails at link time: `does not provide an export named
+    'pinLineDetectors'`. Same cause.
+- [X] T011 Export the C6 detectors as `pinLineDetectors()` from `scripts/check-renovate-config.mjs`, with no behaviour
   change to C6.
   - **Prerequisite**: T010 RED.
   - **Verify GREEN**: the T010 command passes 0 failures. `node --test scripts/__tests__/check-renovate-config.test.mjs`
     still passes all 86 earlier tests.
-- [ ] T012 [P] Test repeatable value flags in `scripts/__tests__/argv-contract-values.test.mjs`, next to the existing
+- [X] T012 [P] Test repeatable value flags in `scripts/__tests__/argv-contract-values.test.mjs`, next to the existing
   `partitionArgsWithValues` tests.
   - **Behaviour today**: value-taking flags already exist, but a repeated flag silently keeps the last value
     (`values.set`, `scripts/lib/argv-contract.mjs:134`, `:141`).
@@ -153,14 +158,17 @@ verdict. Every story uses them.
   - **Scenarios covered**: US9-AC1 (a mistyped invocation does nothing).
   - **Verify RED**: `node --test --test-name-pattern "repeat" scripts/__tests__/argv-contract-values.test.mjs` → fails;
     the second value overwrites the first and no error is raised.
-- [ ] T013 Extend `partitionArgsWithValues` in `scripts/lib/argv-contract.mjs` with a `repeatable` list. A repeat of
+- [X] T013 Extend `partitionArgsWithValues` in `scripts/lib/argv-contract.mjs` with a `repeatable` list. A repeat of
   any other value flag is refused.
   - **Prerequisite**: T012 RED.
   - **Before changing the default**: grep every caller of `partitionArgsWithValues`. Confirm that none relies on
     last-wins, and record the callers checked here.
+  - **Callers checked 2026-12-14**: `check-dependency-downgrade.mjs`, `registry-retention.mjs`, `count-repo-metrics.mjs`,
+    `forge-pr.mjs` (merge, wait, dispatch: dispatch already refused a repeated `--input` by hand), `pdlc-release.mjs`
+    and `security-heal.mjs`. No workflow or Nx target repeats a value flag, and all 141 caller tests pass.
   - **Verify GREEN**: `node --test scripts/__tests__/argv-contract-values.test.mjs scripts/__tests__/forge-pr.test.mjs`
     → 0 failures.
-- [ ] T014 [P] Test an event-scoped commit verdict in `scripts/__tests__/ci-status.test.mjs`. The function under test
+- [X] T014 [P] Test an event-scoped commit verdict in `scripts/__tests__/ci-status.test.mjs`. The function under test
   is `checkSha({sha, event, statuses, runs, requiredGlobs})`.
   - **Behaviour**:
     - Code 0 only when every required context for that event is a success.
@@ -170,7 +178,7 @@ verdict. Every story uses them.
   - **Scenarios covered**: US1-AC2, US2-AC3, US2-AC4.
   - **Verify RED**: `node --test --test-name-pattern "checkSha" scripts/__tests__/ci-status.test.mjs` → fails with
     `checkSha is not a function`.
-- [ ] T015 Add and export `checkSha` in `scripts/ci-status.mjs`. Compose the existing `selectEventContexts`,
+- [X] T015 Add and export `checkSha` in `scripts/ci-status.mjs`. Compose the existing `selectEventContexts`,
   `collapseToNewestPerContext`, `resolveRequiredGlobs` and `exitCodeForVerdict`. Do not duplicate them.
   - **Prerequisite**: T014 RED.
   - **Verify GREEN**: the T014 command passes. `node --test scripts/__tests__/ci-status.test.mjs` passes in full.

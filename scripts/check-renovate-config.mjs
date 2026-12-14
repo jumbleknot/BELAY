@@ -84,6 +84,36 @@ const scannable = (f) => !SKIP_PATH.some((re) => re.test(f));
 const shaPairName = new Map(CHECKSUM_PAIRS.map((p) => [p.shaName, p.pin]));
 const derivedPairName = (name) => name.replace(/(_PIN\.sha256|_SHA256)$/, '').toLowerCase().replace(/_/g, '-');
 
+// One detector per pin kind that can be recognised from a single line. `match(file, line)` returns the pins on the
+// line ({kind, name, value}[]), or [] when the line is not one of its kind. C6's inventory (linePins) and the auto-merge
+// policy's pinOnlyPaths rule (feature 026, scripts/lib/automerge-policy.mjs) read this same list, so what counts as a
+// pin line cannot drift between the guard and the merger. `frozenField` is the one contextual detector: C6 applies it
+// only inside a `*_PIN = Object.freeze({ … })` block; a diff line has no such context, so the policy applies it alone.
+const DETECTORS = Object.freeze([
+  { kind: 'action-sha', scope: (f) => WORKFLOW.test(f), find: (raw) => [...raw.matchAll(/\buses:\s*([\w.-]+\/[\w./-]+)@([0-9a-f]{40})\b/g)].map((m) => [m[1], m[2]]) },
+  { kind: 'node-version', scope: (f) => WORKFLOW.test(f), find: (raw) => [...raw.matchAll(/\bnode-version:\s*['"]?(\d+\.\d+\.\d+)['"]?/g)].map((m) => ['node', m[1]]) },
+  { kind: 'image-digest', scope: () => true, find: (raw) => [...raw.matchAll(/([\w./:-]+@sha256:[0-9a-f]{64})/g)].map((d) => [d[1].split('@')[0], d[1]]) },
+  { kind: 'script-frozen-field', frozenField: true, scope: (f) => /\.(m?js|cjs)$/.test(f), find: (raw) => { const m = raw.match(/^\s*(version|sha256):\s*['"]([^'"]+)['"]/); return m && VERSIONISH.test(m[2]) ? [[m[1], m[2]]] : []; } },
+  { kind: 'script-constant', scope: (f) => /\.(m?js|cjs)$/.test(f), find: (raw) => { const m = raw.match(/^\s*(?:export\s+)?const\s+([A-Z][A-Z0-9_]*?(?:_PIN|_VERSION|_TOOLCHAIN|_SHA256))\s*=\s*['"]([^'"]+)['"]/); return m && VERSIONISH.test(m[2]) ? [[m[1], m[2]]] : []; } },
+  { kind: 'dockerfile-arg', scope: (f) => DOCKERFILE(f), find: (raw) => { const m = raw.match(/^\s*ARG\s+([A-Z0-9_]*VERSION)=(\S+)/); return m ? [[m[1], m[2]]] : []; } },
+  { kind: 'installer-url', scope: () => true, find: (raw) => [...raw.matchAll(/https?:\/\/[^\s'"`]*?\/v?(\d+\.\d+\.\d+)\/[^\s'"`]*/g)].map((u) => [u[0], u[1]]) },
+  { kind: 'toolchain-flag', scope: () => true, find: (raw) => { const m = raw.match(/--default-toolchain\s+(\d+\.\d+\.\d+)/); return m ? [['rust', m[1]]] : []; } },
+  { kind: 'init-option', scope: (f) => f.startsWith('.specify/'), find: (raw) => { const m = raw.match(/speckit_version["']?\s*:\s*["']?([^"',\s]+)/); return m ? [['speckit_version', m[1]]] : []; } },
+].map((d) => Object.freeze({
+  kind: d.kind,
+  frozenField: Boolean(d.frozenField),
+  /** The pins on one line of `file`: `{kind, name, value}[]`, empty when it is not a pin line of this kind. */
+  match: (file, raw) => (COMMENT.test(raw) || !d.scope(file) ? [] : d.find(raw).map(([name, value]) => ({ kind: d.kind, name, value }))),
+})));
+
+/**
+ * Rule C6's per-line pin detectors (feature 026, research R2). Each is `{kind, frozenField, match(file, line)}`;
+ * a line is a pin line when some detector's `match` returns a non-empty list.
+ */
+export function pinLineDetectors() {
+  return DETECTORS;
+}
+
 function linePins(file, text) {
   const pins = [];
   const add = (line, kind, name, value, lineText) => {
@@ -91,28 +121,30 @@ function linePins(file, text) {
     if (kind === 'script-constant' && /(_SHA256|\.sha256)$/.test(name)) pin.checksumOf = shaPairName.get(name) ?? derivedPairName(name);
     pins.push(pin);
   };
+  const isJs = /\.(m?js|cjs)$/.test(file);
   let frozen = null; // the *_PIN = Object.freeze({ … }) block we are inside, if any
   text.split('\n').forEach((raw, i) => {
     const n = i + 1;
     if (COMMENT.test(raw)) return;
     let m;
-    if (WORKFLOW.test(file)) {
-      if ((m = raw.match(/\buses:\s*([\w.-]+\/[\w./-]+)@([0-9a-f]{40})\b/))) add(n, 'action-sha', m[1], m[2], raw);
-      if ((m = raw.match(/\bnode-version:\s*['"]?(\d+\.\d+\.\d+)['"]?/))) add(n, 'node-version', 'node', m[1], raw);
-    }
-    for (const d of raw.matchAll(/([\w./:-]+@sha256:[0-9a-f]{64})/g)) add(n, 'image-digest', d[1].split('@')[0], d[1], raw);
-    if (/\.(m?js|cjs)$/.test(file)) {
-      if (frozen && /^\s*\}\)/.test(raw)) frozen = null;
-      if ((m = raw.match(/^\s*(?:export\s+)?const\s+([A-Z][A-Z0-9_]*_PIN)\s*=\s*Object\.freeze\(\{\s*$/))) frozen = m[1];
-      else if (frozen && (m = raw.match(/^\s*(version|sha256):\s*['"]([^'"]+)['"]/))) add(n, 'script-constant', `${frozen}.${m[1]}`, m[2], raw);
-      else if ((m = raw.match(/^\s*(?:export\s+)?const\s+([A-Z][A-Z0-9_]*?(?:_PIN|_VERSION|_TOOLCHAIN|_SHA256))\s*=\s*['"]([^'"]+)['"]/)) && VERSIONISH.test(m[2])) {
-        add(n, 'script-constant', m[1], m[2], raw);
+    if (isJs && frozen && /^\s*\}\)/.test(raw)) frozen = null;
+    const opensFrozen = isJs && (m = raw.match(/^\s*(?:export\s+)?const\s+([A-Z][A-Z0-9_]*_PIN)\s*=\s*Object\.freeze\(\{\s*$/));
+    let frozenFieldHere = false;
+    for (const d of DETECTORS) {
+      if (d.frozenField) {
+        if (frozen && !opensFrozen) {
+          for (const p of d.match(file, raw)) {
+            add(n, 'script-constant', `${frozen}.${p.name}`, p.value, raw);
+            frozenFieldHere = true;
+          }
+        }
+        continue;
       }
+      // The line that opens a frozen block, or one of its field lines, is never also read as a bare constant.
+      if (d.kind === 'script-constant' && (opensFrozen || frozenFieldHere)) continue;
+      for (const p of d.match(file, raw)) add(n, p.kind, p.name, p.value, raw);
     }
-    if (DOCKERFILE(file) && (m = raw.match(/^\s*ARG\s+([A-Z0-9_]*VERSION)=(\S+)/))) add(n, 'dockerfile-arg', m[1], m[2], raw);
-    for (const u of raw.matchAll(/https?:\/\/[^\s'"`]*?\/v?(\d+\.\d+\.\d+)\/[^\s'"`]*/g)) add(n, 'installer-url', u[0], u[1], raw);
-    if ((m = raw.match(/--default-toolchain\s+(\d+\.\d+\.\d+)/))) add(n, 'toolchain-flag', 'rust', m[1], raw);
-    if (file.startsWith('.specify/') && (m = raw.match(/speckit_version["']?\s*:\s*["']?([^"',\s]+)/))) add(n, 'init-option', 'speckit_version', m[1], raw);
+    if (opensFrozen) frozen = m[1];
   });
   return pins;
 }
