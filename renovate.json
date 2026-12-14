@@ -135,7 +135,7 @@
       "description": "The pin group (policy entry pin-group): every action update and every custom tool pin, version or digest, except majors and the lockstep members, which keep their own groups. renovate is left out: its pin lives in scripts/check-renovate-config.mjs, which the policy never merges automatically, so it would make every pin-group PR ineligible (C12). Group rules sit before every hold and approval, so a later hold still wins.",
       "matchManagers": ["github-actions", "custom.regex"],
       "matchUpdateTypes": ["patch", "minor", "digest", "pinDigest", "pin"],
-      "matchDepNames": ["*", "!node", "!nx", "!/^@nx\\//", "!rust", "!astral-sh/uv", "!github/spec-kit", "!renovate"],
+      "matchDepNames": ["!node", "!nx", "!/^@nx\\//", "!rust", "!astral-sh/uv", "!github/spec-kit", "!renovate"],
       "groupName": "pin group",
       "prPriority": 4
     },
@@ -143,7 +143,7 @@
       "description": "The patch-and-minor group (policy entry patch-and-minor): npm patch and minor updates outside the nx lockstep.",
       "matchManagers": ["npm"],
       "matchUpdateTypes": ["patch", "minor"],
-      "matchPackageNames": ["*", "!nx", "!/^@nx\\//"],
+      "matchPackageNames": ["!nx", "!/^@nx\\//"],
       "groupName": "patch and minor",
       "prPriority": 2
     },

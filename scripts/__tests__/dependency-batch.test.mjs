@@ -205,9 +205,11 @@ describe('wait-for-main', () => {
 });
 
 describe('the CLI', () => {
-  const cli = async (argv, w, env = { FORGE_TOKEN: 'read' }) => {
+  // writeToken is always injected: the default reads the machine's git credential store, which a dev container has
+  // and CI does not, so a write command would pass here and fail in CI (PR #149, run 9958).
+  const cli = async (argv, w, env = { FORGE_TOKEN: 'read' }, writeToken = () => 'write') => {
     const lines = [];
-    const code = await run(argv, { env, log: (l) => lines.push(String(l)), makeIo: () => w.io });
+    const code = await run(argv, { env, log: (l) => lines.push(String(l)), makeIo: () => w.io, writeToken });
     return { code, lines, last: lines.at(-1) };
   };
 
@@ -257,6 +259,14 @@ describe('the CLI', () => {
     const code = await run(['select-waiting', '--dry-run'], { env: {}, log: (l) => lines.push(l), makeIo: () => { throw new Error('never built'); } });
     assert.equal(code, 2);
     assert.match(lines.at(-1), /^outcome=auth reason=/);
+  });
+
+  test('a write command with no write credential is an authentication failure: exit 2, nothing merged', async () => {
+    const w = world({ prs: [pr(11, 'renovate/patch-and-minor', sha('a'))], checks: { [sha('a')]: statuses('success') } });
+    const r = await cli(['merge-when-green', '11', '--timeout', '0'], w, { FORGE_TOKEN: 'read' }, () => { throw new Error('no stored credential'); });
+    assert.equal(r.code, 2, r.lines.join('\n'));
+    assert.match(r.last, /^outcome=auth reason=no write credential: no stored credential/);
+    assert.equal(w.merges.length, 0);
   });
 
   test('a token never appears in the output', async () => {

@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -755,3 +755,18 @@ test('health report suffix: stale, missing or unknown fails the verdict, naming 
   }
 });
 test('health report suffix: no-report-yet passes', () => assert.equal(judgeRun([doneRec], { health: 'no-report-yet' }).ok, true));
+
+// PR #149, run 9958: Renovate's own validator (the sast job's `renovate-config-validator --strict`) refuses a
+// match*Names list that mixes "*" or "**" with other patterns ("* matches all patterns"). Nothing local ran that
+// validator, so a rule written as ["*", "!node", …] passed scripts:lint and failed CI. A list of only negations already
+// means "everything except" (namesMatch, Renovate's semantics), so "*" is needed only alone.
+test('the real renovate.json never mixes "*" or "**" with other patterns in a match*Names list', () => {
+  const config = JSON.parse(readFileSync(new URL('../../renovate.json', import.meta.url), 'utf8'));
+  const mixed = [];
+  (config.packageRules ?? []).forEach((r, i) => {
+    for (const [k, v] of Object.entries(r)) {
+      if (/^match\w*Names$/.test(k) && Array.isArray(v) && v.length > 1 && v.some((p) => p === '*' || p === '**')) mixed.push(`packageRules[${i}].${k}`);
+    }
+  });
+  assert.deepEqual(mixed, []);
+});
