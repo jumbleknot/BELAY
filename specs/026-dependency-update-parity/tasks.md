@@ -1101,6 +1101,18 @@ state, the cap, the ignored records and the non-bot work. A healthy week stays a
   - **Story checks**: run quickstart §3.
   - **Done when**: the dry run lists verdicts, no PR still carries a scheduled native merge, and each §3 row's result
     is recorded here.
+  - **Progress (2026-12-14), not done**:
+    - **Dry run**: dispatched on `main` right after the merge as run 9969 (`workflow_dispatch`), which ended with
+      success. The first scheduled pass, run 9970, also ended with success. Ledger #148 has no comments and no state
+      label.
+    - **Run logs**: not readable with an API token on this forge. The job API and the web log route both return 404.
+    - **Cutover**: nothing to do. There was no open PR at the merge, so no native merge was scheduled, and no
+      `security-heal` umbrella issue was open.
+    - **Unmatched**: none, since there was no bot PR to match.
+    - **Still open**: the dry run listed no verdicts, so `belay-automerge`'s read of `/branch_protections`, the
+      runner-cost figure for R17 and the quickstart §3 rows wait for the first bot PR. A failed protections read fails
+      closed, with a `skipped` record on #148.
+  - **Found on the way**: Renovate's hidden-Unicode repository warning on dashboard #64, filed as item #150.
 - [ ] T094 **Live routine window (FR-045, Done when)**: on the first Wednesday after delivery, run quickstart §4.
   Record:
   - the routine PR count;
@@ -1119,11 +1131,18 @@ state, the cap, the ignored records and the non-bot work. A healthy week stays a
   the count, the delta since the merge base, and the exit code here.
   - **Done (2026-12-14)**: 2597 test declarations at 2cba9af; 2211 at the merge base 34866ff (+386); posted on
     proposal #147; exit 0.
-- [ ] T097 **Open the PR** from a real branch (`docs/runbooks/ci.md`):
+- [X] T097 **Open the PR** from a real branch (`docs/runbooks/ci.md`):
   1. `git push origin HEAD:026-dependency-update-parity`
   2. `node scripts/forge-pr.mjs open --head 026-dependency-update-parity --title "feat(026): dependency update parity" --body-file <file>`
   3. `node scripts/ci-status.mjs watch --pr <n>`, until it exits 0. Exit 3 is "still waiting", not a failure.
   4. `node scripts/forge-pr.mjs merge <n> --expect-head <full sha>`
+  - **Done (2026-12-14)**:
+    - The title needed the proposal marker: "feat(026): dependency update parity [Full Feature]".
+    - PR #149's first two heads failed CI, and all three failures were fixed on the branch:
+      - a background security review found the pin-only bypass;
+      - two dependency-batch tests read the machine's git credential, which CI does not have;
+      - Renovate's strict validator refused `"*"` mixed with negations.
+    - It merged at 7a3b7b1, with `guardrails` and `sast` passing, as 0634729. Proposal #147 closed as merged.
 
 ---
 
