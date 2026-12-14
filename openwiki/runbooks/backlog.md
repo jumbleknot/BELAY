@@ -4,8 +4,8 @@ title: The agent-driven backlog (Forgejo Issues)
 description: How the BELAY backlog lives in the repository's own Forgejo tracker and is worked by the assistant through scripts/backlog.mjs and the tasks-to-issues fan-out — the write credential bounded server-side by its scope and client-side by a same-repository guard, the label and milestone conventions, proposals and their stages (draft, ready, spec in progress, ready to plan, in engineering, merged; the stage verb, both pick-ups, and close on merge), the test-count comments, why closure is an explicit act, and the API traps that make a filter fail open.
 tags: [backlog, forgejo, issues, runbook]
 resource: docs/runbooks/backlog.md
-resource-sha256: b69d33e7ae4834da5a94e53e459f0d13c540636e883e39bf5bc3d1d239a56351
-timestamp: 2026-11-30T22:53:40.379Z
+resource-sha256: d689a5e4c54cf9d012325881b4df364b4b2f42ff43fcae08d82adc3dac457b25
+timestamp: 2026-12-14T03:47:06.787Z
 ---
 
 # The agent-driven backlog (Forgejo Issues)

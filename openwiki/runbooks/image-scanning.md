@@ -4,8 +4,8 @@ title: Image CVE scanning — the builder gate and the scheduled sweep
 description: How BELAY scans container images with a pinned, sha256-verified Trivy — the dev-container build scans before push and publishes nothing on a fixable Critical, a Tuesday and Friday sweep covers every third-party image the tree names, the verdict line always counts the images scanned, the sweep/verdict status is the only readable record of a green run, and allowlist entries must be version- or digest-keyed and expiring so a re-pin discharges them.
 tags: [security, trivy, images, cve, ci, runbook]
 resource: docs/runbooks/image-scanning.md
-resource-sha256: fccf4f210810a7716973bfefea919ce28db416629e4aa5ee4cb5dbbdd863a6e5
-timestamp: 2026-12-10T11:03:17.013Z
+resource-sha256: 4299afb18bd968cdd2453f89f32b4435d1475254742fa5d9961a7c65ecb01308
+timestamp: 2026-12-14T03:45:17.784Z
 ---
 
 # Image CVE scanning
@@ -26,7 +26,8 @@ procedure is in [the runbook](../../docs/runbooks/image-scanning.md).
   has no log or artifact endpoint. The `<job>/<label>` name, with no spaces, is what lets `ci-status` find the `sweep`
   job's bundle.
 - **An allowlist key must carry a version or a digest.** A bare name would match every future version and never end.
-  A re-pin makes the entry `UNMATCHED`, which is the discharge.
+  A re-pin makes the entry `UNMATCHED`, which is the discharge, and `check-allowlist-pins.mjs` then fails
+  `scripts:lint` until the entry is deleted or re-keyed (feature 026).
 - **A re-pin can clear one advisory and expose the next on the same package.** The 2026-11-28 base re-pin fixed
   CVE-2026-99083 in `linux-libc-dev` but still carried CVE-2026-99362, which needed a new entry (item #97).
   The 2026-12-10 re-pin did the same with CVE-2026-139281. Scan the candidate digest before deleting a Dockerfile
@@ -39,6 +40,6 @@ procedure is in [the runbook](../../docs/runbooks/image-scanning.md).
   from the release.
 - **Not a required check**: the builder is the hard gate. The soft spot is in the
   [register of unenforced rules](../invariants/unenforced-rules.md).
-- **The dependency bot proposes both re-pins**, the base image and `TRIVY_PIN`. A base re-pin PR must also delete the
-  allowlist entry it discharges, and the Trivy sha256 is re-derived and cross-checked by
+- **The dependency bot proposes both re-pins**, the base image and `TRIVY_PIN`. A base re-pin PR cannot merge until it
+  deletes or re-keys the allowlist entry it discharges, and the Trivy sha256 is re-derived and cross-checked by
   `refresh-pin-checksum.mjs` ([dependency bot](renovate.md)).

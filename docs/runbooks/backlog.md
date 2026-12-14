@@ -75,7 +75,7 @@ not been widened; re-run it if either credential is ever re-minted.
 
 ## Conventions
 
-**Labels** (created once by `setup-labels`, fourteen of them; it creates only the missing ones, so re-run it once
+**Labels** (created once by `setup-labels`, twenty-one of them; it creates only the missing ones, so re-run it once
 after a change adds labels):
 
 | Family | Names |
@@ -84,6 +84,7 @@ after a change adds labels):
 | priority | `priority/p1` `priority/p2` `priority/p3` — exactly one |
 | status | `status/blocked` (the dependency graph is the intended authority — but `ready` skips the graph for a labelled item, so a stale label silently hides it; it warns for an unlabelled item with an open blocker) · `status/needs-spec` (too large to implement directly: it goes through `specs/NNN-*/` spec → plan → tasks first) · `status/bot-managed` (the dependency bot's Dependency Dashboard issue: `ready` never lists it, and prints `(n bot-managed item(s) not listed)` instead; never edit or close it, see [renovate.md](renovate.md#reading-the-dashboard)) · `status/proposal-draft` (a proposal still being shaped: `ready` never lists it, and prints `(n draft proposal(s) not listed)`) · the four spec stages of a proposal (feature 016): `status/spec-in-progress` (its spec is being written and clarified: hidden, `(n spec(s) in progress not listed)`), `status/ready-to-plan` (its spec is approved and published on its feature branch: listed with `branch:` and `spec:`), `status/in-engineering` (planning has started: hidden, `(n item(s) in engineering not listed)`), `status/merged` (its feature branch merged; the issue is closed) |
 | bot PRs | `dependencies` `security` — the dependency bot's pull requests, not backlog labels |
+| automerge | `automerge/paused` `automerge/stopped` — on the dependency auto-merge ledger issue only, where they are the controller's state · `automerge/non-bot-work` — on a bot PR a person has pushed to (feature 026, [renovate.md](renovate.md#pause-and-stop)). Not backlog labels |
 
 The proposal family's names, colours and descriptions are copied from the shared contract
 `mcp-servers/pdlc/contract/proposal-labels.json` (feature 014); a test holds `TAXONOMY` equal to it.

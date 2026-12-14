@@ -1,7 +1,7 @@
 ---
 type: Decision
 title: ADR-0007 — lock-file, patch and security-heal PRs merge themselves when green
-description: The maintainer's 2026-12-06 decision, after a day of newly published advisories reddening an unrelated PR and every open bot PR, that lock-file maintenance, patch updates and a daily security-heal fix PR merge themselves through Forgejo's auto-merge once guardrails and sast pass; the bot rebasing when behind; the heal job reusing the bot's token; and what it supersedes in ADR-0004.
+description: The maintainer's 2026-12-06 decision, after a day of newly published advisories reddening an unrelated PR and every open bot PR, that lock-file maintenance, patch updates and a daily security-heal fix PR merge themselves through Forgejo's auto-merge once guardrails and sast pass; the bot rebasing when behind; the heal job reusing the bot's token; and what it supersedes in ADR-0004. Superseded in part by ADR-0009 (2026-12-14) — the auto-merge controller is now the only merger.
 tags: [decision, adr, renovate, dependencies, supply-chain, automerge]
 resource: docs/decisions/ADR-0007-self-merging-dependency-fixes.md
 resource-sha256: 7d79872d030f5f3b3f5bd572c58b1a7d46ec2fd39e1e304cd04d685d01ea77a3

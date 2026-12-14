@@ -933,11 +933,14 @@ state, the cap, the ignored records and the non-bot work. A healthy week stays a
 
 ## Phase 13: Polish and cross-cutting concerns
 
-- [ ] T081 Raise the evidence floor from 275 to 325, and name the two new bundle-publishing jobs (`dependency-automerge`
+- [X] T081 Raise the evidence floor from 275 to 325, and name the two new bundle-publishing jobs (`dependency-automerge`
   and `advisory-check`), in `infrastructure-as-code/forgejo/registry-retention.yaml`.
   - **Verify RED, then GREEN**: `node --test scripts/__tests__/registry-retention.test.mjs` fails, the floor being
     below runs × jobs, if the jobs are listed first. It passes after the floor is raised.
-- [ ] T082 [P] Rewrite the affected sections of `docs/runbooks/renovate.md` (FR-043). Cover:
+  - **Done in Phase 8**: adding the `advisory-check` failure digest made `registry-retention.test.mjs` fail with
+    "keepNewest 300 is below 325 (25 durations runs × 13 bundle-publishing jobs)". The floor is now 325, and the
+    comment names all 13 jobs. The yaml said 300, not 275, because `dependency-automerge` had been added in Phase 3.
+- [X] T082 [P] Rewrite the affected sections of `docs/runbooks/renovate.md` (FR-043). Cover:
   - **What merges itself, and how**: the policy, the controller, the account, and the order with the lock file last.
   - **Pause and stop**: the ledger labels.
   - **The accounts and their jobs**: the `accounts` table.
@@ -958,7 +961,7 @@ state, the cap, the ignored records and the non-bot work. A healthy week stays a
   - **Line `:64`**: "the scheduled auto-merge fires" becomes the controller merging in order.
   - **Done when**: the T001 hits at `:5-7`, `:20`, `:34`, `:61-68`, `:83`, `:140` and `:279` all state the new
     procedure.
-- [ ] T083 [P] Update `docs/runbooks/ci.md`:
+- [X] T083 [P] Update `docs/runbooks/ci.md`:
   - the security-heal section (`:224`, `:228`): the controller merges it, with one item per advisory;
   - the evidence floor (`:303`): 325 = 25 × 13;
   - the secrets table: add `DEP_AUTOMERGE_TOKEN`, with its account, scopes, the one workflow that uses it and its
@@ -966,13 +969,13 @@ state, the cap, the ignored records and the non-bot work. A healthy week stays a
     schedules its merge;
   - a new section, "The dependency-automerge workflow".
   - **Done when**: those lines are updated and the new section exists.
-- [ ] T084 [P] Update `docs/runbooks/image-scanning.md:69`: a re-pin that strands an allowlist entry now fails
+- [X] T084 [P] Update `docs/runbooks/image-scanning.md:69`: a re-pin that strands an allowlist entry now fails
   `scripts:lint` (`check-allowlist-pins.mjs`) until the entry is deleted or re-keyed.
   - **Done when**: the line describes the gate.
-- [ ] T085 [P] Update `docs/porting/repo-foundation-setup.md:693-700` and `:752`: the tracks, the window and the
+- [X] T085 [P] Update `docs/porting/repo-foundation-setup.md:693-700` and `:752`: the tracks, the window and the
   bot-branch push rule, matching the renovate runbook.
   - **Done when**: no line there states the old tracks or "at most 4, lock files first".
-- [ ] T086 [P] Update two canonical OpenWiki pages (no `resource`):
+- [X] T086 [P] Update two canonical OpenWiki pages (no `resource`):
   - `openwiki/invariants/secrets-management.md`:
     - add a `DEP_AUTOMERGE_TOKEN` row naming `belay-automerge` and its 90-day rotation;
     - rewrite the `RENOVATE_TOKEN` row (`:25`), dropping "schedule its auto-merge";
@@ -984,25 +987,40 @@ state, the cap, the ignored records and the non-bot work. A healthy week stays a
     Name what would close it: a recorded rotation date per token, checked by the weekly report.
   - Run `node scripts/check-openwiki-okf.mjs` and `node scripts/check-openwiki-governance.mjs`.
   - **Done when**: both gates pass, and both pages carry the new rows (`/speckit-analyze` finding D1).
-- [ ] T087 Refresh the OpenWiki summaries of the changed docs in this PR (the `wiki-refresh` skill). Run
+- [X] T087 Refresh the OpenWiki summaries of the changed docs in this PR (the `wiki-refresh` skill). Run
   `node scripts/wiki-refresh.mjs --stale`, then `--diff` and `--record <page>`. The pages are:
   - `openwiki/runbooks/renovate.md`, `ci.md` and `image-scanning.md`, plus `openwiki/runbooks/index.md`;
   - `openwiki/decisions/adr-0004-…` and `adr-0007-…`;
   - a new `openwiki/decisions/adr-0009-…`, with `openwiki/decisions/index.md`.
   - **Done when**: `node scripts/wiki-refresh.mjs --stale` lists nothing, and `node scripts/check-openwiki-okf.mjs`
     passes.
-- [ ] T088 Add the ADR-0009 line to `AGENTS.md`'s Decisions index, and append "superseded in part by ADR-0009" to the
+- [X] T088 Add the ADR-0009 line to `AGENTS.md`'s Decisions index, and append "superseded in part by ADR-0009" to the
   ADR-0007 line (`AGENTS.md:65`).
   - **Done when**: both lines are present, and `node scripts/check-openwiki-governance.mjs` passes.
-- [ ] T089 Check `docs/runbooks/backlog.md` for a label taxonomy list. If it lists labels, add the three `automerge/*`
+  - **Done (2026-12-14)**: both lines were already present from the Phase 3 pull-forward; governance passes. The
+    ADR-0007 page description and its `openwiki/decisions/index.md` entry now also say "superseded in part by ADR-0009".
+- [X] T089 Check `docs/runbooks/backlog.md` for a label taxonomy list. If it lists labels, add the three `automerge/*`
   labels. If not, record "no change: the runbook lists no full taxonomy" here.
   - **Done when**: one of the two is done.
-- [ ] T090 **Close-out re-search**: re-run T001's command for the old identifiers. Every remaining hit in a doc that
+  - **Done (2026-12-14)**: the runbook lists the taxonomy. "fourteen" (already stale) became "twenty-one", matching
+    `TAXONOMY`, and an `automerge` row names the three labels. `openwiki/runbooks/backlog.md` re-recorded.
+- [X] T090 **Close-out re-search**: re-run T001's command for the old identifiers. Every remaining hit in a doc that
   states current procedure is fixed, or justified here: `automerge`, `platformAutomerge`, `push to a bot branch`,
   `lock files first`, `275`, `main carries an advisory it cannot fix`, `Forgejo's auto-merge`, `C1–C11`,
   `schedule its auto-merge`, `scheduled auto-merge`.
   - **Done when**: each hit is listed with its disposition.
-- [ ] T091 Run every check CI runs, from the worktree:
+  - **Done (2026-12-14)**. No hits for `platformAutomerge`, `push to a bot branch`, `lock files first`,
+    `main carries an advisory it cannot fix`, `C1–C11`, `schedule its auto-merge` or `scheduled auto-merge`.
+    - `automerge`: every hit in `AGENTS.md`, `docs/runbooks/{renovate,ci,backlog}.md`,
+      `docs/porting/repo-foundation-setup.md`, `openwiki/runbooks/*` and `openwiki/invariants/secrets-management.md`
+      names the new controller, its account, its secret, its labels or rule C1's "no automerge" — current procedure,
+      kept. `openwiki/decisions/adr-0004-…:16` and `adr-0007-…:35-43` are historical records of those decisions, each
+      under a "Superseded in part" note — kept (an ADR is superseded, never rewritten). `adr-0009-…` describes the new
+      decision — kept.
+    - `275`: only `openwiki/decisions/adr-0007-…:44`, the floor as that decision raised it — historical, kept.
+    - `Forgejo's auto-merge`: `adr-0007-…:4` and `openwiki/decisions/index.md:9` (the ADR-0007 description, now ending
+      "Superseded in part by ADR-0009") and `adr-0009-…:14` (its context: what it replaced) — historical, kept.
+- [X] T091 Run every check CI runs, from the worktree:
   - `pnpm nx run scripts:lint --output-style=static`
   - `pnpm nx run scripts:test --output-style=static`
   - `pnpm nx run pdlc:lint --output-style=static`
@@ -1019,6 +1037,19 @@ state, the cap, the ignored records and the non-bot work. A healthy week stays a
   - `node --test scripts/__tests__/guardrails-workflow.test.mjs` passes with its test file unchanged
     (`git diff origin/main -- scripts/__tests__/guardrails-workflow.test.mjs` prints nothing).
   - **Done when**: all exit 0 with a SKIP count of 0. Record the test count and the coverage figures here.
+  - **Done (2026-12-14)**, all exit 0:
+    - `scripts:lint` passes. Its two "SAST gate FAILED" lines are the gate's own selftest fixtures (a synthetic
+      finding, one entry "added by selftest", expired 2000-01-01).
+    - `scripts:test`: 2227 tests, 2227 pass, 0 fail, **0 skipped**, 0 todo.
+    - `pdlc:lint` passes. `pdlc:test`: 488/488, 0 skipped. `pdlc:integration`: 26/26, 0 skipped.
+    - `check-topology-scrub` and `check-openwiki-okf` (36 concepts) pass. `wiki-refresh --stale` lists nothing.
+    - `scripts:sast` (also run, since the diff adds scripts): 0 blocking findings, 10 non-blocking warnings.
+    - `coverage-gate --base origin/main`: scripts 91.20% of executable lines, pdlc 98.98%; changed lines 2082 of
+      2151 covered (96.8%, floor 80%). `check-coverage`: 76 modules at or above 70%, total 93.93% of lines.
+    - The gate reported "raise due at close-out, totalFloor 89 -> 91". `scripts/coverage-policy.yaml` totalFloor
+      is now 91 (a tightening, so no `decisions` entry is needed). The gate re-passes.
+    - FR-018: `git diff origin/main` of `guardrails.yml` and of `guardrails-workflow.test.mjs` prints nothing. That
+      test passes 18/18, with 0 skipped.
 - [ ] T092 **Owner gate (FR-044): stop and ask the maintainer.** Ask them to complete quickstart §0 steps 1–6:
   - the account;
   - the secret;

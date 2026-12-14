@@ -66,8 +66,10 @@ Each entry needs every field: `image`, `id`, `justification`, `addedBy` and `exp
   `node:latest`) is refused. It would match every future version, so the entry could never end, and it would silently
   suppress every later advisory too.
 - **A re-pin discharges the entry.** Its key no longer matches, the finding blocks again if it is still there, and
-  the gate reports the entry `UNMATCHED`. Re-key or delete it then. When the dependency bot proposes the re-pin, its PR
-  must also delete the entry before it merges ([renovate.md](renovate.md#a-base-image-re-pin-that-discharges-an-allowlist-entry)).
+  the gate reports the entry `UNMATCHED`. Since feature 026, `scripts/check-allowlist-pins.mjs` also fails
+  `scripts:lint` (a required check) on any entry that matches no image pinned in the tree, so the re-pin PR cannot
+  merge, by hand or automatically, until the entry is deleted or re-keyed in it
+  ([renovate.md](renovate.md#a-base-image-re-pin-that-discharges-an-allowlist-entry)).
 - Expiry uses `scripts/allowlist-expiry.mjs`: a warning 14 days ahead, and an expired entry stops suppressing.
 
 ## The pins
