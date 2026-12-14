@@ -5,7 +5,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { loadPolicy, loadSchema, policyProblems, orderIndex, preCheck, eligibility, parseUnifiedDiff, entryFor, updatesHash } from '../lib/automerge-policy.mjs';
+import { loadPolicy, loadSchema, policyProblems, orderIndex, preCheck, eligibility, parseUnifiedDiff, entryFor, updatesHash, RENOVATE_FOOTER } from '../lib/automerge-policy.mjs';
 
 /** A valid policy: the contract's file with its placeholders filled in. Each test breaks one field of a copy. */
 function validPolicy() {
@@ -238,6 +238,31 @@ describe('preCheck', () => {
 
   test('passes a bot PR with the footer on a policy branch', () => {
     assert.equal(preCheck(NPM_PR(), validPolicy()), null);
+  });
+});
+
+describe('look-alikes and renaming (US3)', () => {
+  test('US3-AC1: an owner-authored PR with the bot footer, a renovate/ branch and a valid table is author', () => {
+    const lookAlike = pr('renovate/patch-and-minor', npmTable([['nx', '24.0.6', '24.1.0']]), { author: 'jumbleknot' });
+    assert.ok(RENOVATE_FOOTER.test(lookAlike.body), 'the fixture must carry the footer, or the test proves nothing');
+    assert.equal(preCheck(lookAlike, validPolicy()).reason, 'author');
+    assert.equal(eligibility(lookAlike, LOCK, validPolicy()).reason, 'author');
+  });
+
+  test('US3-AC1: a look-alike on the heal branch with the heal trailer is author', () => {
+    assert.equal(preCheck(pr('security-heal/sca', HEAL_BODY, { author: 'jumbleknot' }), validPolicy()).reason, 'author');
+  });
+
+  test('US3-AC2: a bot-authored PR without the footer is footer', () => {
+    assert.equal(preCheck(pr('renovate/patch-and-minor', '| Package | Change |\n|---|---|\n| nx | `1.0.0` -> `1.0.1` |'), validPolicy()).reason, 'footer');
+  });
+
+  test('US3-AC4: changing accounts.dependencyBot changes the trusted author, and nothing else is needed', () => {
+    const renamed = validPolicy();
+    renamed.accounts.dependencyBot = 'renamed-bot';
+    assert.deepEqual(policyProblems(renamed), [], 'a rename is a one-field change');
+    assert.equal(preCheck(NPM_PR(), renamed).reason, 'author', 'the old login is no longer trusted');
+    assert.equal(preCheck(pr('renovate/patch-and-minor', NPM_PR().body, { author: 'renamed-bot' }), renamed), null);
   });
 });
 

@@ -452,7 +452,7 @@ trusted, with no other edit. The preflight fails on a wrong identity.
 
 ### Tests for User Story 3
 
-- [ ] T037 [P] [US3] Test the look-alike and renaming cases in `scripts/__tests__/automerge-policy.test.mjs`.
+- [X] T037 [P] [US3] Test the look-alike and renaming cases in `scripts/__tests__/automerge-policy.test.mjs`.
   - **Cases**:
     - an owner-authored PR with the bot footer, a `renovate/…` branch and a valid table is `author`;
     - a bot-authored PR without the footer is `footer`;
@@ -460,14 +460,14 @@ trusted, with no other edit. The preflight fails on a wrong identity.
   - **Scenarios covered**: US3-AC1, US3-AC2, US3-AC4.
   - **Verify RED**: a mutation RED. Temporarily change `preCheck` to accept the footer without checking the author,
     and see `author` assertions fail. Revert, and the test passes.
-- [ ] T038 [P] [US3] Test the identity preflight in `scripts/__tests__/check-renovate-config.test.mjs`:
+- [X] T038 [P] [US3] Test the identity preflight in `scripts/__tests__/check-renovate-config.test.mjs`:
   `--preflight` fails with
   `✗ RENOVATE_TOKEN belongs to <login>, not the dependency bot account <name>` when `GET /user` returns another login,
   and passes when it matches. The empty and refused token paths are unchanged.
   - **Scenarios covered**: US3-AC6.
   - **Verify RED**: `node --test --test-name-pattern "preflight" scripts/__tests__/check-renovate-config.test.mjs`
     → fails, because no identity comparison exists.
-- [ ] T039 [P] [US3] Write an account-names guard in `scripts/__tests__/dependency-automerge-policy.guard.test.mjs`. No
+- [X] T039 [P] [US3] Write an account-names guard in `scripts/__tests__/dependency-automerge-policy.guard.test.mjs`. No
   literal `belay-renovate` or `belay-automerge` may appear in `scripts/**/*.mjs` outside the tests, except where the
   policy is read.
   - **Scenarios covered**: US3-AC3.
@@ -475,16 +475,16 @@ trusted, with no other edit. The preflight fails on a wrong identity.
 
 ### Implementation for User Story 3
 
-- [ ] T040 [US3] Read `accounts.dependencyBot` in `check-renovate-config.mjs --preflight`, and compare it with the
+- [X] T040 [US3] Read `accounts.dependencyBot` in `check-renovate-config.mjs --preflight`, and compare it with the
   `GET /user` login.
   - **Prerequisite**: T038 RED.
   - **Verify GREEN**: the T038 command passes.
-- [ ] T041 [US3] Replace `BOT` in `scripts/security-heal.mjs` with `accounts.securityHeal` from the policy. The heal
+- [X] T041 [US3] Replace `BOT` in `scripts/security-heal.mjs` with `accounts.securityHeal` from the policy. The heal
   commit identity is unchanged.
   - **Prerequisite**: T039 RED.
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge-policy.guard.test.mjs
     scripts/__tests__/security-heal.test.mjs` → 0 failures.
-- [ ] T042 [US3] Verify GREEN for T037 and T039, with `preCheck()` in `scripts/lib/automerge-policy.mjs` as T023 left
+- [X] T042 [US3] Verify GREEN for T037 and T039, with `preCheck()` in `scripts/lib/automerge-policy.mjs` as T023 left
   it.
   - **Expected**: no code change. If T037 fails, the author check in T023 was incomplete. Fix it there, and record the
     gap here.

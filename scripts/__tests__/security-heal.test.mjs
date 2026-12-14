@@ -228,6 +228,15 @@ test('publish: commits on the heal branch as the bot, pushes with the token OUT 
   assert.deepEqual(api.calls, ['list', 'create T'], 'feature 026: no merge_when_checks_succeed call; the controller merges');
 });
 
+test('publish: the heal commit is authored by the policy\'s accounts.securityHeal, the same identity as before (T041)', async () => {
+  const { loadPolicy } = await import('../lib/automerge-policy.mjs');
+  const who = loadPolicy().accounts.securityHeal;
+  const git = [];
+  await publish({ title: 'T', body: 'B' }, { env: ENV, api: fakeApi(), git: (cmd, args) => git.push([cmd, ...args].join(' ')), push: () => {}, log: () => {} });
+  const commit = git.find((c) => c.includes(' commit '));
+  assert.ok(commit.includes(`user.name=${who}`) && commit.includes(`user.email=${who}@noreply.invalid`), commit);
+});
+
 test('publish: an open heal PR is updated, not duplicated, and no merge is scheduled on it', async () => {
   const api = fakeApi({ open: { number: 4 }, merge: { ok: false, status: 409 } });
   const r = await publish({ title: 'T', body: 'B' }, { env: ENV, api, git: () => {}, push: () => {}, log: () => {} });

@@ -39,6 +39,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ArgvError, dieOnArgvError, partitionArgsWithValues, wantsHelp } from './lib/argv-contract.mjs';
 import { isMain } from './lib/is-main.mjs';
+import { loadPolicy } from './lib/automerge-policy.mjs';
 import { listAll } from './lib/forge-list.mjs';
 import { applyAllowlist, compareVersions, suggestOverrideFloor } from './check-dependency-downgrade.mjs';
 import { loadAllowlist } from './check-sast-findings.mjs';
@@ -52,7 +53,8 @@ const WORKSPACE_YAML = 'pnpm-workspace.yaml';
 const ROOT_LOCK = 'pnpm-lock.yaml';
 export const HEAL_BRANCH = 'security-heal/sca';
 export const ISSUE_TITLE = 'security-heal: main carries an advisory it cannot fix';
-const BOT = 'belay-renovate';
+/** The account that pushes and commits the heal: `accounts.securityHeal` in the merging policy (feature 026, US3-AC3). */
+const healAccount = () => loadPolicy().accounts.securityHeal;
 /** The trailer that ends the PR body: the controller's footer for the security-heal entry (feature 026). */
 export const HEAL_FOOTER = '<!-- security-heal -->';
 const TAG = '[security-heal]';
@@ -294,7 +296,7 @@ export function forge(env, doFetch = fetch) {
 
 /** Push HEAD to the heal branch as the bot. The token travels in the environment, never in argv. */
 function pushAsBot(token) {
-  const basic = Buffer.from(`${BOT}:${token}`).toString('base64');
+  const basic = Buffer.from(`${healAccount()}:${token}`).toString('base64');
   sh('git', ['push', '--force', 'origin', `HEAD:refs/heads/${HEAL_BRANCH}`], {
     env: { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.extraHeader', GIT_CONFIG_VALUE_0: `Authorization: Basic ${basic}`, GIT_TERMINAL_PROMPT: '0' },
   });
@@ -306,7 +308,8 @@ export async function publish({ title, body }, { env = process.env, api = forge(
   }
   git('git', ['checkout', '-B', HEAL_BRANCH]);
   git('git', ['add', '-u']);
-  git('git', ['-c', `user.name=${BOT}`, '-c', `user.email=${BOT}@noreply.invalid`, 'commit', '-m', `${title}\n\n${body}`]);
+  const who = healAccount();
+  git('git', ['-c', `user.name=${who}`, '-c', `user.email=${who}@noreply.invalid`, 'commit', '-m', `${title}\n\n${body}`]);
   push(env.SECURITY_HEAL_TOKEN);
   const open = await api.openHealPr();
   const pr = open ? open.number : (await api.createPr(title, body)).number;

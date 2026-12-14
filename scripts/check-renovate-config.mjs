@@ -30,6 +30,7 @@ import { parse as parseYaml } from 'yaml';
 import { isMain } from './lib/is-main.mjs';
 import { CHECKSUM_PAIRS } from './refresh-pin-checksum.mjs';
 import { DETECTORS, COMMENT, VERSIONISH, WORKFLOW, DOCKERFILE } from './lib/pin-line-detectors.mjs';
+import { loadPolicy } from './lib/automerge-policy.mjs';
 
 /**
  * The bot's own version: EXACT, and managed by a custom manager in renovate.json, so the bot proposes
@@ -701,18 +702,29 @@ export function renovateConfigSelftest() {
 // Here rather than as `curl -H "Authorization: token $X"` in the workflow, which would put a credential
 // on a process's argv (scripts/check-no-argv-secrets.mjs exists for exactly that).
 
-/** Fail the run by name, before Renovate starts, when its credential is missing or refused (FR-015). */
-export async function preflightToken({ env = process.env, fetch: doFetch = fetch } = {}) {
+/**
+ * Fail the run by name, before Renovate starts, when its credential is missing or refused (FR-015), or when it
+ * belongs to an account other than the dependency bot the merging policy trusts (feature 026, US3-AC6). The expected
+ * login is `accounts.dependencyBot` in .forgejo/dependency-automerge-policy.json, so a rename is one edit there.
+ */
+export async function preflightToken({ env = process.env, fetch: doFetch = fetch, policy } = {}) {
   if (!env.RENOVATE_TOKEN?.trim()) {
     return { ok: false, line: '❌ RENOVATE_TOKEN is empty: add the bot account\'s token as the repository Actions secret RENOVATE_TOKEN (docs/runbooks/renovate.md)' };
   }
   let status;
+  let login;
   try {
     const res = await doFetch(`${env.GITHUB_SERVER_URL}/api/v1/user`, { headers: { Authorization: `token ${env.RENOVATE_TOKEN}` }, signal: AbortSignal.timeout(30_000) });
     status = res.status;
-    if (res.ok) return { ok: true, line: '✅ RENOVATE_TOKEN accepted (GET /api/v1/user → 200)' };
+    if (res.ok) login = String((await res.json())?.login ?? '');
   } catch (e) { return { ok: false, line: `❌ GET /api/v1/user failed before an answer: ${e.message}` }; }
-  return { ok: false, line: `❌ GET /api/v1/user with RENOVATE_TOKEN answered HTTP ${status}: the token is expired, revoked or lacks read:user` };
+  if (login === undefined) return { ok: false, line: `❌ GET /api/v1/user with RENOVATE_TOKEN answered HTTP ${status}: the token is expired, revoked or lacks read:user` };
+  let expected;
+  try {
+    expected = (policy ?? loadPolicy()).accounts?.dependencyBot;
+  } catch (e) { return { ok: false, line: `❌ the dependency bot account could not be read from .forgejo/dependency-automerge-policy.json: ${e.message}` }; }
+  if (!login || login !== expected) return { ok: false, line: `✗ RENOVATE_TOKEN belongs to ${login || '(no login)'}, not the dependency bot account ${expected}` };
+  return { ok: true, line: `✅ RENOVATE_TOKEN accepted (GET /api/v1/user → 200) and belongs to the dependency bot account ${expected}` };
 }
 
 /** On a dispatch, record the RESOLVED mode as renovate/mode: this forge shows no step's resolved expression. */

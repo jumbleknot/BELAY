@@ -67,3 +67,29 @@ test('US1-AC6: no renovate.json rule or block sets automerge: true (the controll
   const config = JSON.parse(readFileSync(resolve(ROOT, 'renovate.json'), 'utf8'));
   assert.deepEqual(automergeSettings(config), []);
 });
+
+// ── T039 (US3-AC3): an account is named in ONE place, the policy. A rename is one edit there; a literal login left in
+//    a script would keep trusting (or acting as) the old account. Tests may name accounts; scripts read the policy. ──
+import { readdirSync } from 'node:fs';
+import { join, relative } from 'node:path';
+
+function scriptFiles(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    if (e.name === '__tests__' || e.name === 'node_modules') return [];
+    const p = join(dir, e.name);
+    return e.isDirectory() ? scriptFiles(p) : e.name.endsWith('.mjs') ? [p] : [];
+  });
+}
+
+test('no script names a policy account literally: every login is read from the policy (US3-AC3)', () => {
+  const ACCOUNT = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+  const names = [...new Set(['belay-renovate', 'belay-automerge', ...Object.values(policy.accounts).filter((v) => ACCOUNT.test(v))])];
+  const quoted = new RegExp(`(['"\`])(${names.map((n) => n.replace(/[.]/g, '\\.')).join('|')})\\1`);
+  const hits = [];
+  for (const f of scriptFiles(join(ROOT, 'scripts'))) {
+    readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
+      if (quoted.test(line)) hits.push(`${relative(ROOT, f)}:${i + 1}: ${line.trim()}`);
+    });
+  }
+  assert.deepEqual(hits, [], `read the login from .forgejo/dependency-automerge-policy.json instead:\n  ${hits.join('\n  ')}`);
+});

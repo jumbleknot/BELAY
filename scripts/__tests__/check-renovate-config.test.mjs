@@ -519,8 +519,36 @@ test('preflight: GET /api/v1/user refused fails with the status, and never print
   assert.equal(calls[0].url, 'https://forge.example/api/v1/user');
   assert.equal(calls[0].init.headers.Authorization, 'token sekrit-123');
 });
-test('preflight: an accepted token passes', async () => {
-  const r = await preflightToken({ env: { ...FENV, RENOVATE_TOKEN: 't' }, fetch: async () => ({ ok: true, status: 200 }) });
+// Feature 026 (US3-AC6): an accepted token must also belong to the dependency bot account the policy names, or
+// the bot's PRs would be opened by an account the controller does not trust (or, worse, by the merging account).
+const userAnswer = (login) => async () => ({ ok: true, status: 200, json: async () => ({ login }) });
+const POLICY_026 = { accounts: { dependencyBot: 'dep-bot', securityHeal: 'dep-bot', automerge: 'merger', ciDigest: 'digest' } };
+
+test('preflight: an accepted token that belongs to the dependency bot account passes', async () => {
+  const r = await preflightToken({ env: { ...FENV, RENOVATE_TOKEN: 't' }, fetch: userAnswer('dep-bot'), policy: POLICY_026 });
+  assert.equal(r.ok, true);
+  assert.match(r.line, /dep-bot/);
+});
+test('preflight: an accepted token that belongs to another account fails, naming both', async () => {
+  const r = await preflightToken({ env: { ...FENV, RENOVATE_TOKEN: 't' }, fetch: userAnswer('merger'), policy: POLICY_026 });
+  assert.equal(r.ok, false);
+  assert.equal(r.line, '✗ RENOVATE_TOKEN belongs to merger, not the dependency bot account dep-bot');
+});
+test('preflight: an accepted token whose answer names no login fails, never passes by default', async () => {
+  const r = await preflightToken({ env: { ...FENV, RENOVATE_TOKEN: 't' }, fetch: async () => ({ ok: true, status: 200, json: async () => ({}) }), policy: POLICY_026 });
+  assert.equal(r.ok, false);
+  assert.match(r.line, /not the dependency bot account dep-bot/);
+});
+test('preflight: an unreadable policy fails, naming the file, never passes', async () => {
+  const policy = { get accounts() { throw new Error('boom'); } };
+  const r = await preflightToken({ env: { ...FENV, RENOVATE_TOKEN: 't' }, fetch: userAnswer('dep-bot'), policy });
+  assert.equal(r.ok, false);
+  assert.match(r.line, /dependency-automerge-policy\.json: boom/);
+});
+test('preflight: with no policy given, the expected account is read from .forgejo/dependency-automerge-policy.json', async () => {
+  const { loadPolicy } = await import('../lib/automerge-policy.mjs');
+  const expected = loadPolicy().accounts.dependencyBot;
+  const r = await preflightToken({ env: { ...FENV, RENOVATE_TOKEN: 't' }, fetch: userAnswer(expected) });
   assert.equal(r.ok, true);
 });
 test('publishMode: posts renovate/mode as DRY RUN or LIVE, with the run token', async () => {
