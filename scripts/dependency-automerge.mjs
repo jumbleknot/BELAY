@@ -32,6 +32,7 @@ import * as ledger from './lib/automerge-ledger.mjs';
 import { eligibility, loadPolicy, loadSchema, orderIndex, parseUnifiedDiff, parseUpdateRows, policyProblems, preCheck, updatesHash } from './lib/automerge-policy.mjs';
 import { mergeWhenGreen, verdictFor } from './dependency-batch.mjs';
 import { recover } from './lib/automerge-recovery.mjs';
+import { reconcileLabel } from './lib/non-bot-work.mjs';
 
 export const ACCEPTED_FLAGS = ['--apply', '--dry-run', '--selftest'];
 export const USAGE = `Usage:
@@ -205,7 +206,22 @@ export const STEPS = {
     return undefined;
   },
 
-  async reconcileNonBotWork() {},
+  /**
+   * Step 5 (research R10, FR-027): reconcile automerge/non-bot-work on every open bot PR from its commits. The label is
+   * the state; the result is also kept on ctx.nonBotWork (by PR number) so step 6 acts on this pass's judgement even in
+   * a dry run, where no label moves.
+   */
+  async reconcileNonBotWork(ctx) {
+    const { io, policy, dryRun, log } = ctx;
+    ctx.nonBotWork = new Map();
+    for (const p of await io.openPrs()) {
+      const author = p.user?.login;
+      if (author !== policy.accounts.dependencyBot && author !== policy.accounts.securityHeal) continue;
+      const r = await reconcileLabel(p, await io.prCommits(p.number), policy.accounts, { ...io, log }, { dryRun });
+      if (r) ctx.nonBotWork.set(p.number, r.nonBotWork);
+    }
+    return undefined;
+  },
 
   /**
    * Step 6 (research R11, R12): retry a measured failure the change did not cause, rebase the next eligible PR in order
@@ -224,7 +240,7 @@ export const STEPS = {
       v: j.v,
       check: { pr: j.p.number, code: j.verdict.code, failed: j.verdict.blocking.map((c) => c.context) },
       updates: j.v.updates ?? updatesFor(j.p),
-      nonBotWork: (j.p.labels ?? []).some((l) => (l?.name ?? l) === ledger.NON_BOT_WORK),
+      nonBotWork: ctx.nonBotWork?.get(j.p.number) ?? (j.p.labels ?? []).some((l) => (l?.name ?? l) === ledger.NON_BOT_WORK),
       behind: j.behind,
     }));
     const rio = {
@@ -556,6 +572,9 @@ export async function selftest({ log = console.log } = {}) {
     postComment: async (_n, b) => { comments.push({ body: b, user: { login: 'merger' } }); },
     openPrs: async () => prs.filter((p) => p.state === 'open'),
     prFiles: async () => [{ path: 'pnpm-lock.yaml', added: ['x'], removed: ['y'] }],
+    prCommits: async () => [{ sha: sha('c'), author: 'bot', committer: 'bot' }],
+    addPrLabel: async () => {},
+    removePrLabel: async () => {},
     getPr: async (n) => prs.find((p) => p.number === n),
     commitStatuses: async () => green,
     requiredGlobs: async () => ['guardrails / guardrails (pull_request)'],

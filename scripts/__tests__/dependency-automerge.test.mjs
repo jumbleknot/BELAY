@@ -743,7 +743,9 @@ describe('recovery', () => {
   });
 
   test('a PR carrying non-bot work is never ticked, however behind or red', async () => {
-    const f = forge({ prs: [pr(11, 'renovate/patch-and-minor', sha('a'), { mergeBase: sha('0'), labels: ['automerge/non-bot-work'] })], checks: { [sha('a')]: GREEN }, dashboard: DASH('renovate/patch-and-minor') });
+    // The label is the state, reconciled from the commits each pass (T070), so the PR carries a person's commit too.
+    const commits = [{ sha: sha('1'), author: BOT, committer: BOT }, { sha: sha('2'), author: OWNER, committer: OWNER }];
+    const f = forge({ prs: [pr(11, 'renovate/patch-and-minor', sha('a'), { mergeBase: sha('0'), labels: ['automerge/non-bot-work'], commits })], checks: { [sha('a')]: GREEN }, dashboard: DASH('renovate/patch-and-minor') });
     await run(f);
     assert.equal(ticked(f, 'renovate/patch-and-minor'), false);
     assert.equal(f.calls.dispatch, 0);
@@ -776,4 +778,87 @@ test('recovery that fails (a dashboard write refused) exits 1 and merges nothing
   assert.equal(await run(f), 1);
   assert.deepEqual(f.calls.merge, []);
   assert.ok(f.logs.some((l) => /recovery failed: PATCH issues\/29 answered 500/.test(l)), f.logs.join('\n'));
+});
+
+// Feature 026 (T067, US7): a bot PR carrying a person's commit is labelled, gets no tick, retry or re-request, is reported
+// as needing a person when behind or conflicting, and still merges when green.
+describe('non-bot work', () => {
+  const NB = 'automerge/non-bot-work';
+  const PERSON = [{ sha: sha('1'), author: BOT, committer: BOT }, { sha: sha('2'), author: OWNER, committer: OWNER }];
+  const DASH = (...branches) => `## Open\n${branches.map((b) => ` - [ ] <!-- rebase-branch=${b} -->${b}`).join('\n')}\n`;
+  const ticked = (f, branch) => new RegExp(`\\[x\\] <!-- rebase-branch=${branch.replace('/', '\\/')} -->`).test(f.dashboard);
+  const TRANSPORT = '[osv-scanner] TRANSPORT/SERVICE ERROR — the advisory service could not be reached, so this is NOT a security finding';
+  const digestFor = (job, head) => ({
+    body: `<!-- ci-digest:job=${job} -->\n### ❌ CI failure — \`guardrails\` / \`${job}\`\n\n| | |\n|---|---|\n| **Commit** | \`${head.slice(0, 8)}\` |\n| **Failing step** | sast-static-scan |\n\n\`\`\`\n${TRANSPORT}\n\`\`\``,
+    user: { login: DIGESTER }, html_url: `https://forge.example/pulls/1#issuecomment-${job}`, created_at: '2026-12-14T10:00:00Z',
+  });
+
+  test('US7-AC1: a person\'s commit on a bot PR adds the label, in every state but off (paused included)', async () => {
+    const f = forge({ labels: [PAUSED], prs: [pr(11, 'renovate/patch-and-minor', sha('a'), { commits: PERSON })], checks: { [sha('a')]: GREEN } });
+    assert.equal(await run(f), 0, f.logs.join('\n'));
+    assert.deepEqual(f.calls.prLabel, [['add', 11, NB]]);
+  });
+
+  test('US7-AC4: the label is removed when no such commit remains', async () => {
+    const f = forge({ prs: [pr(11, 'renovate/patch-and-minor', sha('a'), { labels: [NB] })], checks: { [sha('a')]: PENDING } });
+    await run(f);
+    assert.deepEqual(f.calls.prLabel, [['remove', 11, NB]]);
+  });
+
+  test('US7-AC5: a label removed by hand comes back on the next pass', async () => {
+    const f = forge({ prs: [pr(11, 'renovate/patch-and-minor', sha('a'), { commits: PERSON })], checks: { [sha('a')]: PENDING } });
+    await run(f);
+    f.prs[0].labels = []; // a person removes it
+    await run(f);
+    assert.deepEqual(f.calls.prLabel, [['add', 11, NB], ['add', 11, NB]]);
+  });
+
+  test('a person\'s own PR is never labelled', async () => {
+    const f = forge({ prs: [pr(13, 'fix/thing', sha('a'), { author: OWNER, commits: [{ sha: sha('2'), author: OWNER, committer: OWNER }] })] });
+    await run(f);
+    assert.deepEqual(f.calls.prLabel, []);
+  });
+
+  test('US7-AC2: behind main, it gets no rebase-branch tick, is reported as needing a person, and the next PR is rebased instead', async () => {
+    const f = forge({
+      prs: [pr(11, 'renovate/pin-group', sha('a'), { mergeBase: sha('0'), commits: PERSON, body: digestBody(), files: [{ path: '.forgejo/workflows/ci.yml', added: [`  - uses: actions/setup-node@${sha('8')} # v7`], removed: [`  - uses: actions/setup-node@${sha('6')} # v7`] }] }),
+        pr(12, 'renovate/patch-and-minor', sha('b'), { mergeBase: sha('0') })],
+      checks: { [sha('a')]: GREEN, [sha('b')]: GREEN },
+      dashboard: DASH('renovate/pin-group', 'renovate/patch-and-minor'),
+    });
+    await run(f);
+    assert.equal(ticked(f, 'renovate/pin-group'), false, 'a tick would regenerate the branch and drop the person\'s commit');
+    assert.ok(f.logs.some((l) => /#11: is behind main, and carries non-bot work .* left to a person/.test(l)), f.logs.join('\n'));
+    assert.ok(ticked(f, 'renovate/patch-and-minor'), 'US7-AC6: an unlabelled bot PR that is behind is still rebased');
+    assert.deepEqual(f.calls.merge, []);
+  });
+
+  test('US7-AC2: conflicting, it gets no tick and is reported', async () => {
+    const f = forge({ prs: [pr(11, 'renovate/patch-and-minor', sha('a'), { mergeable: false, commits: PERSON })], checks: { [sha('a')]: GREEN }, dashboard: DASH('renovate/patch-and-minor') });
+    await run(f);
+    assert.equal(ticked(f, 'renovate/patch-and-minor'), false);
+    assert.ok(f.logs.some((l) => /#11: .*carries non-bot work .* left to a person/.test(l)), f.logs.join('\n'));
+  });
+
+  test('red with a measured transient cause, it gets no retry and no dispatch', async () => {
+    const f = forge({ prs: [pr(11, 'renovate/patch-and-minor', sha('a'), { commits: PERSON })], checks: { [sha('a')]: RED }, dashboard: DASH('renovate/patch-and-minor'),
+      prComments: { 11: [digestFor('guardrails', sha('a')), digestFor('sast', sha('a'))] } });
+    await run(f);
+    assert.equal(ticked(f, 'renovate/patch-and-minor'), false);
+    assert.equal(f.calls.dispatch, 0);
+    assert.equal(records(f).filter((r) => r.kind === 'retried').length, 0);
+  });
+
+  test('US7-AC3: green and up to date, it still merges', async () => {
+    const f = forge({ prs: [pr(11, 'renovate/patch-and-minor', sha('a'), { commits: PERSON })], checks: { [sha('a')]: GREEN } });
+    assert.equal(await run(f), 0, f.logs.join('\n'));
+    assert.deepEqual(f.calls.merge, [{ pr: 11, expectHead: sha('a') }]);
+  });
+
+  test('a dry run labels nothing and says what it would do', async () => {
+    const f = forge({ prs: [pr(11, 'renovate/patch-and-minor', sha('a'), { commits: PERSON })], checks: { [sha('a')]: PENDING } });
+    await run(f, { dryRun: true });
+    assert.deepEqual(f.calls.prLabel, []);
+    assert.ok(f.logs.some((l) => /\[dry-run\] would add automerge\/non-bot-work to #11/.test(l)), f.logs.join('\n'));
+  });
 });

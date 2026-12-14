@@ -758,7 +758,7 @@ overrides fail, and checksum coverage matches. In this feature the spec's "repo-
 
 ### Tests for User Story 7
 
-- [ ] T066 [P] [US7] Test `scripts/__tests__/non-bot-work.test.mjs` (`carriesNonBotWork`, `reconcileLabel`).
+- [X] T066 [P] [US7] Test `scripts/__tests__/non-bot-work.test.mjs` (`carriesNonBotWork`, `reconcileLabel`).
   - **Cases**:
     - a non-bot author or committer login counts, and a null login counts as non-bot;
     - all-bot commits give no label;
@@ -767,7 +767,7 @@ overrides fail, and checksum coverage matches. In this feature the spec's "repo-
   - **Fields**: `data-model.md` Bot PR carrying non-bot work.
   - **Scenarios covered**: US7-AC1, US7-AC4, US7-AC5.
   - **Verify RED**: `node --test scripts/__tests__/non-bot-work.test.mjs` → `ERR_MODULE_NOT_FOUND`.
-- [ ] T067 [P] [US7] Test withholding in `scripts/__tests__/dependency-automerge.test.mjs`, with
+- [X] T067 [P] [US7] Test withholding in `scripts/__tests__/dependency-automerge.test.mjs`, with
   `describe('non-bot work')`.
   - **Cases**:
     - a labelled PR that is behind or conflicting gets no `rebase-branch=` tick, no retry and no re-request, and is
@@ -777,7 +777,7 @@ overrides fail, and checksum coverage matches. In this feature the spec's "repo-
   - **Scenarios covered**: US7-AC2, US7-AC3, US7-AC6.
   - **Verify RED**: `node --test --test-name-pattern "non-bot work" scripts/__tests__/dependency-automerge.test.mjs`
     → fails.
-- [ ] T068 [P] [US7] Test in `scripts/__tests__/security-heal.test.mjs` that, when `security-heal/sca`'s existing PR
+- [X] T068 [P] [US7] Test in `scripts/__tests__/security-heal.test.mjs` that, when `security-heal/sca`'s existing PR
   has a commit not by `accounts.securityHeal`:
   - no push happens;
   - the verdict reads `left alone: carries non-bot work`.
@@ -787,14 +787,14 @@ overrides fail, and checksum coverage matches. In this feature the spec's "repo-
 
 ### Implementation for User Story 7
 
-- [ ] T069 [P] [US7] Create `scripts/lib/non-bot-work.mjs`, implementing `data-model.md` Bot PR carrying non-bot work:
+- [X] T069 [P] [US7] Create `scripts/lib/non-bot-work.mjs`, implementing `data-model.md` Bot PR carrying non-bot work:
   an author or committer login other than `accounts.dependencyBot` counts, and so does a null login. The label is the
   state.
   - **Verify GREEN**: the T066 command passes.
-- [ ] T070 [US7] Wire controller step 5 (reconcile labels) in `scripts/dependency-automerge.mjs`, and withhold ticks
+- [X] T070 [US7] Wire controller step 5 (reconcile labels) in `scripts/dependency-automerge.mjs`, and withhold ticks
   in step 6.
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge.test.mjs` → 0 failures.
-- [ ] T071 [US7] Add the non-bot guard before `pushAsBot` in `scripts/security-heal.mjs`.
+- [X] T071 [US7] Add the non-bot guard before `pushAsBot` in `scripts/security-heal.mjs`.
   - **Verify GREEN**: `node --test scripts/__tests__/security-heal.test.mjs` → 0 failures.
 
 **Checkpoint**: the US7 tests pass.

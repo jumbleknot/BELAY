@@ -201,12 +201,13 @@ test('heal: fixes that changed no tracked file fail loudly instead of reporting 
 
 // ── publishing ──────────────────────────────────────────────────────────────────────────────────────
 
-function fakeApi({ open = null, merge = { ok: true, status: 200 }, issues = [] } = {}) {
+function fakeApi({ open = null, merge = { ok: true, status: 200 }, issues = [], commits = null } = {}) {
   const calls = [];
   const created = [];
   return {
     calls,
     openHealPr: async () => { calls.push('list'); return open; },
+    prCommits: async (n) => { calls.push(`commits #${n}`); return commits ?? [{ sha: 'a'.repeat(40), author: HEALER, committer: HEALER }]; },
     createPr: async (title) => { calls.push(`create ${title}`); return { number: 9 }; },
     updatePr: async (n, patch) => { calls.push(`update #${n} ${Object.keys(patch).join(',')}`); },
     scheduleMerge: async (n) => { calls.push(`merge #${n}`); return merge; },
@@ -216,6 +217,7 @@ function fakeApi({ open = null, merge = { ok: true, status: 200 }, issues = [] }
     created,
   };
 }
+const HEALER = (await import('../lib/automerge-policy.mjs')).loadPolicy().accounts.securityHeal;
 const ENV = { SECURITY_HEAL_TOKEN: 'secret-token', CI_DIGEST_TOKEN: 'digest', GITHUB_SERVER_URL: 'https://forge.example', GITHUB_REPOSITORY: 'o/r' };
 
 test('publish: commits on the heal branch as the bot, pushes with the token OUT of argv, opens the PR, and schedules NO merge', async () => {
@@ -243,7 +245,36 @@ test('publish: an open heal PR is updated, not duplicated, and no merge is sched
   const api = fakeApi({ open: { number: 4 }, merge: { ok: false, status: 409 } });
   const r = await publish({ title: 'T', body: 'B' }, { env: ENV, api, git: () => {}, push: () => {}, log: () => {} });
   assert.equal(r.pr, 4);
-  assert.deepEqual(api.calls, ['list', 'update #4 title,body']);
+  assert.deepEqual(api.calls, ['list', 'commits #4', 'update #4 title,body']);
+});
+
+// Feature 026 (T068, US7-AC2, research R10): a person's commit on security-heal/sca is never force-pushed over.
+test('publish: an open heal PR carrying a non-bot commit is left alone: no commit, no push, no update', async () => {
+  const git = [];
+  const pushed = [];
+  const api = fakeApi({ open: { number: 4 }, commits: [{ sha: 'a'.repeat(40), author: HEALER, committer: HEALER }, { sha: 'b'.repeat(40), author: 'a-person', committer: 'a-person' }] });
+  const r = await publish({ title: 'T', body: 'B' }, { env: ENV, api, git: (cmd, args) => git.push([cmd, ...args].join(' ')), push: (t) => pushed.push(t), log: () => {} });
+  assert.deepEqual(r, { pr: 4, leftAlone: true });
+  assert.deepEqual(pushed, [], 'pushAsBot force-pushes, which would drop the person\'s commit');
+  assert.deepEqual(git, [], 'nothing is even committed on the heal branch');
+  assert.deepEqual(api.calls, ['list', 'commits #4']);
+});
+
+test('publish: a null login on the heal PR counts as non-bot work too', async () => {
+  const pushed = [];
+  const api = fakeApi({ open: { number: 4 }, commits: [{ sha: 'a'.repeat(40), author: null, committer: HEALER }] });
+  const r = await publish({ title: 'T', body: 'B' }, { env: ENV, api, git: () => {}, push: (t) => pushed.push(t), log: () => {} });
+  assert.equal(r.leftAlone, true);
+  assert.deepEqual(pushed, []);
+});
+
+test('heal: a heal PR left alone for non-bot work reads "left alone: carries non-bot work", and fails the run', async () => {
+  const w = world({ audits: [natives(CROSS_SPAWN), natives()] });
+  w.deps.publish = async () => ({ pr: 4, leftAlone: true });
+  const r = await heal(w.deps);
+  assert.equal(r.code, 1, r.verdict);
+  assert.match(r.verdict, /left alone: carries non-bot work/);
+  assert.match(r.verdict, /#4/);
 });
 
 test('publish: no auto-merge is asked for, so a forge that would refuse one changes nothing; a missing token stops before any git effect', async () => {

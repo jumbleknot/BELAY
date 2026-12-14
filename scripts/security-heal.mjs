@@ -46,6 +46,7 @@ import { loadAllowlist } from './check-sast-findings.mjs';
 import { inclusiveLowerBound, parseOverrideKey } from './check-override-consistency.mjs';
 import { pnpmAdvisoryId, pnpmFindingLocation } from './sast-scan.mjs';
 import { resolveNames } from './backlog.mjs';
+import { carriesNonBotWork } from './lib/non-bot-work.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const NATIVE = resolve(REPO_ROOT, 'security/sast/reports/pnpm-audit-native.json');
@@ -236,13 +237,18 @@ export async function heal(deps) {
   if (human.length) error(`${TAG} ✗ ${human.length} finding(s) need a human:\n${human.map((h) => `  ${h.location} ${h.id}: ${h.reason}`).join('\n')}`);
 
   let prText = '';
+  let leftAlone = false;
   if (deps.changed()) {
     const ids = [...new Set(found.map((r) => r.id))].filter((id) => !human.some((h) => h.id === id));
     const title = `fix(deps): security heal: ${ids.slice(0, 3).join(', ')}${ids.length > 3 ? ` and ${ids.length - 3} more` : ''}`;
     const body = prBody({ refreshed, floored: floors, runUrl: deps.runUrl });
     if (apply) {
-      const { pr } = await deps.publish({ title, body });
-      prText = `fix PR #${pr} opened, merges itself when green`;
+      const published = await deps.publish({ title, body });
+      const { pr } = published;
+      leftAlone = Boolean(published.leftAlone);
+      prText = leftAlone
+        ? `left alone: carries non-bot work (PR #${pr}); a person finishes it`
+        : `fix PR #${pr} opened, merges itself when green`;
     } else {
       prText = 'dry run: fix made in the working tree, nothing pushed';
       log(`${TAG} ${title}\n${body}`);
@@ -256,6 +262,7 @@ export async function heal(deps) {
   if (!prText) {
     return { code: 1, verdict: `${TAG} ❌ the fixes cleared the audit but changed no tracked file: see the run log` };
   }
+  if (leftAlone) return { code: 1, verdict: `${TAG} ❌ ${found.length} finding(s) not fixed on main; ${prText}` };
   return { code: 0, verdict: `${TAG} ✅ ${found.length} finding(s) fixed; ${prText}` };
 }
 
@@ -296,6 +303,8 @@ export function forge(env, doFetch = fetch) {
   return {
     openHealPr: async () => (await listAll('/pulls?state=open', { fetch: doFetch, token: bot, base }))
       .find((p) => p.head?.ref === HEAL_BRANCH) ?? null,
+    prCommits: async (n) => (await listAll(`/pulls/${n}/commits`, { fetch: doFetch, token: bot, base }))
+      .map((c) => ({ sha: c.sha, author: c.author?.login ?? null, committer: c.committer?.login ?? null })),
     createPr: (title, body) => must('POST', '/pulls', { base: 'main', head: HEAL_BRANCH, title, body }, bot),
     updatePr: (n, patch) => must('PATCH', `/pulls/${n}`, patch, bot),
     openIssues: () => listAll(`/issues?state=open&type=issues&q=${encodeURIComponent('security-heal')}`, { fetch: doFetch, token: issues, base }),
@@ -316,12 +325,18 @@ export async function publish({ title, body }, { env = process.env, api = forge(
   for (const k of ['SECURITY_HEAL_TOKEN', 'GITHUB_SERVER_URL', 'GITHUB_REPOSITORY']) {
     if (!env[k]) throw new Error(`${k} is not set: --apply cannot publish the fix`);
   }
+  // Feature 026 (research R10): a person's commit on the heal branch is never force-pushed over. Read the open PR's
+  // commits first; if any is not by the security-heal account (a null login counts), leave the branch alone.
+  const who = healAccount();
+  const open = await api.openHealPr();
+  if (open && carriesNonBotWork(await api.prCommits(open.number), who)) {
+    log(`${TAG} PR #${open.number} carries a commit not by ${who}: left alone, nothing pushed over it`);
+    return { pr: open.number, leftAlone: true };
+  }
   git('git', ['checkout', '-B', HEAL_BRANCH]);
   git('git', ['add', '-u']);
-  const who = healAccount();
   git('git', ['-c', `user.name=${who}`, '-c', `user.email=${who}@noreply.invalid`, 'commit', '-m', `${title}\n\n${body}`]);
   push(env.SECURITY_HEAL_TOKEN);
-  const open = await api.openHealPr();
   const pr = open ? open.number : (await api.createPr(title, body)).number;
   if (open) await api.updatePr(pr, { title, body });
   // No merge is requested here: the dependency auto-merge controller merges the PR when green (feature 026).
