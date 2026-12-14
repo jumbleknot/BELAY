@@ -27,7 +27,9 @@ were measured in MovieCollectionManager, which runs the same bot.
   case for a security fix is about 18 hours.
 - **A digest update with no release date skips the cooling-off** (`timestamp-optional`, for Docker images and actions).
   Renovate would otherwise hold it for ever. It lands in the **pin group**, which the controller merges only when every
-  changed line is a pin (`pinOnlyPaths`).
+  changed line only changes a pin's value (`pinOnlyPaths`): each added line must replace a removed pin line and match
+  it apart from versions and hashes, so a pin-shaped comment on a new command does not pass. A rename, or a file
+  changed without a line diff, never merges itself.
 - **Every major** waits for approval on the dashboard. Spec Kit waits for approval on every update.
 - **The groups**: one **pin group** (action SHAs, digests and script pins), one **patch and minor** PR for npm, and
   the lockstep groups, one PR each: `node toolchain`, `nx`, `rust toolchain`, `uv` and `spec kit`.

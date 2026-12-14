@@ -4,8 +4,8 @@ title: The dependency bot (Renovate) — what it proposes, when, and how it fail
 description: BELAY's self-hosted Renovate on the belay runner, as the restricted belay-renovate account — it proposes and merges nothing; the dependency auto-merge controller merges one green PR at a time under a written policy, as belay-automerge, recording each merge and stopping when main fails (ADR-0009); a security channel four times a day and a Wednesday window of at most 5 PRs in UTC; every pin managed or excluded, held to rules C1–C12 by check-renovate-config.mjs; version-and-sha256 pairs moved together and verified on every PR; the dashboard kept out of backlog ready; and a run judged from its own log, never its exit code.
 tags: [renovate, dependencies, supply-chain, ci, runbook]
 resource: docs/runbooks/renovate.md
-resource-sha256: 766b7386f4a216778905f237f565e88e57278232c08eb9b46affa14c51b7e155
-timestamp: 2026-12-14T03:44:53.897Z
+resource-sha256: ae6e5d2bb463eed46f7710d9af2e3652961a0f72785be2a3e4295e77e9442938
+timestamp: 2026-12-14T04:59:18.680Z
 ---
 
 # The dependency bot (Renovate)

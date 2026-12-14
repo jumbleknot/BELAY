@@ -49,10 +49,15 @@ controller does nothing until it is set.
 
 ## Path rules, applied to the PR's changed files in this order
 
+0. **Any renamed file, or any file changed without a line diff** (binary, mode or rename only), gives `path`.
+   Renovate and the heal never rename, and a change with no lines would pass the line rules unjudged.
 1. **Any file matching `neverAutomerge`** gives `never-automerge`. A file that also matches `deletionOnlyPaths` is
    exempt here, which is how `security/images/allowlist.yaml` passes, and goes on to rule 3.
 2. **A file matching `pinOnlyPaths`**: every added or removed line must be recognised by `pinLineDetectors()`, the
-   detectors exported from `check-renovate-config.mjs` and shared with rule C6. Otherwise `pin-only`.
+   detectors exported from `check-renovate-config.mjs` and shared with rule C6. A detector matches a pin-shaped
+   substring, so that alone is not enough (security review of PR #149): the added and removed lines must also pair
+   one for one, and each added line must equal its removed partner once 40- and 64-hex hashes and dotted versions
+   are masked. Only a pin's value changes. Otherwise `pin-only`.
 3. **A file matching `deletionOnlyPaths`**: every changed line must be a removal. Otherwise `deletion-only`.
 4. **Any other file** must match `allowedPaths`. Otherwise `path`.
 

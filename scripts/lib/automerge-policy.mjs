@@ -231,6 +231,7 @@ export function parseUnifiedDiff(text) {
     if (line.startsWith('diff --git ')) {
       const m = /^diff --git a\/(.+?) b\/(.+)$/.exec(line);
       cur = { path: m ? m[2] : line.slice(11), added: [], removed: [] };
+      if (m && m[1] !== m[2]) cur.from = m[1];
       files.push(cur);
       inHunk = false;
       oldPath = m ? m[1] : null;
@@ -255,6 +256,21 @@ export function parseUnifiedDiff(text) {
 
 const no = (reason, detail) => ({ eligible: false, reason, detail });
 const isPinLine = (path, line) => DETECTORS.some((d) => d.match(path, line).length > 0);
+
+/**
+ * A line with its pin values masked: 40- and 64-hex hashes, and dotted versions (with any pre-release suffix). A
+ * detector matches a pin-SHAPED SUBSTRING, so "contains a pin" can never mean "is only a pin change" (security
+ * review of PR #149). In a pin-only file each added line must equal its removed counterpart once masked.
+ */
+const maskPins = (line) => line.replace(/\b[0-9a-f]{64}\b|\b[0-9a-f]{40}\b/g, '<hash>').replace(/\bv?\d+(?:\.\d+)+(?:[-+][\w.]+)?\b/g, '<version>');
+
+/** The first changed line of a pin-only file that is not a pin VALUE change, or undefined when every line is one. */
+function nonPinChange(f) {
+  const lone = [...f.added, ...f.removed].find((l) => !isPinLine(f.path, l));
+  if (lone !== undefined) return lone;
+  if (f.added.length !== f.removed.length) return f.added.length > f.removed.length ? f.added[f.removed.length] : f.removed[f.added.length];
+  return f.added.find((l, i) => maskPins(l) !== maskPins(f.removed[i]));
+}
 
 /**
  * The checks that need no diff: `draft`, `author`, `footer` (and `unmatched` for a branch no entry names). Returns
@@ -283,10 +299,14 @@ function pathProblem(files, policy) {
   if (!files.length) return no('path', 'the PR changes no file');
   const any = (globs, path) => (globs ?? []).some((g) => globMatch(g, path));
   for (const f of files) {
+    // Renovate and the heal never rename, and every change they make has lines: a rename would move a file out of a
+    // guarded path, and a binary or mode-only change would pass the line rules with nothing to judge.
+    if (f.from !== undefined) return no('path', `renames ${f.from} to ${f.path}`);
+    if (!f.added.length && !f.removed.length) return no('path', `changes ${f.path} without a line diff (binary, mode or rename)`);
     const deletionOnly = any(policy.deletionOnlyPaths, f.path);
     if (any(policy.neverAutomerge, f.path) && !deletionOnly) return no('never-automerge', `changes ${f.path}, which only a person may merge`);
     if (any(policy.pinOnlyPaths, f.path)) {
-      const other = [...f.added, ...f.removed].find((l) => !isPinLine(f.path, l));
+      const other = nonPinChange(f);
       if (other !== undefined) return no('pin-only', `${f.path} changes a line that is not a pin: ${JSON.stringify(other.trim().slice(0, 120))}`);
       continue;
     }
