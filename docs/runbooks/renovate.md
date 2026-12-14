@@ -202,19 +202,35 @@ ready` hides it. The job creates it if it is missing, with this description (kep
 `scripts/renovate-health.mjs`):
 
 > The dependency bot's weekly health report (feature 012). `.forgejo/workflows/renovate-health.yml` posts one comment
-> here every Wednesday after the routine window: one line when healthy, one line per finding otherwise.
+> here every Wednesday after the routine window: four short lines when healthy, one line per finding otherwise.
 >
 > **A week with no comment means the health job itself stopped.** The bot's own run checks this, and fails its
 > `renovate/verdict` when the newest report is more than 8 days old. See docs/runbooks/renovate.md, "The health loop".
 >
 > Never close or relabel this issue: it is bot-managed, and `backlog.mjs ready` deliberately hides it.
 
-**Reading a report.** A healthy week is one line:
-`✅ <date> healthy: dashboard 0 problems · N bot branches active · M/6 open PRs, none blocked · lock file <state>`.
-Otherwise there is a header and one line per finding:
+**Reading a report.** A healthy week is four lines (feature 026, contracts/weekly-report.md):
+
+```text
+✅ <date> healthy: dashboard 0 problems · N bot branches active · M/7 open PRs, none blocked · lock file <state> · merging running, K merged (all main runs passed) · routine R/5 · waiting W (−2)
+Ignored for who posted them this week: none
+Bot pull requests carrying non-bot work: none
+<!-- renovate-health: waiting=W routine=R -->
+```
+
+The trailer is what the next report reads its waiting trend from, and only from a report `accounts.ciDigest` posted.
+Otherwise there is a header and one line per finding, in this order: shared failure, waiting, the advisory check,
+the merging state, each automatic merge, routine against the cap, then the findings below. The two always-present
+lines and the trailer follow.
 
 | Finding | What it means | What to do |
 | --- | --- | --- |
+| `shared failure: N of M bot PRs fail <context> (since <date>)` | most bot PRs fail the same required check, so the cause is on `main` or in a shared service, not in the updates | fix it on `main`; the controller re-requests the PRs once the context passes there |
+| `waiting: N updates (+k since <date>)` | how many updates wait on the bot's own limits (Rate-Limited, Awaiting Schedule), against last week | a rising count means the cap or the schedule is too tight; `dependency-batch.mjs select-waiting` ticks them by hand |
+| `advisory check before the window: failed (n findings)` or `not available` | the repo-wide audit before the bot ran found advisories, or did not run; absent is never a pass | read the `advisory-check` job of the last `renovate` run; `security-heal` files one item per unfixable advisory |
+| `merging paused/stopped/off for <duration> (<reason>)` | the auto-merge controller is not merging | paused: a person removes `automerge/paused`. stopped: fix `main`; a passing run clears it. off: the ledger issue is closed |
+| `merged #n <entry> → main run failed` | an automatic merge broke `main` | the controller has already stopped; fix `main` |
+| `routine N/5 · exceeded: …` | more routine PRs are open than the cap | an older window's PR is still open; merge or close it the normal way |
 | `dashboard problem: WARN…/ERROR…` | the bot logged a repository problem, such as a refused lookup or a manager that died | read the dashboard's "Repository problems", and fix the cause (a missing toolchain, a token scope, a registry) |
 | `empty: renovate/x (PR #n adds nothing to main)` | a merged bot branch was reused, and the PR is empty | merge-close it the normal way, and check the head branch is deleted (the reaper does this daily) |
 | `stale: renovate/x` | a merged bot branch with no PR survives, and the bot will reuse it | let the reaper delete it, or dispatch the reaper with `apply` |

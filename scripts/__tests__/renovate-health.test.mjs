@@ -1,5 +1,5 @@
 // renovate-health.mjs (feature 012, US1, research R4-R6): the weekly report whose silence is the alarm.
-import { test } from 'node:test';
+import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -25,17 +25,25 @@ test('classifyBranch: unanswerable ancestry is unknown', () => assert.equal(clas
 
 const facts = (over = {}) => ({ dashboardFound: true, problems: [], protectionsReadable: true, trackingClosed: false,
   branches: [{ name: 'renovate/a', sha: 'a'.repeat(40), class: 'active', pr: { number: 5 } }], blocked: [], openBotPrs: 1, prLimit: 6,
-  lockfile: { state: 'unaided', ok: true, line: 'lock file unaided' }, ignored: [], ...over });
+  lockfile: { state: 'unaided', ok: true, line: 'lock file unaided' }, ignored: [],
+  // Feature 026 (contracts/weekly-report.md): the week's story.
+  shared: [], waiting: 3, previousWaiting: { value: 5, date: '2026-11-18' }, advisory: { state: 'success', findings: 0 },
+  merging: { state: 'running', since: null, reason: null }, merges: [], routine: { n: 4, cap: 5, branches: [] }, nonBotWork: [], ...over });
 
-test('buildReport: all clear is one line, with the marker, the date and what it checked', () => {
+// Feature 026 (FR-040): the premise changed from one line to at most four: the header, the two always-present
+// sections, and the trailer the next report reads its trend from.
+test('buildReport: all clear is a header line, the two always-present sections and the trailer', () => {
   const r = buildReport(facts(), NOW);
   assert.equal(r.healthy, true);
-  assert.equal(r.body.split('\n').length, 1);
-  // Feature 026 (US8-AC5): the healthy line also says, explicitly, that no record was ignored.
-  assert.equal(r.body, `${MARKER} ✅ 2026-11-25 healthy: dashboard 0 problems · 1 bot branches active · 1/6 open PRs, none blocked · lock file unaided · ignored records: none`);
+  assert.deepEqual(r.body.split('\n'), [
+    `${MARKER} ✅ 2026-11-25 healthy: dashboard 0 problems · 1 bot branches active · 1/6 open PRs, none blocked · lock file unaided · merging running, 0 merged · routine 4/5 · waiting 3 (−2)`,
+    'Ignored for who posted them this week: none',
+    'Bot pull requests carrying non-bot work: none',
+    '<!-- renovate-health: waiting=3 routine=4 -->',
+  ]);
 });
 test('buildReport: without a lock-file verdict the healthy line says "not checked"', () => {
-  assert.match(buildReport(facts({ lockfile: null }), NOW).body, /lock file not checked · ignored records: none$/);
+  assert.match(buildReport(facts({ lockfile: null }), NOW).body.split('\n')[0], /lock file not checked · /);
 });
 for (const [name, over, want] of [
   ['a dashboard problem', { problems: ['WARN: x'] }, /dashboard problem: WARN: x/],
@@ -47,8 +55,6 @@ for (const [name, over, want] of [
   ['a missing dashboard', { dashboardFound: false }, /dashboard not found/],
   ['unreadable protection', { protectionsReadable: false }, /branch protection unreadable/],
   ['a closed tracking issue', { trackingClosed: true }, /tracking issue was closed/],
-  ['an ignored record (US8-AC5)', { ignored: [{ source: 'ledger', kind: 'merged', author: 'mallory', url: 'https://forge.example/i/1#c-1' }, { source: 'ci-digest', kind: 'sast', author: 'mallory', url: 'https://forge.example/p/5#c-2', pr: 5 }] },
-    /ignored: 2 record\(s\) not posted by the account whose job it is: ledger merged by mallory https:\/\/forge\.example\/i\/1#c-1 · ci-digest sast by mallory https:\/\/forge\.example\/p\/5#c-2/],
 ]) {
   test(`buildReport: ${name} is a finding, under a header with the marker`, () => {
     const r = buildReport(facts(over), NOW);
@@ -108,13 +114,16 @@ const DASHBOARD = { number: 64, title: 'Dependency Dashboard', state: 'open', us
 const TRACKING = { number: 66, title: 'Dependency-bot health reports', state: 'open', user: { login: DIGESTER }, labels: [{ name: 'status/bot-managed' }] };
 const POLICY = { accounts: ACCOUNTS, ledgerItem: 70 };
 
-function world({ tracking = TRACKING, failOn = null, tasks = [], issues, ledger = [], prComments = [], reports = [comment(9)] } = {}) {
+function world({ tracking = TRACKING, failOn = null, tasks = [], issues, ledger = [], prComments = [], reports = [comment(9)], advisory = 'success' } = {}) {
   const posts = [];
   const list = (rows) => ({ body: rows, total: rows.length });
   const routes = {
     'GET /issues?state=all': list(issues ?? (tracking ? [DASHBOARD, tracking] : [DASHBOARD])),
     'GET /issues/70/comments': { body: ledger },
     'GET /issues/5/comments': { body: prComments },
+    'GET /issues/70': { body: { number: 70, state: 'open', labels: [] } },
+    'GET /commits?sha=main': { body: advisory ? [{ sha: 'c'.repeat(40) }] : [] },
+    [`GET /commits/${'c'.repeat(40)}/status`]: { body: { statuses: [{ context: 'dependency-advisories', status: advisory, description: 'findings=0: no un-allowlisted advisory on main' }] } },
     'GET /branches': list([{ name: 'renovate/a', commit: { id: 'a'.repeat(40) } }, { name: 'feature-x', commit: { id: 'b'.repeat(40) } }]),
     'GET /pulls?state=open': list([{ number: 5, title: 'bump a', head: { ref: 'renovate/a', sha: 'a'.repeat(40) } }]),
     'GET /branch_protections': { body: [{ rule_name: 'main', branch_name: 'main', enable_status_check: true, status_check_contexts: ['guardrails / guardrails (pull_request)'] }] },
@@ -231,6 +240,110 @@ test('health main (US8-AC5): forged ledger, digest and report comments are repor
   });
   await main([], deps(w));
   const body = w.posts.find((p) => p.path === '/issues/66/comments').body.body;
-  assert.match(body, /ignored: 3 record\(s\)/);
+  assert.match(body, /^Ignored for who posted them this week: 3 — /m);
   for (const link of ['https://forge.example/issues/70#c-1', 'https://forge.example/pulls/5#c-2', 'https://forge.example/issues/66#issuecomment-3']) assert.ok(body.includes(link), body);
+});
+
+// ── feature 026 (T079, US10): the week's story (contracts/weekly-report.md) ─────────────────────────
+
+describe('week story', () => {
+  const lines = (over) => buildReport(facts(over), NOW).body.split('\n');
+  const findingsOf = (over) => lines(over).filter((l) => l.startsWith('- '));
+
+  test('US8-AC5: ignored records are listed with their links on the always-present line; none says none', () => {
+    const ignored = [{ source: 'ledger', kind: 'merged', author: 'mallory', url: 'https://forge.example/i/1#c-1' }, { source: 'ci-digest', kind: 'sast', author: 'mallory', url: 'https://forge.example/p/5#c-2', pr: 5 }];
+    assert.ok(lines({ ignored }).includes('Ignored for who posted them this week: 2 — https://forge.example/i/1#c-1, https://forge.example/p/5#c-2'));
+    assert.ok(lines({}).includes('Ignored for who posted them this week: none'));
+  });
+
+  test('US10-AC1: a shared failure is the first finding, naming the context', () => {
+    const f = findingsOf({ shared: [{ context: 'guardrails/sast', prs: [11, 12, 13, 14, 15], since: '2026-11-23T10:00:00Z' }], openBotPrs: 6, problems: ['WARN: x'] });
+    assert.equal(f[0], '- shared failure: 5 of 6 bot PRs fail guardrails/sast (since 2026-11-23)');
+  });
+
+  test('US10-AC2: the waiting count with +k, −k or =, from the prior trusted trailer, or no previous report', () => {
+    const shared = [{ context: 'guardrails/sast', prs: [1, 2], since: null }];
+    assert.ok(findingsOf({ shared, waiting: 7, previousWaiting: { value: 5, date: '2026-11-18' } }).includes('- waiting: 7 updates (+2 since 2026-11-18)'));
+    assert.ok(findingsOf({ shared, waiting: 3, previousWaiting: { value: 5, date: '2026-11-18' } }).includes('- waiting: 3 updates (−2 since 2026-11-18)'));
+    assert.ok(findingsOf({ shared, waiting: 5, previousWaiting: { value: 5, date: '2026-11-18' } }).includes('- waiting: 5 updates (= since 2026-11-18)'));
+    assert.ok(findingsOf({ shared, waiting: 5, previousWaiting: null }).includes('- waiting: 5 updates (no previous report)'));
+    assert.match(lines({ previousWaiting: null })[0], /waiting 3 \(no previous report\)$/);
+  });
+
+  test('US6-AC6: the advisory check reads passed, failed (n findings) or not available, and is never a pass when absent', () => {
+    assert.ok(findingsOf({ advisory: { state: 'failure', findings: 3 } }).includes('- advisory check before the window: failed (3 findings)'));
+    for (const advisory of [{ state: null }, { state: 'error' }, null]) {
+      const r = buildReport(facts({ advisory }), NOW);
+      assert.equal(r.healthy, false, JSON.stringify(advisory));
+      assert.ok(r.body.includes('- advisory check before the window: not available'), r.body);
+    }
+    const bad = findingsOf({ advisory: { state: 'failure', findings: 1 } });
+    assert.ok(findingsOf({ advisory: { state: 'failure', findings: 1 }, problems: [] }).length >= 1);
+    assert.ok(lines({ shared: [{ context: 'c', prs: [1, 2], since: null }] }).includes('- advisory check before the window: passed'), 'a findings week shows the pass too');
+    assert.ok(bad.length);
+  });
+
+  test('US10-AC3: automatic merges are listed with their main run outcome', () => {
+    const merges = [{ pr: 11, id: 'patch-and-minor', mainRun: 'passed' }, { pr: 12, id: 'pin-group', mainRun: 'failed' }];
+    const f = findingsOf({ merges, merging: { state: 'stopped', since: '2026-11-23T08:30:00Z', reason: 'main-failed' } });
+    assert.ok(f.includes('- merged #11 patch-and-minor → main run passed'), f.join('\n'));
+    assert.ok(f.includes('- merged #12 pin-group → main run failed'), f.join('\n'));
+    assert.match(lines({ merges: [{ pr: 11, id: 'x', mainRun: 'passed' }] })[0], /merging running, 1 merged \(all main runs passed\)/);
+    assert.match(lines({ merges: [{ pr: 11, id: 'x', mainRun: 'passed' }, { pr: 12, id: 'y', mainRun: 'pending' }] })[0], /merging running, 2 merged \(1 passed, 1 pending\)/);
+  });
+
+  test('US10-AC4: a paused or stopped state is shown with its duration and reason', () => {
+    assert.ok(findingsOf({ merging: { state: 'paused', since: '2026-11-22T08:30:00Z', reason: 'label' } }).includes('- merging paused for 3d (label)'));
+    assert.ok(findingsOf({ merging: { state: 'stopped', since: '2026-11-25T02:30:00Z', reason: 'main-failed' } }).includes('- merging stopped for 6h (main-failed)'));
+    assert.ok(findingsOf({ merging: { state: 'off', since: null, reason: 'the ledger issue is closed' } }).includes('- merging off (the ledger issue is closed)'));
+    assert.equal(buildReport(facts({ merging: { state: 'waiting', since: null, reason: null } }), NOW).healthy, true, 'waiting for a main run is a healthy state');
+  });
+
+  test('US4-AC8: routine n/cap, with exceeded when over', () => {
+    assert.match(lines({})[0], /routine 4\/5/);
+    const f = findingsOf({ routine: { n: 6, cap: 5, branches: ['renovate/a', 'renovate/b'] } });
+    assert.ok(f.some((l) => /^- routine 6\/5 · exceeded: 1 more than the cap/.test(l)), f.join('\n'));
+  });
+
+  test('US10-AC5: bot PRs carrying non-bot work are listed; none says none; neither makes the week unhealthy', () => {
+    const r = buildReport(facts({ nonBotWork: [12, 14] }), NOW);
+    assert.equal(r.healthy, true);
+    assert.ok(r.body.split('\n').includes('Bot pull requests carrying non-bot work: #12, #14'));
+  });
+
+  test('US10-AC6: a healthy week is 4 lines or fewer; a findings week keeps both sections and the trailer', () => {
+    assert.ok(lines({}).length <= 4);
+    const busy = lines({ shared: [{ context: 'c', prs: [1, 2], since: null }], waiting: 9, routine: { n: 2, cap: 5, branches: [] } });
+    assert.ok(busy.includes('Ignored for who posted them this week: none'));
+    assert.ok(busy.includes('Bot pull requests carrying non-bot work: none'));
+    assert.equal(busy.at(-1), '<!-- renovate-health: waiting=9 routine=2 -->');
+  });
+
+  test('the findings come in the contract\'s order', () => {
+    const f = findingsOf({
+      shared: [{ context: 'c', prs: [1, 2], since: null }], advisory: { state: 'failure', findings: 2 },
+      merging: { state: 'stopped', since: '2026-11-25T02:30:00Z', reason: 'main-failed' }, merges: [{ pr: 12, id: 'x', mainRun: 'failed' }],
+      routine: { n: 6, cap: 5, branches: [] }, problems: ['WARN: p'], lockfile: { state: 'starved', ok: false, line: 'lock file starved: x' },
+    });
+    const at = (re) => f.findIndex((l) => re.test(l));
+    const order = [/shared failure/, /^- waiting:/, /advisory check/, /merging stopped/, /merged #12/, /routine 6\/5/, /dashboard problem/, /lock file starved/].map(at);
+    assert.ok(order.every((i) => i >= 0), JSON.stringify(order));
+    assert.deepEqual(order, [...order].sort((a, b) => a - b));
+  });
+
+  test('the existing lock file starved finding is still produced (FR-017)', () => {
+    assert.ok(findingsOf({ lockfile: { state: 'starved', ok: false, line: 'lock file starved: 3 windows' } }).includes('- lock file starved: 3 windows'));
+  });
+
+  test('main (T080): the trend is read from the prior TRUSTED report\'s trailer; a forged trailer is ignored', async () => {
+    const trusted = comment(7, `${MARKER} ✅ x\n<!-- renovate-health: waiting=1 routine=3 -->`);
+    const forged = comment(2, `${MARKER} ✅ forged\n<!-- renovate-health: waiting=40 routine=3 -->`, 'mallory');
+    const w = world({ reports: [trusted, forged], advisory: null });
+    await main([], deps(w));
+    const body = w.posts.find((p) => p.path === '/issues/66/comments').body.body;
+    // The world's dashboard has no waiting section (0 waiting), and no advisory status (so a findings week).
+    assert.ok(body.includes('- waiting: 0 updates (−1 since 2026-11-18)'), body);
+    assert.ok(body.includes('- advisory check before the window: not available'), body);
+    assert.match(body, /\n<!-- renovate-health: waiting=0 routine=0 -->$/);
+  });
 });

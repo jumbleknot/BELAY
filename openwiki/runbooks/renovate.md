@@ -4,8 +4,8 @@ title: The dependency bot (Renovate) — what it proposes, when, and how it fail
 description: BELAY's self-hosted Renovate on the belay runner, as the restricted belay-renovate account — it proposes, and only lock-file maintenance and patch updates merge themselves when green (ADR-0007), rebased whenever they fall behind; a security channel four times a day and a Wednesday window in UTC; every pin managed or excluded, held to rules C1–C11 by check-renovate-config.mjs; version-and-sha256 pairs moved together and verified on every PR; the dashboard kept out of backlog ready; and a run judged from its own log, never its exit code.
 tags: [renovate, dependencies, supply-chain, ci, runbook]
 resource: docs/runbooks/renovate.md
-resource-sha256: 85a89ba85b287f56b5c83f4adf13d5b96b55d92d15b850aaf348173c303edaa9
-timestamp: 2026-12-11T02:14:46.961Z
+resource-sha256: 663ab62f8051e1a95ef5a4a92d25d21069c3a8feab72aae9b262172279384672
+timestamp: 2026-12-14T03:40:15.196Z
 ---
 
 # The dependency bot (Renovate)
@@ -40,7 +40,8 @@ wait for a human ([ADR-0007](../decisions/adr-0007-self-merging-dependency-fixes
 
 - **The health loop watches the bot, and the bot watches it back.**
   - A weekly job (Wednesday 08:30 UTC) checks the lock-file window and posts one comment on `Dependency-bot health
-    reports`: one line when healthy.
+    reports`: four lines when healthy, ending in a trailer the next week's trend is read from (feature 026). Only reports
+    and trailers `accounts.ciDigest` posted count; forged ledger, digest or report comments are listed with links.
   - It judges the window by **that run's own** `renovate/verdict`, picked by the status's run link. Every run on an
     unchanged `main` posts to one commit, and the combined status shows only the newest (item #77).
   - The bot's own run fails its verdict when that report is more than 8 days old.

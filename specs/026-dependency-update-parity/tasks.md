@@ -903,7 +903,7 @@ state, the cap, the ignored records and the non-bot work. A healthy week stays a
 
 ### Tests for User Story 10
 
-- [ ] T079 [P] [US10] Amend `scripts/__tests__/renovate-health.test.mjs` with `describe('week story')`.
+- [X] T079 [P] [US10] Amend `scripts/__tests__/renovate-health.test.mjs` with `describe('week story')`.
   - **Cases**:
     - a shared failure is listed first, naming the context;
     - the waiting count with `+k`, `−k` or `=` comes from the prior trusted trailer, or `no previous report`;
@@ -920,7 +920,7 @@ state, the cap, the ignored records and the non-bot work. A healthy week stays a
 
 ### Implementation for User Story 10
 
-- [ ] T080 [US10] Extend `readFacts` and `buildReport` in `scripts/renovate-health.mjs`.
+- [X] T080 [US10] Extend `readFacts` and `buildReport` in `scripts/renovate-health.mjs`.
   - **New inputs**: the policy, the ledger (via `readRecords` with `accounts.automerge`), `sharedFailures()`, the
     dashboard's waiting count, `dependency-advisories` on the window's `main` sha, and non-bot labels.
   - **Also**: update `--selftest` with one healthy and one finding-rich fixture.
