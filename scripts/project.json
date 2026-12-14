@@ -32,6 +32,8 @@
           "node scripts/coverage-gate.mjs --selftest",
           "node scripts/image-scan.mjs --selftest",
           "node scripts/check-image-findings.mjs --selftest",
+          "node scripts/check-allowlist-pins.mjs",
+          "node scripts/dependency-automerge.mjs --selftest",
           "node scripts/check-renovate-config.mjs --selftest",
           "node scripts/refresh-pin-checksum.mjs --selftest",
           "node scripts/check-lockfile-refresh.mjs --selftest",

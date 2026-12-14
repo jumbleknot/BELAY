@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // security-heal — find a newly published advisory on `main` before it reddens an unrelated PR, fix it
-// when the fix is mechanical, and open a pull request that merges itself once CI is green (ADR-0007).
+// when the fix is mechanical, and open a pull request for it (ADR-0007). The dependency auto-merge controller merges
+// that PR once CI is green, under the written policy's `security-heal` entry (feature 026, ADR-0009).
 //
 // WHY THIS EXISTS. On 2026-12-06 three cross-spawn advisories were published against a lockfile nothing
 // had touched. Nothing scans `main` on a schedule, so the first anyone heard of them was an unrelated
@@ -14,8 +15,8 @@
 //
 // WHAT IT NEVER DOES: cross a major (a floor is capped at the resolved major), touch an advisory the
 // allowlist accepts (that is an operator's decision), push to `main` (it opens a PR on its own branch,
-// `security-heal/sca`, and Forgejo's auto-merge merges it only when the required checks pass), or
-// touch a Renovate branch.
+// `security-heal/sca`; the controller, scripts/dependency-automerge.mjs, merges it only when the required checks pass,
+// recognising it by its author and the <!-- security-heal --> trailer that ends its body), or touch a Renovate branch.
 //
 // Usage:
 //   node scripts/security-heal.mjs [--apply] [--verdict-out <path>]
@@ -24,7 +25,8 @@
 // Without --apply it is a dry run: it makes the fix in the working tree and reports it, but commits,
 // pushes and posts nothing. --apply needs, in the environment:
 //   SECURITY_HEAL_TOKEN  the dependency bot's token (Actions secret RENOVATE_TOKEN, ADR-0007): pushes
-//                        the branch, opens the PR, schedules its auto-merge. A PAT, so the PR's CI runs.
+//                        the branch and opens the PR. A PAT, so the PR's CI runs. It asks for no merge:
+//                        the controller merges (feature 026).
 //   CI_DIGEST_TOKEN      write:issue: the "needs a human" issue.
 //   GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_NUMBER (set by Actions).
 //
@@ -51,13 +53,16 @@ const ROOT_LOCK = 'pnpm-lock.yaml';
 export const HEAL_BRANCH = 'security-heal/sca';
 export const ISSUE_TITLE = 'security-heal: main carries an advisory it cannot fix';
 const BOT = 'belay-renovate';
+/** The trailer that ends the PR body: the controller's footer for the security-heal entry (feature 026). */
+export const HEAL_FOOTER = '<!-- security-heal -->';
 const TAG = '[security-heal]';
 
 const USAGE = `usage: node scripts/security-heal.mjs [--apply] [--verdict-out <path>]
        node scripts/security-heal.mjs --publish-verdict <path>
 
 Audits main's pnpm lockfile, fixes each un-allowlisted advisory by an in-range refresh or a same-major
-override floor, and with --apply opens a self-merging PR (ADR-0007). See docs/runbooks/ci.md.`;
+override floor, and with --apply opens a PR the dependency auto-merge controller merges when green
+(ADR-0007, ADR-0009). See docs/runbooks/ci.md.`;
 
 // ── pure: what is vulnerable ───────────────────────────────────────────────────────────────────────
 
@@ -156,7 +161,7 @@ export function planFloors(rows, today) {
 export function prBody({ refreshed, floored, runUrl }) {
   const lines = [
     'The scheduled `security-heal` run found advisories on `main` with a mechanical fix, and made it (ADR-0007).',
-    'It merges itself through Forgejo auto-merge once `guardrails` and `sast` pass. Close it to stop that.',
+    'The dependency auto-merge controller merges it once `guardrails` and `sast` pass, under the `security-heal` entry of `.forgejo/dependency-automerge-policy.json` (ADR-0009). Close it to stop that.',
     '',
   ];
   if (refreshed.length) {
@@ -169,7 +174,9 @@ export function prBody({ refreshed, floored, runUrl }) {
     for (const f of floored) lines.push(`- \`'${f.key}': '${f.value}'`, `  ${f.note}`);
     lines.push('');
   }
-  if (runUrl) lines.push(`Run: ${runUrl}`);
+  if (runUrl) lines.push(`Run: ${runUrl}`, '');
+  // The footer the controller requires (policy entry security-heal, preCheck "footer"). It must stay the last line.
+  lines.push(HEAL_FOOTER);
   return lines.join('\n');
 }
 
@@ -278,8 +285,6 @@ export function forge(env, doFetch = fetch) {
       .find((p) => p.head?.ref === HEAL_BRANCH) ?? null,
     createPr: (title, body) => must('POST', '/pulls', { base: 'main', head: HEAL_BRANCH, title, body }, bot),
     updatePr: (n, patch) => must('PATCH', `/pulls/${n}`, patch, bot),
-    // Forgejo's auto-merge: merged by the forge when the required checks pass, never before.
-    scheduleMerge: (n) => call('POST', `/pulls/${n}/merge`, { Do: 'merge', merge_when_checks_succeed: true, delete_branch_after_merge: true }, bot),
     findIssue: async () => (await listAll(`/issues?state=open&type=issues&q=${encodeURIComponent('security-heal')}`, { fetch: doFetch, token: issues, base }))
       .find((i) => i.title === ISSUE_TITLE) ?? null,
     createIssue: (body) => must('POST', '/issues', { title: ISSUE_TITLE, body }, issues),
@@ -306,10 +311,8 @@ export async function publish({ title, body }, { env = process.env, api = forge(
   const open = await api.openHealPr();
   const pr = open ? open.number : (await api.createPr(title, body)).number;
   if (open) await api.updatePr(pr, { title, body });
-  const merge = await api.scheduleMerge(pr);
-  // 409 = an auto-merge is already scheduled on this PR (the force-push kept it); anything else is a fault.
-  if (!merge.ok && merge.status !== 409) throw new Error(`scheduling the auto-merge of #${pr} was refused: HTTP ${merge.status}`);
-  log(`${TAG} PR #${pr} ${open ? 'updated' : 'opened'}; auto-merge ${merge.ok ? 'scheduled' : 'already scheduled'}`);
+  // No merge is requested here: the dependency auto-merge controller merges the PR when green (feature 026).
+  log(`${TAG} PR #${pr} ${open ? 'updated' : 'opened'}; the dependency auto-merge controller merges it when guardrails and sast pass`);
   return { pr };
 }
 

@@ -204,7 +204,7 @@ Live, this is quickstart §3 and §4.
 
 ### Tests for User Story 1
 
-- [ ] T016 [P] [US1] Test `preCheck()` and `eligibility()` in `scripts/__tests__/automerge-policy.test.mjs`. Cover
+- [X] T016 [P] [US1] Test `preCheck()` and `eligibility()` in `scripts/__tests__/automerge-policy.test.mjs`. Cover
   each reason in `data-model.md` Eligibility verdict (`reason`):
   - `draft`, `author`, `footer`, `never-automerge`, `path`;
   - `pin-only`: a workflow diff that changes one `uses:` SHA is eligible, and the same diff plus a `run:` line is not;
@@ -216,7 +216,7 @@ Live, this is quickstart §3 and §4.
   - **Scenarios covered**: US1-AC1, US1-AC3, US1-AC4, US1-AC5, US1-AC8, US1-AC9 (deletion half).
   - **Verify RED**: `node --test --test-name-pattern "eligibility|preCheck" scripts/__tests__/automerge-policy.test.mjs`
     → fails with `eligibility is not a function`.
-- [ ] T017 [P] [US1] Test the controller's merge decision in `scripts/__tests__/dependency-automerge.test.mjs`. It
+- [X] T017 [P] [US1] Test the controller's merge decision in `scripts/__tests__/dependency-automerge.test.mjs`. It
   injects a `forge` double, with no network.
   - **Cases**:
     - in `running` state, the first green eligible PR in `order` is merged, and only one per pass;
@@ -229,7 +229,7 @@ Live, this is quickstart §3 and §4.
   - **Scenarios covered**: US1-AC1, US1-AC2, US1-AC3, US4-AC7.
   - **Verify RED**: `node --test scripts/__tests__/dependency-automerge.test.mjs` → `ERR_MODULE_NOT_FOUND …
     dependency-automerge.mjs`.
-- [ ] T018 [P] [US1] Test the allowlist-pin rule in `scripts/__tests__/check-allowlist-pins.test.mjs`.
+- [X] T018 [P] [US1] Test the allowlist-pin rule in `scripts/__tests__/check-allowlist-pins.test.mjs`.
   - **Cases**:
     - an entry whose `image` regex matches a pinned `FROM` line passes;
     - after a re-pin of that `FROM` line it fails, naming the entry's `image` and `id`;
@@ -238,7 +238,7 @@ Live, this is quickstart §3 and §4.
   - **Scenarios covered**: US1-AC9.
   - **Verify RED**: `node --test scripts/__tests__/check-allowlist-pins.test.mjs` → `ERR_MODULE_NOT_FOUND …
     check-allowlist-pins.mjs`.
-- [ ] T019 [P] [US1] Write a policy guard on the real files, in
+- [X] T019 [P] [US1] Write a policy guard on the real files, in
   `scripts/__tests__/dependency-automerge-policy.guard.test.mjs`. It asserts:
   - `.forgejo/dependency-automerge-policy.json` passes the schema;
   - `policyProblems()` reports only the placeholder problems until T092;
@@ -250,7 +250,7 @@ Live, this is quickstart §3 and §4.
   - **Scenarios covered**: US1-AC4, US1-AC6.
   - **Verify RED**: `node --test scripts/__tests__/dependency-automerge-policy.guard.test.mjs` → fails, naming
     `lockFileMaintenance.automerge` and the patch rule in `renovate.json`.
-- [ ] T020 [P] [US1] Amend the C1 tests in `scripts/__tests__/check-renovate-config.test.mjs` to the new premise:
+- [X] T020 [P] [US1] Amend the C1 tests in `scripts/__tests__/check-renovate-config.test.mjs` to the new premise:
   - any `automerge: true` fails, `lockFileMaintenance` included;
   - `rebaseWhen` must still be `behind-base-branch`;
   - the message names `.forgejo/dependency-automerge-policy.json`.
@@ -260,7 +260,7 @@ Live, this is quickstart §3 and §4.
   - **Scenarios covered**: US1-AC6.
   - **Verify RED**: `node --test --test-name-pattern "C1" scripts/__tests__/check-renovate-config.test.mjs` → fails
     on today's `renovate.json`.
-- [ ] T021 [P] [US1] Write a controller workflow guard in
+- [X] T021 [P] [US1] Write a controller workflow guard in
   `scripts/__tests__/dependency-automerge-workflow.guard.test.mjs`, per [contracts/workflows.md](contracts/workflows.md).
   It asserts:
   - the triggers are `schedule */30` and dispatch only, with `dryRun` defaulting to true;
@@ -273,7 +273,7 @@ Live, this is quickstart §3 and §4.
   - **no workflow with a `pull_request` trigger references `DEP_AUTOMERGE_TOKEN`**.
   - **Verify RED**: `node --test scripts/__tests__/dependency-automerge-workflow.guard.test.mjs` → fails with
     `ENOENT … dependency-automerge.yml`.
-- [ ] T022 [P] [US1] Amend `scripts/__tests__/security-heal.test.mjs` and `security-heal-workflow.guard.test.mjs` to
+- [X] T022 [P] [US1] Amend `scripts/__tests__/security-heal.test.mjs` and `security-heal-workflow.guard.test.mjs` to
   assert:
   - no `merge_when_checks_succeed` call is made (the `scheduleMerge` path is gone);
   - the PR body ends with `<!-- security-heal -->`.
@@ -285,19 +285,29 @@ Live, this is quickstart §3 and §4.
 
 ### Implementation for User Story 1
 
-- [ ] T023 [US1] Implement `preCheck()` and `eligibility()` in `scripts/lib/automerge-policy.mjs`.
+- [X] T023 [US1] Implement `preCheck()` and `eligibility()` in `scripts/lib/automerge-policy.mjs`.
   - Follow the path-rule order and eligibility order in [contracts/automerge-policy.md](contracts/automerge-policy.md).
   - Use `pinLineDetectors()` (T011) for `pinOnlyPaths`.
   - Compute `updates` as in `data-model.md` Automatic merge record.`updates`.
   - Return exactly the reasons listed in `data-model.md` Eligibility verdict.`reason`, and no others.
   - **Prerequisite**: T016 RED.
   - **Verify GREEN**: the T016 command passes 0 failures.
-- [ ] T024 [US1] Add `mergeWhenGreen()` to the new `scripts/dependency-batch.mjs`, as a function only; T078 adds the
+  - **Implementation notes (2026-12-14)**:
+    - `preCheck` returns one reason beyond data-model.md's list: `unmatched`, for a bot PR whose branch matches no
+      eligible entry. The contract already has the controller print such a PR as `unmatched: #<n> <branch>`; it is
+      never merged. Flagged at the P1 checkpoint.
+    - `eligibility(pr, files, policy)` takes the PR's parsed unified diff (`parseUnifiedDiff`, from GET
+      `/pulls/{n}.diff`): Forgejo's `/pulls/{n}/files` carries no patch text, and the pin-only and deletion-only rules
+      judge changed lines.
+    - The detectors moved to `scripts/lib/pin-line-detectors.mjs` (Node built-ins only), re-exported by
+      `check-renovate-config.mjs` as `pinLineDetectors()`: that file imports `yaml`, which the controller's workflow
+      does not install. The workflow guard walks the controller's import graph to keep it that way.
+- [X] T024 [US1] Add `mergeWhenGreen()` to the new `scripts/dependency-batch.mjs`, as a function only; T078 adds the
   CLI.
   - **Steps**: read the head, require `checkSha(...)` code 0 for `pull_request`, re-read the PR, then merge with
     `--expect-head` and branch deletion through `forge-pr.mjs`'s merge checks. Export it for the controller.
   - **Verify GREEN**: the merge cases of the T017 command pass once T025 exists.
-- [ ] T025 [US1] Create `scripts/dependency-automerge.mjs`, the controller pass, per
+- [X] T025 [US1] Create `scripts/dependency-automerge.mjs`, the controller pass, per
   [contracts/workflows.md](contracts/workflows.md).
   - **Steps implemented in this story**: 1, 2, 7.
   - **Steps left as no-op hooks for later stories**: 3–6.
@@ -308,19 +318,21 @@ Live, this is quickstart §3 and §4.
     `unmatched: #<n> <branch>`. It is never merged. A wrong branch pattern therefore shows up in the dry run (T093).
   - **Prerequisite**: T017 RED.
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge.test.mjs` → 0 failures.
-- [ ] T026 [US1] Create `.forgejo/workflows/dependency-automerge.yml` per
+- [X] T026 [US1] Create `.forgejo/workflows/dependency-automerge.yml` per
   [contracts/workflows.md](contracts/workflows.md).
   - Pin actions and Node exactly as the other workflows do.
   - Wrap steps in `scripts/ci-log-step.sh`.
   - **Prerequisite**: T021 RED.
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge-workflow.guard.test.mjs
     scripts/__tests__/workflow-pins.guard.test.mjs` → 0 failures.
-- [ ] T027 [US1] Create `scripts/check-allowlist-pins.mjs` (R9) and add `node scripts/check-allowlist-pins.mjs` to the
+- [X] T027 [US1] Create `scripts/check-allowlist-pins.mjs` (R9) and add `node scripts/check-allowlist-pins.mjs` to the
   `lint` target in `scripts/project.json`.
   - **Prerequisite**: T018 RED.
   - **Verify GREEN**: the T018 command passes. `node scripts/check-allowlist-pins.mjs` exits 0 on the tree: the one
     entry matches the pinned `node:26-bookworm` digest.
-- [ ] T028 [US1] Edit `renovate.json` so no rule sets `automerge`:
+  - **Also**: `node scripts/dependency-automerge.mjs --selftest` joined the `lint` target (plan.md lists the new
+    self-tests there).
+- [X] T028 [US1] Edit `renovate.json` so no rule sets `automerge`:
   - remove `lockFileMaintenance.automerge`;
   - remove the bare-patch automerge rule;
   - keep `rebaseWhen`;
@@ -331,13 +343,13 @@ Live, this is quickstart §3 and §4.
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge-policy.guard.test.mjs
     scripts/__tests__/check-renovate-config.test.mjs` → 0 failures, and `node scripts/check-renovate-config.mjs
     --selftest` reports the new C1 break.
-- [ ] T029 [US1] In `scripts/security-heal.mjs`:
+- [X] T029 [US1] In `scripts/security-heal.mjs`:
   - delete `scheduleMerge` and its call;
   - end the PR body with `<!-- security-heal -->`;
   - update the file header and the `security-heal.yml` header comment to say the controller merges the PR.
   - **Prerequisite**: T022 RED.
   - **Verify GREEN**: the T022 command passes 0 failures.
-- [ ] T030 [US1] Write `docs/decisions/ADR-0009-dependency-updates-merge-under-a-written-policy.md` (FR-006). Use the
+- [X] T030 [US1] Write `docs/decisions/ADR-0009-dependency-updates-merge-under-a-written-policy.md` (FR-006). Use the
   format of ADR-0007, and include:
   - the policy, and why it is acceptable for a repository whose merges are releases;
   - that digest pins merge without a cooling-off period;
@@ -349,6 +361,13 @@ Live, this is quickstart §3 and §4.
   - **Approved by**: the maintainer's spec approval (proposal #147). Cite it.
   - **Done when**: the ADR exists, and ADR-0007 and the README link to it.
 
+  - **Pulled forward from T087/T088 (2026-12-14)**, because V17 fails the moment the ADR sources change: the
+    ADR-0007 openwiki page (superseded-in-part note), `openwiki/process/decision-records.md` (fingerprint only), a new
+    `openwiki/decisions/adr-0009-…` concept page with its `openwiki/decisions/index.md` entry, and the AGENTS.md
+    index line. T087/T088 still own the remaining pages.
+  - **Pulled forward from T081**: the controller job publishes failure digests, so `registry-retention.mjs` refused
+    the 275 floor at once. It is 300 now (25 × 12, naming `dependency-automerge`); T081 raises it to 325 with
+    `advisory-check`. `docs/runbooks/ci.md` still says 275 until T083.
 **Checkpoint**: the US1 tests pass. `pnpm nx run scripts:test --output-style=static` passes.
 
 ---

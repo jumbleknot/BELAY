@@ -4,8 +4,8 @@ title: Decision records (ADRs) — when one is required and how it changes
 description: Where a structural decision is recorded once the maintainer says yes — the docs/decisions/ ADR folder, the decisions that require an ADR (new toolchain, build plugin, top-level folder, install-script dependency, bot or long-lived credential), why an accepted ADR is superseded rather than rewritten, and the concept page every ADR needs.
 tags: [decisions, adr, process, governance]
 resource: docs/decisions/README.md
-resource-sha256: a3a0b233f49ace8a4cd1751799a7a750dea51384e92e2815e0f2b4b13a302805
-timestamp: 2026-12-06T22:03:13.232Z
+resource-sha256: 937ccff708dd148cd4930c7305f3a678d09479c8a1dfc35ffe170a0d29dc019d
+timestamp: 2026-12-14T02:14:29.493Z
 ---
 
 # Decision records (ADRs)

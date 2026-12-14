@@ -29,6 +29,7 @@ import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import { isMain } from './lib/is-main.mjs';
 import { CHECKSUM_PAIRS } from './refresh-pin-checksum.mjs';
+import { DETECTORS, COMMENT, VERSIONISH, WORKFLOW, DOCKERFILE } from './lib/pin-line-detectors.mjs';
 
 /**
  * The bot's own version: EXACT, and managed by a custom manager in renovate.json, so the bot proposes
@@ -56,10 +57,6 @@ const SKIP_PATH = [
   /^security\/(images|sast)\/reports\//,
   /\.(png|jpe?g|gif|ico|gz|tgz|zip|woff2?)$/,
 ];
-const COMMENT = /^\s*(#|\/\/|\*|<!--)/;
-const VERSIONISH = /^(v?\d+(\.\d+)+([-+][\w.]+)?|[0-9a-f]{64})$/;
-const WORKFLOW = /^\.forgejo\/workflows\/[^/]+\.ya?ml$/;
-const DOCKERFILE = (f) => /Dockerfile/.test(basename(f));
 
 function listFiles(root) {
   const top = spawnSync('git', ['-C', root, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' });
@@ -84,31 +81,9 @@ const scannable = (f) => !SKIP_PATH.some((re) => re.test(f));
 const shaPairName = new Map(CHECKSUM_PAIRS.map((p) => [p.shaName, p.pin]));
 const derivedPairName = (name) => name.replace(/(_PIN\.sha256|_SHA256)$/, '').toLowerCase().replace(/_/g, '-');
 
-// One detector per pin kind that can be recognised from a single line. `match(file, line)` returns the pins on the
-// line ({kind, name, value}[]), or [] when the line is not one of its kind. C6's inventory (linePins) and the auto-merge
-// policy's pinOnlyPaths rule (feature 026, scripts/lib/automerge-policy.mjs) read this same list, so what counts as a
-// pin line cannot drift between the guard and the merger. `frozenField` is the one contextual detector: C6 applies it
-// only inside a `*_PIN = Object.freeze({ … })` block; a diff line has no such context, so the policy applies it alone.
-const DETECTORS = Object.freeze([
-  { kind: 'action-sha', scope: (f) => WORKFLOW.test(f), find: (raw) => [...raw.matchAll(/\buses:\s*([\w.-]+\/[\w./-]+)@([0-9a-f]{40})\b/g)].map((m) => [m[1], m[2]]) },
-  { kind: 'node-version', scope: (f) => WORKFLOW.test(f), find: (raw) => [...raw.matchAll(/\bnode-version:\s*['"]?(\d+\.\d+\.\d+)['"]?/g)].map((m) => ['node', m[1]]) },
-  { kind: 'image-digest', scope: () => true, find: (raw) => [...raw.matchAll(/([\w./:-]+@sha256:[0-9a-f]{64})/g)].map((d) => [d[1].split('@')[0], d[1]]) },
-  { kind: 'script-frozen-field', frozenField: true, scope: (f) => /\.(m?js|cjs)$/.test(f), find: (raw) => { const m = raw.match(/^\s*(version|sha256):\s*['"]([^'"]+)['"]/); return m && VERSIONISH.test(m[2]) ? [[m[1], m[2]]] : []; } },
-  { kind: 'script-constant', scope: (f) => /\.(m?js|cjs)$/.test(f), find: (raw) => { const m = raw.match(/^\s*(?:export\s+)?const\s+([A-Z][A-Z0-9_]*?(?:_PIN|_VERSION|_TOOLCHAIN|_SHA256))\s*=\s*['"]([^'"]+)['"]/); return m && VERSIONISH.test(m[2]) ? [[m[1], m[2]]] : []; } },
-  { kind: 'dockerfile-arg', scope: (f) => DOCKERFILE(f), find: (raw) => { const m = raw.match(/^\s*ARG\s+([A-Z0-9_]*VERSION)=(\S+)/); return m ? [[m[1], m[2]]] : []; } },
-  { kind: 'installer-url', scope: () => true, find: (raw) => [...raw.matchAll(/https?:\/\/[^\s'"`]*?\/v?(\d+\.\d+\.\d+)\/[^\s'"`]*/g)].map((u) => [u[0], u[1]]) },
-  { kind: 'toolchain-flag', scope: () => true, find: (raw) => { const m = raw.match(/--default-toolchain\s+(\d+\.\d+\.\d+)/); return m ? [['rust', m[1]]] : []; } },
-  { kind: 'init-option', scope: (f) => f.startsWith('.specify/'), find: (raw) => { const m = raw.match(/speckit_version["']?\s*:\s*["']?([^"',\s]+)/); return m ? [['speckit_version', m[1]]] : []; } },
-].map((d) => Object.freeze({
-  kind: d.kind,
-  frozenField: Boolean(d.frozenField),
-  /** The pins on one line of `file`: `{kind, name, value}[]`, empty when it is not a pin line of this kind. */
-  match: (file, raw) => (COMMENT.test(raw) || !d.scope(file) ? [] : d.find(raw).map(([name, value]) => ({ kind: d.kind, name, value }))),
-})));
-
 /**
- * Rule C6's per-line pin detectors (feature 026, research R2). Each is `{kind, frozenField, match(file, line)}`;
- * a line is a pin line when some detector's `match` returns a non-empty list.
+ * Rule C6's per-line pin detectors (feature 026, research R2), defined in lib/pin-line-detectors.mjs so the auto-merge
+ * controller can read them without this file's `yaml` import. Each is `{kind, frozenField, match(file, line)}`.
  */
 export function pinLineDetectors() {
   return DETECTORS;
@@ -331,41 +306,31 @@ const LOCK_TOOLCHAINS = [
 ];
 
 const RULES = {
-  // C1 — what the bot may merge itself (ADR-0007, superseding ADR-0004's "a human merges"; FR-002 as
-  // amended). Exactly two tracks: lock-file maintenance and a bare `patch` rule. Everything else (minor,
-  // major, digests, the lockstep groups' wider moves, anything awaiting dashboard approval) waits for a
-  // human. Automerge needs `rebaseWhen: behind-base-branch`, because main merges only up-to-date
-  // branches; Forgejo's own auto-merge (platformAutomerge) does the merging, never a push to main.
+  // C1 — the bot merges nothing itself (feature 026, ADR-0009; amended from ADR-0007's two self-merging tracks). The
+  // dependency auto-merge controller (scripts/dependency-automerge.mjs) is the ONLY automatic merger, under the
+  // written policy .forgejo/dependency-automerge-policy.json, so any `automerge` here would be a second merger the
+  // policy cannot see (FR-005). `rebaseWhen: behind-base-branch` stays required: main merges only up-to-date branches,
+  // and the controller merges only what Renovate keeps rebased. Branch automerge and a disabled platform automerge
+  // stay refused, so re-enabling automerge here could never push to the protected main.
   C1({ config }) {
     const v = [];
     const add = (detail) => v.push({ file: 'renovate.json', detail });
-    const allowed = new Set();
-    if (config.lockFileMaintenance?.automerge === true) allowed.add('lockFileMaintenance.automerge');
-    (config.packageRules ?? []).forEach((r, i) => {
-      if (r?.automerge !== true) return;
-      const types = JSON.stringify(r.matchUpdateTypes ?? null);
-      const widened = Object.keys(r).filter((k) => /^match/.test(k) && k !== 'matchUpdateTypes');
-      if (types !== '["patch"]') add(`packageRules[${i}].automerge is true for matchUpdateTypes ${types}: only a bare ["patch"] rule may merge itself (ADR-0007)`);
-      else if (r.dependencyDashboardApproval) add(`packageRules[${i}] both waits for dashboard approval and merges itself`);
-      else if (widened.length) add(`packageRules[${i}] automerge rule narrows by ${widened.join(', ')}: patch automerge applies to every patch or none`);
-      else allowed.add(`packageRules[${i}].automerge`);
-    });
     const walk = (o, path) => {
       if (Array.isArray(o)) return o.forEach((x, i) => walk(x, `${path}[${i}]`));
       if (!o || typeof o !== 'object') return;
       for (const [k, val] of Object.entries(o)) {
         const here = `${path}${path ? '.' : ''}${k}`;
-        if (k === 'automerge' && val !== false && !allowed.has(here) && !/^packageRules\[\d+\]\.automerge$/.test(here)) {
-          add(`${here} is ${JSON.stringify(val)}: only lock-file maintenance and patch updates may merge themselves (ADR-0007)`);
+        if (k === 'automerge' && val !== false) {
+          add(`${here} is ${JSON.stringify(val)}: renovate.json merges nothing itself; automatic merging is decided by .forgejo/dependency-automerge-policy.json and done by scripts/dependency-automerge.mjs (ADR-0009)`);
         }
-        if (k === 'platformAutomerge' && val === false) add(`${here} is false: the bot would push merges itself instead of Forgejo merging a green PR`);
+        if (k === 'platformAutomerge' && val === false) add(`${here} is false: the bot would push merges itself instead of the forge merging a green PR`);
         if (k === 'automergeType' && val !== 'pr') add(`${here} is ${JSON.stringify(val)}: branch automerge pushes to the protected main`);
         walk(val, here);
       }
     };
     walk(config, '');
-    if (allowed.size && config.rebaseWhen !== 'behind-base-branch') {
-      add(`rebaseWhen is ${JSON.stringify(config.rebaseWhen)} with automerge on: main merges only up-to-date branches, so it must be "behind-base-branch"`);
+    if (config.rebaseWhen !== 'behind-base-branch') {
+      add(`rebaseWhen is ${JSON.stringify(config.rebaseWhen)}: main merges only up-to-date branches, so bot PRs must be rebased when behind ("behind-base-branch")`);
     }
     return v;
   },
@@ -664,7 +629,7 @@ function selftestFixture() {
   const config = {
     timezone: 'UTC', schedule: [window], prHourlyLimit: 4, prConcurrentLimit: 6, osvVulnerabilityAlerts: true,
     rebaseWhen: 'behind-base-branch',
-    vulnerabilityAlerts: { schedule: [], minimumReleaseAge: '12 hours' }, lockFileMaintenance: { enabled: true, schedule: [window], automerge: true },
+    vulnerabilityAlerts: { schedule: [], minimumReleaseAge: '12 hours' }, lockFileMaintenance: { enabled: true, schedule: [window] },
     dependencyDashboard: { enabled: true, labels: [DASHBOARD_LABEL] },
     customManagers: [{ customType: 'regex', managerFilePatterns: ['/^scripts\\/tool\\.mjs$/'], matchStrings: ["SEMGREP_PIN = '(?<currentValue>[\\d.]+)'"], depNameTemplate: 'semgrep', datasourceTemplate: 'pypi' }],
     packageRules: [
@@ -679,7 +644,6 @@ function selftestFixture() {
       { matchUpdateTypes: ['major'], dependencyDashboardApproval: true, description: 'Why: x. Re-check: y.' },
       { matchPackageNames: ['actions/upload-artifact'], allowedVersions: '<4', description: 'Why: x. item #1. Re-check: y.' },
       ...CHECKSUM_PAIRS.map((p) => ({ matchDepNames: [p.depName], postUpgradeTasks: { commands: [`node scripts/refresh-pin-checksum.mjs ${p.pin}`], fileFilters: [p.file] } })),
-      { matchUpdateTypes: ['patch'], automerge: true },
     ],
   };
   const workflow = { on: { schedule: [{ cron: '17 1,7,13,19 * * *' }, { cron: '0 5 * * 3' }] }, jobs: { r: { steps: [
@@ -689,8 +653,14 @@ function selftestFixture() {
   return { config, workflow, root, exclusions: [] };
 }
 
+// Each rule's breaks. A list proves each mutation separately: the rule must catch every one. A labelled break is
+// reported as `<rule>:<label>` in `proved`.
 const BREAKS = {
-  C1: (c) => { c.config.rebaseWhen = 'conflicted'; },
+  C1: [
+    (c) => { c.config.rebaseWhen = 'conflicted'; },
+    // Feature 026: the controller is the only merger, so automerge on the lock-file track is now a break too.
+    Object.assign((c) => { c.config.lockFileMaintenance.automerge = true; }, { label: 'lockFileMaintenance.automerge' }),
+  ],
   C2: (c) => { c.config.timezone = 'America/New_York'; },
   C3: (c) => { c.config.vulnerabilityAlerts.schedule = ['* 5-6 * * 3']; },
   C4: (c) => { c.config.prConcurrentLimit = 1; },
@@ -707,12 +677,18 @@ export function renovateConfigSelftest() {
   const failures = [];
   const proved = [];
   for (const id of RULE_IDS) {
-    const fx = selftestFixture();
-    const clean = checkRules({ ...fx, only: [id] });
-    if (clean.length) { failures.push(`${id} fails the compliant fixture: ${clean[0].detail}`); continue; }
-    BREAKS[id](fx);
-    if (!checkRules({ ...fx, only: [id] }).length) { failures.push(`${id} passes a broken fixture`); continue; }
-    proved.push(id);
+    const breaks = [BREAKS[id]].flat();
+    let ok = true;
+    for (const brk of breaks) {
+      const fx = selftestFixture();
+      const clean = checkRules({ ...fx, only: [id] });
+      if (clean.length) { failures.push(`${id} fails the compliant fixture: ${clean[0].detail}`); ok = false; break; }
+      brk(fx);
+      const name = brk.label ? `${id}:${brk.label}` : id;
+      if (!checkRules({ ...fx, only: [id] }).length) { failures.push(`${name} passes a broken fixture`); ok = false; continue; }
+      if (brk.label) proved.push(name);
+    }
+    if (ok) proved.push(id);
   }
   const good = judgeRun([{ level: 30, msg: 'Repository finished', repository: DEFAULT_REPOSITORY, result: 'done' }]);
   if (good.ok && !judgeRun([]).ok) proved.push('verdict'); else failures.push('the run verdict passes an empty log or fails a done run');

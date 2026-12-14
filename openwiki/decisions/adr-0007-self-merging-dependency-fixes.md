@@ -4,11 +4,16 @@ title: ADR-0007 — lock-file, patch and security-heal PRs merge themselves when
 description: The maintainer's 2026-12-06 decision, after a day of newly published advisories reddening an unrelated PR and every open bot PR, that lock-file maintenance, patch updates and a daily security-heal fix PR merge themselves through Forgejo's auto-merge once guardrails and sast pass; the bot rebasing when behind; the heal job reusing the bot's token; and what it supersedes in ADR-0004.
 tags: [decision, adr, renovate, dependencies, supply-chain, automerge]
 resource: docs/decisions/ADR-0007-self-merging-dependency-fixes.md
-resource-sha256: 6087ffdfa6ea5612a092ba90bd249228e78819f5d5965ea3bc6ddfb8b3996b9d
-timestamp: 2026-12-06T17:37:59.745Z
+resource-sha256: 7d79872d030f5f3b3f5bd572c58b1a7d46ec2fd39e1e304cd04d685d01ea77a3
+timestamp: 2026-12-14T02:14:29.399Z
 ---
 
 # ADR-0007 — self-merging dependency fixes
+
+> **Superseded in part by [ADR-0009](adr-0009-dependency-updates-merge-under-a-written-policy.md)** (2026-12-14,
+> feature 026): Forgejo's native auto-merge, the patch-only boundary and the heal's scheduled merge are retired. A
+> scheduled controller now merges under a written policy, as a separate account. The heal job, its token reuse and
+> `rebaseWhen: behind-base-branch` still stand.
 
 Accepted on 2026-12-06. Three `cross-spawn` advisories landed on a lockfile nothing had touched. Nothing audited
 `main`, so an unrelated PR went red first, then every open bot PR. Both of the day's fixes were mechanical: an

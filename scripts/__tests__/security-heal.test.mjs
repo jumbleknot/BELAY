@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadAllowlist } from '../check-sast-findings.mjs';
 import {
-  openAdvisories, mergeOverrides, planFloors, prBody, heal, publish, reportHuman, publishVerdict, HEAL_BRANCH, ISSUE_TITLE,
+  openAdvisories, mergeOverrides, planFloors, prBody, heal, publish, reportHuman, publishVerdict, forge, HEAL_BRANCH, ISSUE_TITLE,
 } from '../security-heal.mjs';
 
 const NOW = new Date('2026-12-06T01:00:00Z');
@@ -97,13 +97,23 @@ test('planFloors: a nested workspace lockfile is reported, never guessed at', ()
   assert.match(planFloors(rows, '2026-12-06').unfixable[0].reason, /only the root workspace lockfile/);
 });
 
-test('prBody: names each lever and says how to stop the auto-merge', () => {
+test('prBody: names each lever and says how to stop the merge', () => {
   const body = prBody({ refreshed: [{ name: 'cross-spawn', version: '7.0.6', id: 'GHSA-a', severity: 'high' }],
     floored: [{ key: 'm@<2.0.1', value: '>=2.0.1 <3', note: 'GHSA-b (low): m.' }], runUrl: 'RUN' });
   assert.match(body, /In-range lockfile refresh[\s\S]*cross-spawn` 7\.0\.6: GHSA-a/);
   assert.match(body, /Override floors[\s\S]*'m@<2\.0\.1': '>=2\.0\.1 <3'/);
   assert.match(body, /Close it to stop that/);
   assert.match(body, /Run: RUN/);
+});
+
+// Feature 026 (T022, US1-AC1): the dependency auto-merge controller merges the heal PR under the policy's
+// `security-heal` entry, which requires this trailer as the PR's footer (preCheck "footer"). Forgejo's native
+// auto-merge is retired, so the body no longer claims it.
+test('prBody: ends with the <!-- security-heal --> trailer, and says the controller merges it, not Forgejo auto-merge', () => {
+  const body = prBody({ refreshed: [{ name: 'cross-spawn', version: '7.0.6', id: 'GHSA-a', severity: 'high' }], floored: [], runUrl: 'RUN' });
+  assert.ok(body.trimEnd().endsWith('<!-- security-heal -->'), body);
+  assert.doesNotMatch(body, /Forgejo auto-merge/);
+  assert.match(body, /dependency-automerge-policy\.json/);
 });
 
 // ── the run, driven through fakes ───────────────────────────────────────────────────────────────────
@@ -206,7 +216,7 @@ function fakeApi({ open = null, merge = { ok: true, status: 200 } } = {}) {
 }
 const ENV = { SECURITY_HEAL_TOKEN: 'secret-token', CI_DIGEST_TOKEN: 'digest', GITHUB_SERVER_URL: 'https://forge.example', GITHUB_REPOSITORY: 'o/r' };
 
-test('publish: commits on the heal branch as the bot, pushes with the token OUT of argv, opens the PR, schedules auto-merge', async () => {
+test('publish: commits on the heal branch as the bot, pushes with the token OUT of argv, opens the PR, and schedules NO merge', async () => {
   const git = [];
   const pushed = [];
   const api = fakeApi();
@@ -215,21 +225,27 @@ test('publish: commits on the heal branch as the bot, pushes with the token OUT 
   assert.equal(git[0], `git checkout -B ${HEAL_BRANCH}`);
   assert.ok(git.every((c) => !c.includes('secret-token')), 'the token never reaches a git argv');
   assert.deepEqual(pushed, ['secret-token']);
-  assert.deepEqual(api.calls, ['list', 'create T', 'merge #9']);
+  assert.deepEqual(api.calls, ['list', 'create T'], 'feature 026: no merge_when_checks_succeed call; the controller merges');
 });
 
-test('publish: an open heal PR is updated, not duplicated; an already-scheduled auto-merge (409) is fine', async () => {
+test('publish: an open heal PR is updated, not duplicated, and no merge is scheduled on it', async () => {
   const api = fakeApi({ open: { number: 4 }, merge: { ok: false, status: 409 } });
   const r = await publish({ title: 'T', body: 'B' }, { env: ENV, api, git: () => {}, push: () => {}, log: () => {} });
   assert.equal(r.pr, 4);
-  assert.deepEqual(api.calls, ['list', 'update #4 title,body', 'merge #4']);
+  assert.deepEqual(api.calls, ['list', 'update #4 title,body']);
 });
 
-test('publish: a refused auto-merge is a failure, and a missing token stops before any git effect', async () => {
-  await assert.rejects(publish({ title: 'T', body: 'B' }, { env: ENV, api: fakeApi({ merge: { ok: false, status: 403 } }), git: () => {}, push: () => {}, log: () => {} }), /auto-merge of #9 was refused: HTTP 403/);
+test('publish: no auto-merge is asked for, so a forge that would refuse one changes nothing; a missing token stops before any git effect', async () => {
+  const refusing = fakeApi({ merge: { ok: false, status: 403 } });
+  assert.equal((await publish({ title: 'T', body: 'B' }, { env: ENV, api: refusing, git: () => {}, push: () => {}, log: () => {} })).pr, 9);
+  assert.ok(!refusing.calls.some((c) => c.startsWith('merge')), refusing.calls.join(', '));
   const git = [];
   await assert.rejects(publish({ title: 'T', body: 'B' }, { env: { ...ENV, SECURITY_HEAL_TOKEN: '' }, api: fakeApi(), git: (...a) => git.push(a), push: () => {}, log: () => {} }), /SECURITY_HEAL_TOKEN is not set/);
   assert.equal(git.length, 0);
+});
+
+test('forge: the heal\'s forge client has no scheduleMerge (Forgejo native auto-merge is retired, feature 026)', () => {
+  assert.equal(forge(ENV).scheduleMerge, undefined);
 });
 
 test('reportHuman: one issue, commented on while it stays open; never a second one', async () => {

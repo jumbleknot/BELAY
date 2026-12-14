@@ -1,0 +1,64 @@
+# The dependency auto-merge controller (feature 026, ADR-0009). The ONLY automatic merger of dependency PRs: Forgejo's
+# native auto-merge is retired from renovate.json and from security-heal. Every 30 minutes one pass of
+# scripts/dependency-automerge.mjs:
+#   - reads the written policy (.forgejo/dependency-automerge-policy.json) and the "Dependency automerge ledger"
+#     issue (its labels are the state: automerge/paused, automerge/stopped; its comments are the records);
+#   - merges at most ONE eligible PR whose required pull_request checks are all green on its head, in the policy's
+#     order, with the lock-file refresh last;
+#   - waits for main's guardrails push run after each merge, and stops itself (automerge/stopped) when it fails.
+# A scheduled workflow runs the copy on the default branch, so no PR can change the code that judges it.
+#
+# A DISPATCH DEFAULTS TO A DRY RUN: the pass prints each bot PR's verdict and what it would do, and writes nothing.
+# The schedule is always live (--apply).
+#
+# TOKENS. DEP_AUTOMERGE_TOKEN belongs to the merging account (policy accounts.automerge), a restricted Write
+# collaborator on no push allowlist, scoped write:repository and write:issue. It reaches the controller step only,
+# and no workflow that runs on pull requests may reference it (the guard asserts both). The checkout does not persist
+# the run token. The belay container runner, never belay-host: the job holds a token that can merge.
+#
+# NO pnpm install: the controller imports Node built-ins and repository files only (a pass takes seconds; the guard
+# walks its import graph).
+#
+# Pinned by scripts/__tests__/dependency-automerge-workflow.guard.test.mjs.
+name: dependency-automerge
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+    inputs:
+      dryRun:
+        description: 'Dry run (print the decisions, merge and post nothing)'
+        type: boolean
+        default: true
+
+concurrency:
+  group: dependency-automerge
+  cancel-in-progress: false
+
+jobs:
+  automerge:
+    runs-on: belay
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Set up Node (constitution pin)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26.14.0
+      - name: One controller pass
+        env:
+          APPLY: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.dryRun)) && '--apply' || '' }}
+          DEP_AUTOMERGE_TOKEN: ${{ secrets.DEP_AUTOMERGE_TOKEN }}
+        run: bash scripts/ci-log-step.sh dependency-automerge node scripts/dependency-automerge.mjs $APPLY
+      - name: Publish failure digest
+        if: always()
+        continue-on-error: true
+        env:
+          CI_DIGEST_TOKEN: ${{ secrets.CI_DIGEST_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          CI_DIGEST_JOB_STATUS: ${{ job.status }}
+        run: node scripts/ci-failure-digest.mjs

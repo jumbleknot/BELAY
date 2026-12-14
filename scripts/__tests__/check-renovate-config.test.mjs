@@ -171,7 +171,7 @@ function goodConfig() {
     osvVulnerabilityAlerts: true,
     vulnerabilityAlerts: { labels: ['security'], schedule: [], minimumReleaseAge: '12 hours' },
     rebaseWhen: 'behind-base-branch',
-    lockFileMaintenance: { enabled: true, schedule: [WINDOW], automerge: true },
+    lockFileMaintenance: { enabled: true, schedule: [WINDOW] },
     dependencyDashboard: { enabled: true, labels: ['status/bot-managed'] },
     customManagers: [],
     packageRules: [
@@ -190,7 +190,6 @@ function goodConfig() {
       { matchPackageNames: ['actions/upload-artifact'], allowedVersions: '<4',
         description: 'Why: Forgejo rejects v4. Tracked in item #62. Re-check: a Forgejo release with the v4 API.' },
       { matchManagers: ['github-actions'], matchUpdateTypes: ['pinDigest', 'digest'], minimumReleaseAgeBehaviour: 'timestamp-optional' },
-      { matchUpdateTypes: ['patch'], automerge: true, description: 'ADR-0007: a green patch merges itself.' },
     ],
   };
 }
@@ -399,22 +398,36 @@ test('C8 fails a command the workflow does not allow', () => {
 
 // ── C1, C7: automerge, holds and approvals ──────────────────────────────────────────────────────
 
-test('C1 passes the ADR-0007 shape: lock files and patch merge themselves, rebased when behind', () => assert.deepEqual(run('C1'), []));
-test('C1 passes with no automerge anywhere (the bot may always be stricter)', () => {
-  assert.deepEqual(run('C1', (c) => { delete c.config.lockFileMaintenance.automerge; c.config.packageRules.pop(); c.config.rebaseWhen = 'conflicted'; }), []);
+// Feature 026 (T020, FR-005, FR-041): C1's premise changed. ADR-0007's two self-merging tracks (lock files, bare patch)
+// are gone: the controller (scripts/dependency-automerge.mjs) is the only automatic merger, under
+// .forgejo/dependency-automerge-policy.json. So ANY automerge in renovate.json now fails, and rebaseWhen
+// behind-base-branch stays required, because the controller merges only up-to-date branches. Each old assertion is
+// rewritten to the new premise below, not deleted.
+test('C1 passes the feature-026 shape: no automerge anywhere, rebased when behind', () => assert.deepEqual(run('C1'), []));
+test('C1 fails any automerge: true, lockFileMaintenance included, naming the policy file', () => {
+  const cases = {
+    'top level': (c) => { c.config.automerge = true; },
+    'a lockstep group': (c) => { c.config.packageRules[3].automerge = true; },
+    vulnerabilityAlerts: (c) => { c.config.vulnerabilityAlerts.automerge = true; },
+    lockFileMaintenance: (c) => { c.config.lockFileMaintenance.automerge = true; },
+    'the old bare patch rule': (c) => { c.config.packageRules.push({ matchUpdateTypes: ['patch'], automerge: true }); },
+    'patch widened to minor': (c) => { c.config.packageRules.push({ matchUpdateTypes: ['patch', 'minor'], automerge: true }); },
+    major: (c) => { c.config.packageRules.push({ matchUpdateTypes: ['major'], automerge: true }); },
+  };
+  for (const [name, mutate] of Object.entries(cases)) {
+    const v = run('C1', mutate);
+    assert.equal(v.length, 1, name);
+    assert.match(v[0].detail, /\.forgejo\/dependency-automerge-policy\.json/, name);
+  }
 });
-test('C1 fails automerge outside the two allowed tracks', () => {
-  assert.equal(run('C1', (c) => { c.config.automerge = true; }).length, 1, 'top level');
-  assert.equal(run('C1', (c) => { c.config.packageRules[3].automerge = true; }).length, 1, 'a lockstep group');
-  assert.equal(run('C1', (c) => { c.config.vulnerabilityAlerts.automerge = true; }).length, 1, 'vulnerabilityAlerts');
-  assert.equal(run('C1', (c) => { c.config.packageRules.at(-1).matchUpdateTypes = ['patch', 'minor']; }).length, 1, 'patch widened to minor');
-  assert.equal(run('C1', (c) => { c.config.packageRules.at(-1).matchUpdateTypes = ['major']; }).length, 1, 'major');
+test('C1 fails an automerge rule whatever it narrows by (approval, package names)', () => {
+  assert.equal(run('C1', (c) => { c.config.packageRules.push({ matchUpdateTypes: ['patch'], automerge: true, dependencyDashboardApproval: true }); }).length, 1);
+  assert.equal(run('C1', (c) => { c.config.packageRules.push({ matchUpdateTypes: ['patch'], automerge: true, matchPackageNames: ['nx'] }); }).length, 1);
 });
-test('C1 fails an automerge rule that also waits for dashboard approval, or names packages', () => {
-  assert.equal(run('C1', (c) => { c.config.packageRules.at(-1).dependencyDashboardApproval = true; }).length, 1);
-  assert.equal(run('C1', (c) => { c.config.packageRules.at(-1).matchPackageNames = ['nx']; }).length, 1);
+test('C1 passes automerge: false (an explicit no is still no)', () => {
+  assert.deepEqual(run('C1', (c) => { c.config.lockFileMaintenance.automerge = false; }), []);
 });
-test('C1 fails automerge without rebaseWhen behind-base-branch (main merges only up-to-date branches)', () => {
+test('C1 fails rebaseWhen other than behind-base-branch, with or without automerge (the controller merges only up-to-date branches)', () => {
   const v = run('C1', (c) => { c.config.rebaseWhen = 'conflicted'; });
   assert.equal(v.length, 1);
   assert.match(v[0].detail, /rebaseWhen/);
@@ -422,6 +435,11 @@ test('C1 fails automerge without rebaseWhen behind-base-branch (main merges only
 test('C1 fails branch automerge and a disabled platform automerge', () => {
   assert.equal(run('C1', (c) => { c.config.automergeType = 'branch'; }).length, 1, 'branch automerge pushes to protected main');
   assert.equal(run('C1', (c) => { c.config.platformAutomerge = false; }).length, 1, 'platform automerge off');
+});
+test('C1 selftest carries the feature-026 break: automerge on lockFileMaintenance is caught', () => {
+  const r = renovateConfigSelftest();
+  assert.deepEqual(r.failures, []);
+  assert.ok(r.proved.includes('C1:lockFileMaintenance.automerge'), r.proved.join(', '));
 });
 test('C7 passes the planned holds and approvals', () => assert.deepEqual(run('C7'), []));
 test('C7 fails a hold missing Why:, item #N or Re-check:, naming its index and packages', () => {

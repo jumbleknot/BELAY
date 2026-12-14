@@ -4,9 +4,11 @@
 # (01:17, 07:17, 13:17, 19:17), and makes the fix when it is mechanical:
 #   1. an in-range lockfile refresh (`pnpm update -r --depth Infinity <pkg>`);
 #   2. a same-major override floor in pnpm-workspace.yaml (never across a major).
-# It pushes the fix to its own branch, `security-heal/sca`, opens a PR as the dependency bot and asks
-# Forgejo to auto-merge it once `guardrails` and `sast` pass. Under `rebaseWhen: behind-base-branch`
-# the bot then rebases its own open PRs onto the fix at its next run, so they heal too.
+# It pushes the fix to its own branch, `security-heal/sca`, and opens a PR as the dependency bot, ending
+# its body with the `<!-- security-heal -->` trailer. The dependency auto-merge controller
+# (dependency-automerge.yml, feature 026, ADR-0009) merges it once `guardrails` and `sast` pass, under the
+# policy's `security-heal` entry; this job asks for no merge. Under `rebaseWhen: behind-base-branch` the
+# bot then rebases its own open PRs onto the fix at its next run, so they heal too.
 #
 # What it cannot fix (no fixed release in the resolved major; a nested workspace lockfile) is posted on
 # ONE issue, "security-heal: main carries an advisory it cannot fix", and fails the run. An advisory the
