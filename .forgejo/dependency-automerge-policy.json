@@ -6,10 +6,10 @@
     "dependencyBot": "belay-renovate",
     "securityHeal": "belay-renovate",
     "automerge": "belay-automerge",
-    "ciDigest": "<owner of CI_DIGEST_TOKEN, confirmed by the owner>"
+    "ciDigest": "jumbleknot"
   },
-  "ledgerItem": 0,
-  "dashboardItem": 0,
+  "ledgerItem": 148,
+  "dashboardItem": 64,
   "routineCap": 5,
   "majors": "never",
   "eligible": [

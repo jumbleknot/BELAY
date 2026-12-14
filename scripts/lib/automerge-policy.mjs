@@ -135,8 +135,8 @@ export const globMatch = (glob, path) => globToRegExp(glob).test(path);
 
 /**
  * Every problem with a policy: the schema first, then the rules a schema cannot say. Any problem means the
- * controller merges nothing and exits 1. At delivery the file carries three placeholders (ledgerItem,
- * dashboardItem, accounts.ciDigest), so it reports exactly those until the owner steps fill them (T092).
+ * controller merges nothing and exits 1. A placeholder (ledgerItem or dashboardItem 0, a ciDigest that is not a
+ * login) is a schema problem, so an unfilled policy never merges.
  * @returns {string[]}
  */
 export function policyProblems(policy, schema = loadSchema()) {

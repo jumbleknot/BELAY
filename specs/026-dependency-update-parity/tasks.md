@@ -1050,7 +1050,7 @@ state, the cap, the ignored records and the non-bot work. A healthy week stays a
       is now 91 (a tightening, so no `decisions` entry is needed). The gate re-passes.
     - FR-018: `git diff origin/main` of `guardrails.yml` and of `guardrails-workflow.test.mjs` prints nothing. That
       test passes 18/18, with 0 skipped.
-- [ ] T092 **Owner gate (FR-044): stop and ask the maintainer.** Ask them to complete quickstart §0 steps 1–6:
+- [X] T092 **Owner gate (FR-044): stop and ask the maintainer.** Ask them to complete quickstart §0 steps 1–6:
   - the account;
   - the secret;
   - the ledger issue;
@@ -1062,6 +1062,31 @@ state, the cap, the ignored records and the non-bot work. A healthy week stays a
 
   Then put `ledgerItem`, `dashboardItem` and `accounts.ciDigest` in the policy, in this PR, and loosen the T019 guard
   to "no placeholder problems".
+  - **Done (2026-12-14)**. The owner's answers:
+    - Steps 1 and 2: the owner created `belay-automerge` and stored `DEP_AUTOMERGE_TOKEN`.
+    - FR-014: the owner confirmed `belay-renovate` is still restricted, has Write on this repository only, and is on
+      no push allowlist.
+    - The owner delegated steps 3 to 5 to the session.
+
+    What the session did:
+    - **Labels**: `setup-labels` created `automerge/paused`, `automerge/stopped` and `automerge/non-bot-work`. A
+      re-run's dry run reports nothing to create.
+    - **Ledger**: item #148, "Dependency automerge ledger", labelled `status/bot-managed`, with a body explaining the
+      labels and the trust rule.
+    - **Dashboard**: item #64, authored by `belay-renovate`, as `renovate-health` requires.
+    - **Digest account**: `jumbleknot`, the author of every health report on #67 and of every CI failure digest on
+      the last 30 PRs. The runbook's MCM #1260 known limit applies: that is the owner's own account.
+    - **Policy**: `ledgerItem` 148, `dashboardItem` 64, `accounts.ciDigest` jumbleknot.
+    - **Guard**: updated at the cause (FR-041). It asserts no schema or policy problems, and that the items and the
+      digest login are real. RED first: 3 failures, each naming one placeholder. GREEN after the fill: 10/10.
+
+    Checks after the fill:
+    - `scripts:lint` passes. `scripts:test`: 2228/2228, 0 skipped.
+    - A local read-only controller dry run against the live forge, with the session's read token mapped in the
+      environment, exits 0: "ledger #148: 0 record(s) … state: running … no open bot PR".
+    - A local `renovate-health --dry-run` exits 0 with the new four-line tail.
+    - Not yet done: quickstart step 3. Proving that `belay-automerge`'s own token reads the required checks needs the
+      workflow dispatched from the forge, after push or merge, so it moves to T093.
   - **Done when**: `policyProblems()` returns `[]` on the real file, and the guard passes.
 - [ ] T093 Run quickstart §2: dispatch the controller as a dry run on `main` after merge, with
   `node scripts/forge-pr.mjs dispatch dependency-automerge.yml --ref main`.

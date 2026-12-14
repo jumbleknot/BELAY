@@ -13,11 +13,10 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const policy = loadPolicy({ root: ROOT });
 
 /**
- * Problems the delivered file is EXPECTED to carry until the owner steps fill its placeholders (T092). Once T092 lands,
- * this list becomes empty and the guard asserts a clean policy.
+ * The owner steps (T092) filled the delivery placeholders: ledgerItem, dashboardItem and accounts.ciDigest are real.
+ * The guard now asserts a clean policy, so a placeholder put back, or any other problem, fails here before the
+ * controller would refuse to merge (FR-041: updated at the cause, never deleted).
  */
-const PLACEHOLDER_PROBLEMS = [/^\$\.accounts\.ciDigest: /, /^\$\.ledgerItem: /, /^\$\.dashboardItem: /];
-
 /** Every place a renovate config object sets `automerge: true`, as a readable path. */
 function automergeSettings(node, path = '') {
   if (Array.isArray(node)) return node.flatMap((v, i) => automergeSettings(v, `${path}[${i}]`));
@@ -26,19 +25,19 @@ function automergeSettings(node, path = '') {
   return here.concat(Object.entries(node).flatMap(([k, v]) => (k === 'automerge' ? [] : automergeSettings(v, path ? `${path}.${k}` : k))));
 }
 
-test('the policy file passes the schema, apart from its delivery placeholders', () => {
-  const errs = validateAgainstSchema(policy, loadSchema({ root: ROOT }));
-  const unexpected = errs.filter((e) => !PLACEHOLDER_PROBLEMS.some((re) => re.test(e)));
-  assert.deepEqual(unexpected, []);
+test('the policy file passes the schema', () => {
+  assert.deepEqual(validateAgainstSchema(policy, loadSchema({ root: ROOT })), []);
 });
 
-test('policyProblems reports only the placeholder problems (until T092 fills them)', () => {
-  const problems = policyProblems(policy, loadSchema({ root: ROOT }));
-  const unexpected = problems.filter((e) => !PLACEHOLDER_PROBLEMS.some((re) => re.test(e)));
-  assert.deepEqual(unexpected, []);
-  for (const re of PLACEHOLDER_PROBLEMS) {
-    assert.ok(problems.some((p) => re.test(p)), `the placeholder ${re} is filled: update PLACEHOLDER_PROBLEMS in this guard (T092)`);
-  }
+test('policyProblems reports nothing: the T092 placeholders are filled', () => {
+  assert.deepEqual(policyProblems(policy, loadSchema({ root: ROOT })), []);
+});
+
+test('the policy names real items and a real digest account, not the delivery placeholders', () => {
+  assert.ok(Number.isInteger(policy.ledgerItem) && policy.ledgerItem > 0, `ledgerItem ${policy.ledgerItem}`);
+  assert.ok(Number.isInteger(policy.dashboardItem) && policy.dashboardItem > 0, `dashboardItem ${policy.dashboardItem}`);
+  assert.notEqual(policy.ledgerItem, policy.dashboardItem, 'the ledger and the dashboard are different issues');
+  assert.match(policy.accounts.ciDigest, /^[A-Za-z0-9][A-Za-z0-9_.-]*$/, 'accounts.ciDigest is not a login');
 });
 
 test('US3-AC5: the account inequalities hold', () => {
