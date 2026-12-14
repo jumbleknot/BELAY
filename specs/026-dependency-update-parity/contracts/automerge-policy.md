@@ -1,0 +1,82 @@
+# Contract: the auto-merge policy
+
+File: `.forgejo/dependency-automerge-policy.json`. Schema: `scripts/schemas/dependency-automerge-policy.schema.json`
+(JSON Schema 2020-12, `additionalProperties: false` at every level). Loader: `scripts/lib/automerge-policy.mjs`
+(`loadPolicy`, `policyProblems`, `preCheck`, `eligibility`, `orderIndex`).
+
+## The file at delivery
+
+```json
+{
+  "$schema": "../scripts/schemas/dependency-automerge-policy.schema.json",
+  "version": 1,
+  "description": "Which dependency PRs merge without a person (feature 026, ADR-0009). Changed only by a PR a person merges.",
+  "accounts": {
+    "dependencyBot": "belay-renovate",
+    "securityHeal": "belay-renovate",
+    "automerge": "belay-automerge",
+    "ciDigest": "<owner of CI_DIGEST_TOKEN, confirmed by the owner>"
+  },
+  "ledgerItem": 0,
+  "dashboardItem": 0,
+  "routineCap": 5,
+  "majors": "never",
+  "eligible": [
+    { "id": "security",              "branchPattern": "^renovate/.+-vulnerability$", "author": "dependencyBot", "updateTypes": ["patch", "minor"] },
+    { "id": "security-heal",         "branch": "security-heal/sca",                  "author": "securityHeal",  "updateTypes": [] },
+    { "id": "pin-group",             "branch": "renovate/pin-group",                 "author": "dependencyBot", "updateTypes": ["patch", "minor", "digest", "pinDigest", "pin"] },
+    { "id": "node-toolchain",        "branch": "renovate/node-toolchain",            "author": "dependencyBot", "updateTypes": ["patch", "minor"] },
+    { "id": "nx",                    "branch": "renovate/nx",                        "author": "dependencyBot", "updateTypes": ["patch", "minor"] },
+    { "id": "rust-toolchain",        "branch": "renovate/rust-toolchain",            "author": "dependencyBot", "updateTypes": ["patch", "minor"] },
+    { "id": "uv",                    "branch": "renovate/uv",                        "author": "dependencyBot", "updateTypes": ["patch", "minor"] },
+    { "id": "patch-and-minor",       "branch": "renovate/patch-and-minor",           "author": "dependencyBot", "updateTypes": ["patch", "minor"] },
+    { "id": "lock-file-maintenance", "branch": "renovate/lock-file-maintenance",     "author": "dependencyBot", "updateTypes": ["lockFileMaintenance"] }
+  ],
+  "order": ["security", "security-heal", "pin-group", "node-toolchain", "nx", "rust-toolchain", "uv", "patch-and-minor", "lock-file-maintenance"],
+  "allowedPaths": ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "**/package.json", "**/pnpm-lock.yaml", ".devcontainer/toolchain.Dockerfile", ".specify/init-options.json"],
+  "pinOnlyPaths": [".forgejo/workflows/*.yml", "scripts/install-trivy.mjs", "scripts/install-pwsh.mjs", "scripts/sast-scan.mjs", "scripts/sast-prepare.mjs", ".devcontainer/*.Dockerfile"],
+  "deletionOnlyPaths": ["security/images/allowlist.yaml"],
+  "neverAutomerge": [".forgejo/dependency-automerge-policy.json", "scripts/schemas/**", "renovate.json", ".forgejo/workflows/dependency-automerge.yml", "scripts/dependency-automerge.mjs", "scripts/dependency-batch.mjs", "scripts/ci-status.mjs", "scripts/forge-pr.mjs", "scripts/ci-failure-digest.mjs", "scripts/check-renovate-config.mjs", "scripts/security-heal.mjs", "scripts/lib/**", "security/**"],
+  "neverPackages": ["github/spec-kit"]
+}
+```
+
+The branch names are confirmed against the first live window: Renovate derives them from `groupName`. `ledgerItem`
+and `dashboardItem` are filled in when the owner creates the ledger issue. `0` fails `policyProblems()`, so the
+controller does nothing until it is set.
+
+## Path rules, applied to the PR's changed files in this order
+
+1. **Any file matching `neverAutomerge`** gives `never-automerge`. A file that also matches `deletionOnlyPaths` is
+   exempt here, which is how `security/images/allowlist.yaml` passes, and goes on to rule 3.
+2. **A file matching `pinOnlyPaths`**: every added or removed line must be recognised by `pinLineDetectors()`, the
+   detectors exported from `check-renovate-config.mjs` and shared with rule C6. Otherwise `pin-only`.
+3. **A file matching `deletionOnlyPaths`**: every changed line must be a removal. Otherwise `deletion-only`.
+4. **Any other file** must match `allowedPaths`. Otherwise `path`.
+
+## Eligibility order
+
+`preCheck()` runs first:
+
+- `draft`
+- `author`: `pr.user.login` must be `accounts[entry.author]`
+- `footer`: the Renovate generated-by line, or `<!-- security-heal -->` for the heal branch
+
+`eligibility()` follows:
+
+- the path rules above;
+- `table`: the update table cannot be parsed (the heal PR has none, and its `updateTypes` is `[]`);
+- `major`;
+- `never-package`;
+- `type`.
+
+## Guards
+
+- **`scripts/__tests__/dependency-automerge-policy.guard.test.mjs`** asserts all of these on the real file:
+  - the schema and `policyProblems()` are clean;
+  - the account inequalities hold;
+  - the self-exclusions are present;
+  - `majors` is `"never"`;
+  - `order` ends with `lock-file-maintenance`.
+- **The same guard** fails if any `renovate.json` rule sets `automerge: true`, which replaces the old C1 boundary
+  (FR-005).
