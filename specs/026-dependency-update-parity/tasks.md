@@ -810,7 +810,7 @@ are listed.
 
 ### Tests for User Story 8
 
-- [ ] T072 [P] [US8] Amend `scripts/__tests__/renovate-health.test.mjs`.
+- [X] T072 [P] [US8] Amend `scripts/__tests__/renovate-health.test.mjs`.
   - **Cases**:
     - a marker-carrying comment by an account other than `accounts.ciDigest` does not count for `judgeFreshness`;
     - a tracking issue created by another author is not selected;
@@ -818,15 +818,26 @@ are listed.
   - **Scenarios covered**: US8-AC4, US8-AC5.
   - **Verify RED**: `node --test --test-name-pattern "freshness|ignored" scripts/__tests__/renovate-health.test.mjs`
     → fails, because any author counts today.
-- [ ] T073 [P] [US8] A mutation RED for the trust already built in T009, T034 and T052. Remove the author filter from
+- [X] T073 [P] [US8] A mutation RED for the trust already built in T009, T034 and T052. Remove the author filter from
   `readRecords` and from `usableDigests`, one at a time. Each time, the US8-AC1, US8-AC3 and US8-AC6 cases in
   `automerge-ledger.test.mjs`, `failure-cause.test.mjs` and `dependency-automerge.test.mjs` must fail. Revert after
   each.
   - **Done when**: both mutations went red, and both were reverted. Record the failing test names here.
+  - **Recorded 2026-12-14**:
+    - The existing controller US8-AC6 test could not see mutation 1: its state comes from the `automerge/stopped` label,
+      which no record can move. A variant was added in which a forged `main-run passed` would settle an unjudged merge.
+    - Mutation 1 (`readRecords` trusts every author): 5 failed. Ledger tests: "a valid trailer from another author is
+      ignored, with its link and author", "a comment with no user is ignored, never trusted", "a record from another
+      author never satisfies a key", and "US2-AC6: a person quoting a genuine record is ignored, and the genuine record
+      counts once". Controller test: "US8-AC6: a forged main-run passed, posted before the controller judged the merge,
+      does not settle it". Reverted.
+    - Mutation 2 (`usableDigests` trusts every author): 2 failed. "a digest from another author is ignored, and listed
+      with its link" (`failure-cause.test.mjs`), and "a matching digest posted by another account earns no retry
+      (US8-AC3)" (`dependency-automerge.test.mjs`). Reverted.
 
 ### Implementation for User Story 8
 
-- [ ] T074 [US8] Add the author checks to `judgeFreshness` and to tracking-issue selection, and add a
+- [X] T074 [US8] Add the author checks to `judgeFreshness` and to tracking-issue selection, and add a
   `collectIgnored()` that reads the ledger, digest and report markers, in `scripts/renovate-health.mjs`, using
   `accounts` from the policy.
   - **Verify GREEN**: `node --test scripts/__tests__/renovate-health.test.mjs` → 0 failures.

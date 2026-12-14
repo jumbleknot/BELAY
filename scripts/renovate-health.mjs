@@ -22,6 +22,11 @@
 //   node scripts/renovate-health.mjs --check-freshness [--out <file>]
 //   node scripts/renovate-health.mjs --selftest
 //
+// WHOSE COMMENTS COUNT (feature 026, US8, FR-031). Only reports posted by the policy's accounts.ciDigest count for
+// freshness, and only the tracking issue that account created (and the dashboard accounts.dependencyBot opened) is
+// read. A forged ledger record, CI digest or report is listed in the report with its link, and "ignored records: none"
+// says so explicitly when there is none.
+//
 // Tokens: GITHUB_TOKEN reads; CI_DIGEST_TOKEN (write:issue) posts the comment and creates the issue.
 // Exit codes: 0 posted (whatever the findings) · 1 a read or the post failed · 2 bad arguments.
 
@@ -32,6 +37,9 @@ import { fileURLToPath } from 'node:url';
 import { computeMergeVerdict, parseRequiredGlobs } from './ci-status.mjs';
 import { listAll } from './lib/forge-list.mjs';
 import { isMain } from './lib/is-main.mjs';
+import { loadPolicy } from './lib/automerge-policy.mjs';
+import { readRecords } from './lib/automerge-ledger.mjs';
+import { parseDigest } from './lib/failure-cause.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const USAGE = 'Usage: renovate-health.mjs [--lockfile-verdict <file>] [--dry-run] | --check-freshness [--out <file>] | --selftest';
@@ -90,12 +98,17 @@ export function buildReport(facts, now) {
   if (!facts.protectionsReadable) findings.push('branch protection unreadable: blocked bot PRs cannot be judged');
   if (facts.lockfile && !facts.lockfile.ok) findings.push(facts.lockfile.line);
   if (facts.trackingClosed) findings.push('tracking issue was closed: reports still post here; reopen it');
+  const ignored = facts.ignored;
+  if (ignored?.length) {
+    findings.push(`ignored: ${ignored.length} record(s) not posted by the account whose job it is: ${ignored.map((i) => `${i.source} ${i.kind} by ${i.author ?? 'nobody'} ${i.url ?? '(no link)'}`).join(' · ')}`);
+  }
+  const ignoredText = ignored ? ' · ignored records: none' : '';
 
   const lockText = facts.lockfile ? facts.lockfile.state : 'not checked';
   const budget = `${facts.openBotPrs ?? 0}/${facts.prLimit ?? '?'} open PRs`;
   if (!findings.length) {
     const n = (facts.branches ?? []).length;
-    return { healthy: true, body: `${MARKER} ✅ ${date} healthy: dashboard 0 problems · ${n} bot branches active · ${budget}, none blocked · lock file ${lockText}` };
+    return { healthy: true, body: `${MARKER} ✅ ${date} healthy: dashboard 0 problems · ${n} bot branches active · ${budget}, none blocked · lock file ${lockText}${ignoredText}` };
   }
   return {
     healthy: false,
@@ -103,14 +116,41 @@ export function buildReport(facts, now) {
   };
 }
 
-/** data-model.md TrackingIssue.freshness from the issue's comments. A failure comment has no marker. */
-export function judgeFreshness(comments, now) {
-  const marked = (comments ?? []).filter((c) => (c.body ?? '').includes(MARKER) && !Number.isNaN(Date.parse(c.created_at ?? '')));
+/**
+ * data-model.md TrackingIssue.freshness from the issue's comments. A failure comment has no marker. Only a report
+ * posted by `author` (the policy's accounts.ciDigest) counts; there is no unfiltered reading (feature 026, US8-AC4).
+ */
+export function judgeFreshness(comments, now, { author } = {}) {
+  if (typeof author !== 'string' || !author) throw new Error('judgeFreshness needs the author whose reports count (policy accounts.ciDigest)');
+  const marked = (comments ?? []).filter((c) => (c.body ?? '').includes(MARKER) && c?.user?.login === author && !Number.isNaN(Date.parse(c.created_at ?? '')));
   if (!marked.length) return 'no-report-yet';
   const newest = Math.max(...marked.map((c) => Date.parse(c.created_at)));
   const age = now.getTime() - newest;
   const days = Math.floor(age / DAY_MS);
   return age > STALE_AFTER_MS ? `stale ${days}d` : `fresh ${days}d`;
+}
+
+/**
+ * Every record ignored because of who posted it (feature 026, US8-AC5): ledger records not by accounts.automerge, CI
+ * digests not by accounts.ciDigest, and health reports not by accounts.ciDigest. Each is `{source, kind, author, url,
+ * at}`; a digest also carries its `pr`.
+ *
+ * @param sources `{ledger: comments, digests: [{pr, comments}], reports: comments}`
+ */
+export function collectIgnored({ ledger = [], digests = [], reports = [] }, accounts) {
+  const out = [...readRecords(ledger, { author: accounts.automerge }).ignored];
+  for (const { pr, comments } of digests) {
+    for (const c of comments ?? []) {
+      const d = parseDigest(c?.body ?? '');
+      const login = c?.user?.login ?? null;
+      if (d && login !== accounts.ciDigest) out.push({ source: 'ci-digest', kind: d.job, author: login, url: c?.html_url ?? null, at: c?.created_at ?? null, pr });
+    }
+  }
+  for (const c of reports) {
+    const login = c?.user?.login ?? null;
+    if ((c?.body ?? '').includes(MARKER) && login !== accounts.ciDigest) out.push({ source: 'health-report', kind: 'report', author: login, url: c?.html_url ?? null, at: c?.created_at ?? null });
+  }
+  return out;
 }
 
 // ── the forge and git ────────────────────────────────────────────────────────────────────────────
@@ -147,10 +187,14 @@ function ancestry(git, sha) {
   return r.status === 0 ? true : r.status === 1 ? false : null;
 }
 
-async function readFacts(f, git, config) {
+/** The tracking issue, as created by accounts.ciDigest: one another account created is not it (US8). */
+const findTracking = (issues, accounts) => issues.find((i) => i.title === TRACKING_TITLE && i.user?.login === accounts.ciDigest) ?? null;
+
+async function readFacts(f, git, config, policy) {
+  const { accounts } = policy;
   const issues = await f.list(BOT_ISSUES);
-  const dashboard = issues.find((i) => i.title === DASHBOARD_TITLE && i.state === 'open') ?? null;
-  const tracking = issues.find((i) => i.title === TRACKING_TITLE) ?? null;
+  const dashboard = issues.find((i) => i.title === DASHBOARD_TITLE && i.state === 'open' && i.user?.login === accounts.dependencyBot) ?? null;
+  const tracking = findTracking(issues, accounts);
   const branches = (await f.list('/branches')).filter((b) => b.name.startsWith('renovate/'));
   const botPrs = (await f.list('/pulls?state=open')).filter((p) => (p.head?.ref ?? '').startsWith('renovate/'));
   let globs = null;
@@ -169,9 +213,15 @@ async function readFacts(f, git, config) {
       if (v.blocking.length) blocked.push({ number: p.number, title: p.title, failing: v.blocking.map((c) => c.context) });
     }
   }
+  const ignored = collectIgnored({
+    ledger: policy.ledgerItem > 0 ? await f.get(`/issues/${policy.ledgerItem}/comments`) : [],
+    digests: await Promise.all(botPrs.map(async (p) => ({ pr: p.number, comments: await f.get(`/issues/${p.number}/comments`) }))),
+    reports: tracking ? await f.get(`/issues/${tracking.number}/comments`) : [],
+  }, accounts);
   return {
     tracking,
     facts: {
+      ignored,
       dashboardFound: Boolean(dashboard), problems: dashboard ? parseRepositoryProblems(dashboard.body) : [],
       branches: classified, blocked, protectionsReadable: Boolean(globs), openBotPrs: botPrs.length,
       prLimit: config.prConcurrentLimit, trackingClosed: tracking?.state === 'closed',
@@ -186,14 +236,14 @@ async function ensureTracking(f, tracking) {
   return (await f.post('/issues', { title: TRACKING_TITLE, body: TRACKING_BODY, labels: [label.id] })).number;
 }
 
-async function freshness(f, now) {
-  const tracking = (await f.list(BOT_ISSUES)).find((i) => i.title === TRACKING_TITLE);
+async function freshness(f, now, accounts) {
+  const tracking = findTracking(await f.list(BOT_ISSUES), accounts);
   if (!tracking) {
     const runs = await f.list('/actions/tasks', { items: 'workflow_runs' });
     return runs.some((r) => r.name === 'renovate-health' && r.status === 'success') ? 'missing' : 'no-report-yet';
   }
   // Issue comments come back whole on this forge (no paging), so one read is the full list.
-  return judgeFreshness(await f.get(`/issues/${tracking.number}/comments`), now);
+  return judgeFreshness(await f.get(`/issues/${tracking.number}/comments`), now, { author: accounts.ciDigest });
 }
 
 // ── --selftest ───────────────────────────────────────────────────────────────────────────────────
@@ -209,14 +259,16 @@ export async function selftest() {
   check('healthy is one line', buildReport(ok, now).body.split('\n').length === 1);
   check('a blocked PR is a finding', !buildReport({ ...ok, blocked: [{ number: 1, title: 't', failing: ['c'] }] }, now).healthy);
   check('a missing dashboard is a finding', !buildReport({ ...ok, dashboardFound: false }, now).healthy);
-  check('8 days + 1 minute is stale', judgeFreshness([{ body: MARKER, created_at: new Date(now - STALE_AFTER_MS - 60_000).toISOString() }], now).startsWith('stale'));
-  check('no report yet passes', judgeFreshness([{ body: '❌ x', created_at: now.toISOString() }], now) === 'no-report-yet');
+  const by = { author: 'digest' };
+  check('8 days + 1 minute is stale', judgeFreshness([{ body: MARKER, user: { login: 'digest' }, created_at: new Date(now - STALE_AFTER_MS - 60_000).toISOString() }], now, by).startsWith('stale'));
+  check('no report yet passes', judgeFreshness([{ body: '❌ x', user: { login: 'digest' }, created_at: now.toISOString() }], now, by) === 'no-report-yet');
+  check('a report by another account does not count', judgeFreshness([{ body: MARKER, user: { login: 'other' }, created_at: now.toISOString() }], now, by) === 'no-report-yet');
   return { failures };
 }
 
 // ── CLI ──────────────────────────────────────────────────────────────────────────────────────────
 
-export async function main(argv = process.argv.slice(2), { env = process.env, fetch: doFetch = fetch, git = defaultGit, now = new Date(), config, log = console.log, error = console.error } = {}) {
+export async function main(argv = process.argv.slice(2), { env = process.env, fetch: doFetch = fetch, git = defaultGit, now = new Date(), config, policy, log = console.log, error = console.error } = {}) {
   if (argv[0] === '--selftest') {
     const { failures } = await selftest();
     for (const x of failures) error(`[renovate-health] ✗ selftest: ${x}`);
@@ -230,10 +282,11 @@ export async function main(argv = process.argv.slice(2), { env = process.env, fe
     if (argv[i] === '--out' || argv[i] === '--lockfile-verdict') { if (!argv[i + 1]) { error(USAGE); return 2; } i++; }
   }
   const f = forge(env, doFetch);
+  const readPolicy = () => policy ?? loadPolicy();
 
   if (argv.includes('--check-freshness')) {
     let state;
-    try { state = await freshness(f, now); } catch (e) { state = 'unknown'; error(`[renovate-health] ✗ freshness could not be read: ${e.message}`); }
+    try { state = await freshness(f, now, readPolicy().accounts); } catch (e) { state = 'unknown'; error(`[renovate-health] ✗ freshness could not be read: ${e.message}`); }
     if (opt('--out')) writeFileSync(opt('--out'), `${state}\n`);
     log(`[renovate-health] health report: ${state}`);
     return 0;
@@ -246,14 +299,14 @@ export async function main(argv = process.argv.slice(2), { env = process.env, fe
   let tracking = null;
   let report;
   try {
-    const r = await readFacts(f, git, cfg);
+    const r = await readFacts(f, git, cfg, readPolicy());
     tracking = r.tracking;
     report = buildReport({ ...r.facts, lockfile }, now);
   } catch (e) {
     const body = `❌ ${isoDate(now)} could not read: ${e.message}`;
     error(`[renovate-health] ${body}`);
     if (!argv.includes('--dry-run') && tracking === null) {
-      try { tracking = (await f.list(BOT_ISSUES)).find((i) => i.title === TRACKING_TITLE) ?? null; } catch { /* the failure is already being reported */ }
+      try { tracking = findTracking(await f.list(BOT_ISSUES), readPolicy().accounts); } catch { /* the failure is already being reported */ }
     }
     if (!argv.includes('--dry-run') && tracking) {
       try { await f.post(`/issues/${tracking.number}/comments`, { body }); } catch (p) { error(`[renovate-health] ✗ the failure comment was refused too: ${p.message}`); }

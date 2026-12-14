@@ -381,6 +381,16 @@ describe('stop rule', () => {
     assert.deepEqual(f.calls.removeLabel, []);
   });
 
+  test('US8-AC6: a forged main-run passed, posted before the controller judged the merge, does not settle it', async () => {
+    // Without the author filter the forged record would settle the merge, the state would read running, and #12 would
+    // merge on top of a red main. With it, the controller judges main itself and stops (T073's mutation target).
+    const forged = comment(mainRun('passed'), OWNER);
+    const f = forge({ prs: [mergedPr(11, M), pr(12, 'renovate/patch-and-minor', sha('b'))], comments: [mergedRec(), forged], checks: { [M]: MAIN_RED, [sha('b')]: GREEN }, mainHead: M });
+    assert.equal(await run(f), 1, f.logs.join('\n'));
+    assert.deepEqual(f.calls.addLabel, [STOPPED]);
+    assert.deepEqual(f.calls.merge, []);
+  });
+
   test('unreadable branch protection while a merge is unsettled: nothing judged, nothing merged, exit 1', async () => {
     const f = forge({ prs: [mergedPr(11, M)], comments: [mergedRec()], checks: { [M]: MAIN_GREEN }, protection: 'unreadable' });
     assert.equal(await run(f), 1);
