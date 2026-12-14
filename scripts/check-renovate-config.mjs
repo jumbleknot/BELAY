@@ -22,13 +22,15 @@
 // Exit codes: 0 pass · 1 a violation, a failed run or a broken selftest · 2 bad arguments or unreadable input.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import { isMain } from './lib/is-main.mjs';
 import { CHECKSUM_PAIRS } from './refresh-pin-checksum.mjs';
+import { DETECTORS, COMMENT, VERSIONISH, WORKFLOW, DOCKERFILE } from './lib/pin-line-detectors.mjs';
+import { POLICY_PATH, globMatch, loadPolicy } from './lib/automerge-policy.mjs';
 
 /**
  * The bot's own version: EXACT, and managed by a custom manager in renovate.json, so the bot proposes
@@ -41,7 +43,7 @@ const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_REPOSITORY = 'jumbleknot/BELAY';
 const DASHBOARD_LABEL = 'status/bot-managed';
 const USAGE = 'Usage: check-renovate-config.mjs [--root <dir>] | --selftest | --print-renovate-version | --run-verdict <log> [--publish-verdict] | --preflight | --publish-mode';
-export const RULE_IDS = ['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8', 'C9', 'C10', 'C11'];
+export const RULE_IDS = ['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8', 'C9', 'C10', 'C11', 'C12'];
 
 // ── the pin inventory (research R8, data-model.md "Managed pin") ─────────────────────────────────
 
@@ -56,10 +58,6 @@ const SKIP_PATH = [
   /^security\/(images|sast)\/reports\//,
   /\.(png|jpe?g|gif|ico|gz|tgz|zip|woff2?)$/,
 ];
-const COMMENT = /^\s*(#|\/\/|\*|<!--)/;
-const VERSIONISH = /^(v?\d+(\.\d+)+([-+][\w.]+)?|[0-9a-f]{64})$/;
-const WORKFLOW = /^\.forgejo\/workflows\/[^/]+\.ya?ml$/;
-const DOCKERFILE = (f) => /Dockerfile/.test(basename(f));
 
 function listFiles(root) {
   const top = spawnSync('git', ['-C', root, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' });
@@ -84,6 +82,14 @@ const scannable = (f) => !SKIP_PATH.some((re) => re.test(f));
 const shaPairName = new Map(CHECKSUM_PAIRS.map((p) => [p.shaName, p.pin]));
 const derivedPairName = (name) => name.replace(/(_PIN\.sha256|_SHA256)$/, '').toLowerCase().replace(/_/g, '-');
 
+/**
+ * Rule C6's per-line pin detectors (feature 026, research R2), defined in lib/pin-line-detectors.mjs so the auto-merge
+ * controller can read them without this file's `yaml` import. Each is `{kind, frozenField, match(file, line)}`.
+ */
+export function pinLineDetectors() {
+  return DETECTORS;
+}
+
 function linePins(file, text) {
   const pins = [];
   const add = (line, kind, name, value, lineText) => {
@@ -91,28 +97,30 @@ function linePins(file, text) {
     if (kind === 'script-constant' && /(_SHA256|\.sha256)$/.test(name)) pin.checksumOf = shaPairName.get(name) ?? derivedPairName(name);
     pins.push(pin);
   };
+  const isJs = /\.(m?js|cjs)$/.test(file);
   let frozen = null; // the *_PIN = Object.freeze({ … }) block we are inside, if any
   text.split('\n').forEach((raw, i) => {
     const n = i + 1;
     if (COMMENT.test(raw)) return;
     let m;
-    if (WORKFLOW.test(file)) {
-      if ((m = raw.match(/\buses:\s*([\w.-]+\/[\w./-]+)@([0-9a-f]{40})\b/))) add(n, 'action-sha', m[1], m[2], raw);
-      if ((m = raw.match(/\bnode-version:\s*['"]?(\d+\.\d+\.\d+)['"]?/))) add(n, 'node-version', 'node', m[1], raw);
-    }
-    for (const d of raw.matchAll(/([\w./:-]+@sha256:[0-9a-f]{64})/g)) add(n, 'image-digest', d[1].split('@')[0], d[1], raw);
-    if (/\.(m?js|cjs)$/.test(file)) {
-      if (frozen && /^\s*\}\)/.test(raw)) frozen = null;
-      if ((m = raw.match(/^\s*(?:export\s+)?const\s+([A-Z][A-Z0-9_]*_PIN)\s*=\s*Object\.freeze\(\{\s*$/))) frozen = m[1];
-      else if (frozen && (m = raw.match(/^\s*(version|sha256):\s*['"]([^'"]+)['"]/))) add(n, 'script-constant', `${frozen}.${m[1]}`, m[2], raw);
-      else if ((m = raw.match(/^\s*(?:export\s+)?const\s+([A-Z][A-Z0-9_]*?(?:_PIN|_VERSION|_TOOLCHAIN|_SHA256))\s*=\s*['"]([^'"]+)['"]/)) && VERSIONISH.test(m[2])) {
-        add(n, 'script-constant', m[1], m[2], raw);
+    if (isJs && frozen && /^\s*\}\)/.test(raw)) frozen = null;
+    const opensFrozen = isJs && (m = raw.match(/^\s*(?:export\s+)?const\s+([A-Z][A-Z0-9_]*_PIN)\s*=\s*Object\.freeze\(\{\s*$/));
+    let frozenFieldHere = false;
+    for (const d of DETECTORS) {
+      if (d.frozenField) {
+        if (frozen && !opensFrozen) {
+          for (const p of d.match(file, raw)) {
+            add(n, 'script-constant', `${frozen}.${p.name}`, p.value, raw);
+            frozenFieldHere = true;
+          }
+        }
+        continue;
       }
+      // The line that opens a frozen block, or one of its field lines, is never also read as a bare constant.
+      if (d.kind === 'script-constant' && (opensFrozen || frozenFieldHere)) continue;
+      for (const p of d.match(file, raw)) add(n, p.kind, p.name, p.value, raw);
     }
-    if (DOCKERFILE(file) && (m = raw.match(/^\s*ARG\s+([A-Z0-9_]*VERSION)=(\S+)/))) add(n, 'dockerfile-arg', m[1], m[2], raw);
-    for (const u of raw.matchAll(/https?:\/\/[^\s'"`]*?\/v?(\d+\.\d+\.\d+)\/[^\s'"`]*/g)) add(n, 'installer-url', u[0], u[1], raw);
-    if ((m = raw.match(/--default-toolchain\s+(\d+\.\d+\.\d+)/))) add(n, 'toolchain-flag', 'rust', m[1], raw);
-    if (file.startsWith('.specify/') && (m = raw.match(/speckit_version["']?\s*:\s*["']?([^"',\s]+)/))) add(n, 'init-option', 'speckit_version', m[1], raw);
+    if (opensFrozen) frozen = m[1];
   });
   return pins;
 }
@@ -278,17 +286,91 @@ const descOf = (r) => [].concat(r.description ?? []).join(' ');
 const matchKeys = (r) => Object.keys(r).filter((k) => k.startsWith('match'));
 const names = (r) => [...(r.matchPackageNames ?? []), ...(r.matchDepNames ?? [])].join(', ') || matchKeys(r).join(', ');
 const starRule = (config) => rules(config).find((r) => JSON.stringify(r.matchPackageNames) === '["*"]' && r.minimumReleaseAge);
-const covers = (r, name) => [...(r.matchPackageNames ?? []), ...(r.matchDepNames ?? [])]
-  .some((n) => (parsePattern(n) ? parsePattern(n).test(name) : n === name));
+const covers = (r, name) => (r.matchPackageNames ? namesMatch(r.matchPackageNames, name) : false)
+  || (r.matchDepNames ? namesMatch(r.matchDepNames, name) : false);
+
+// ── resolving an update the way Renovate does (feature 026) ──────────────────────────────────────────────────
+// packageRules apply in order and the last match wins, key by key. C4, C7, C10 and C12 ask what an update RESOLVES to
+// rather than how a rule is shaped, so a later rule that silently takes a member over is caught.
+
+/** One Renovate name pattern: `/regex/flags`, `*` (everything, scoped names included), a glob, or an exact name. */
+function namePattern(p) {
+  const re = parsePattern(p);
+  if (re) return (n) => re.test(n);
+  if (p === '*') return () => true;
+  if (p.includes('*')) {
+    const g = new RegExp(`^${p.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*\*/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\u0000/g, '.*')}$`, 'i');
+    return (n) => g.test(n);
+  }
+  return (n) => n.toLowerCase() === p.toLowerCase();
+}
+
+/** Renovate's list semantics: any negated (`!`) pattern that matches excludes; otherwise one positive must match. */
+export function namesMatch(patterns, name) {
+  if (name === undefined) return false;
+  const neg = patterns.filter((p) => p.startsWith('!')).map((p) => namePattern(p.slice(1)));
+  if (neg.some((m) => m(name))) return false;
+  const pos = patterns.filter((p) => !p.startsWith('!'));
+  return pos.length === 0 || pos.some((p) => namePattern(p)(name));
+}
+
+const MATCHERS = {
+  matchPackageNames: (r, d) => namesMatch(r.matchPackageNames, d.packageName ?? d.depName),
+  matchDepNames: (r, d) => namesMatch(r.matchDepNames, d.depName),
+  matchManagers: (r, d) => r.matchManagers.includes(d.manager),
+  matchDatasources: (r, d) => r.matchDatasources.includes(d.datasource),
+  matchUpdateTypes: (r, d) => r.matchUpdateTypes.includes(d.updateType),
+  matchDepTypes: (r, d) => r.matchDepTypes.includes(d.depType),
+};
+
+/** Whether a packageRules entry applies to `dep`. A matcher this gate does not model is assumed to match. */
+export function ruleMatches(rule, dep) {
+  return matchKeys(rule).every((k) => (MATCHERS[k] ? MATCHERS[k](rule, dep) : true));
+}
+
+/** The settings `dep` ends with after every matching rule, in order, plus `ruleIndex` per key that set it. */
+export function resolveDep(config, dep) {
+  const out = { setBy: {} };
+  (config.packageRules ?? []).forEach((r, i) => {
+    if (!ruleMatches(r, dep)) return;
+    for (const [k, v] of Object.entries(r)) {
+      if (k.startsWith('match') || k === 'description') continue;
+      out[k] = v;
+      out.setBy[k] = i;
+    }
+  });
+  return out;
+}
 
 /** The lockstep groups of data-model.md "Group": each one groupName, covering every member. */
+// `samples` are the updates each member really arrives as (manager, datasource), which C10 resolves (feature 026).
 export const LOCKSTEP_GROUPS = [
-  { groupName: 'node toolchain', members: ['node'] },
-  { groupName: 'nx', members: ['nx', '@nx/js'] },
-  { groupName: 'rust toolchain', members: ['rust'] },
-  { groupName: 'uv', members: ['astral-sh/uv'] },
-  { groupName: 'spec kit', members: ['github/spec-kit'] },
+  { groupName: 'node toolchain', members: ['node'],
+    samples: [{ depName: 'node', manager: 'dockerfile', datasource: 'docker' }, { depName: 'node', manager: 'github-actions', datasource: 'node-version' }] },
+  { groupName: 'nx', members: ['nx', '@nx/js'],
+    samples: [{ depName: 'nx', manager: 'npm', datasource: 'npm' }, { depName: '@nx/js', manager: 'npm', datasource: 'npm' }] },
+  { groupName: 'rust toolchain', members: ['rust'], samples: [{ depName: 'rust', manager: 'custom.regex', datasource: 'rust-version' }] },
+  { groupName: 'uv', members: ['astral-sh/uv'], samples: [{ depName: 'astral-sh/uv', manager: 'custom.regex', datasource: 'github-releases' }] },
+  { groupName: 'spec kit', members: ['github/spec-kit'], samples: [{ depName: 'github/spec-kit', manager: 'custom.regex', datasource: 'github-releases' }] },
 ];
+
+/** The group every digest update must land in (research R8): a digest never shares a version group's branch. */
+export const PIN_GROUP = 'pin group';
+const DIGEST_SAMPLES = [
+  { depName: 'node', manager: 'dockerfile', datasource: 'docker' },
+  { depName: 'actions/checkout', manager: 'github-actions', datasource: 'github-tags' },
+];
+
+/** Renovate's branch topic for a group: `renovate/<slug>` (the policy's eligible branches are written this way). */
+export const groupSlug = (g) => String(g).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const isMajorOnly = (r) => JSON.stringify(r.matchUpdateTypes) === '["major"]';
+const isHoldOrApproval = (r) => r.enabled === false || r.allowedVersions !== undefined || r.ignoreDeps !== undefined || r.dependencyDashboardApproval === true;
+const policyMissing = (ctx) => (ctx.policy ? null : { file: POLICY_PATH, detail: `the merging policy could not be read${ctx.policyError ? ` (${ctx.policyError})` : ''}: this rule compares renovate.json with it` });
+/** The policy entry a renovate group's PRs fall under: the eligible entry whose branch is `renovate/<slug>`. */
+const entryForGroup = (policy, g) => (policy.eligible ?? []).find((e) => e.branch === `renovate/${groupSlug(g)}`);
+/** An entry Renovate opens as a group branch (not the vulnerability pattern, the heal, or lock-file maintenance). */
+const isGroupEntry = (e) => e && e.branch?.startsWith('renovate/') && e.author !== 'securityHeal' && !(e.updateTypes ?? []).includes('lockFileMaintenance');
+const isLockEntry = (e) => (e?.updateTypes ?? []).includes('lockFileMaintenance');
 
 // The package-manager lock files lockFileMaintenance refreshes, and what installs their toolchain.
 const LOCK_TOOLCHAINS = [
@@ -299,41 +381,31 @@ const LOCK_TOOLCHAINS = [
 ];
 
 const RULES = {
-  // C1 — what the bot may merge itself (ADR-0007, superseding ADR-0004's "a human merges"; FR-002 as
-  // amended). Exactly two tracks: lock-file maintenance and a bare `patch` rule. Everything else (minor,
-  // major, digests, the lockstep groups' wider moves, anything awaiting dashboard approval) waits for a
-  // human. Automerge needs `rebaseWhen: behind-base-branch`, because main merges only up-to-date
-  // branches; Forgejo's own auto-merge (platformAutomerge) does the merging, never a push to main.
+  // C1 — the bot merges nothing itself (feature 026, ADR-0009; amended from ADR-0007's two self-merging tracks). The
+  // dependency auto-merge controller (scripts/dependency-automerge.mjs) is the ONLY automatic merger, under the
+  // written policy .forgejo/dependency-automerge-policy.json, so any `automerge` here would be a second merger the
+  // policy cannot see (FR-005). `rebaseWhen: behind-base-branch` stays required: main merges only up-to-date branches,
+  // and the controller merges only what Renovate keeps rebased. Branch automerge and a disabled platform automerge
+  // stay refused, so re-enabling automerge here could never push to the protected main.
   C1({ config }) {
     const v = [];
     const add = (detail) => v.push({ file: 'renovate.json', detail });
-    const allowed = new Set();
-    if (config.lockFileMaintenance?.automerge === true) allowed.add('lockFileMaintenance.automerge');
-    (config.packageRules ?? []).forEach((r, i) => {
-      if (r?.automerge !== true) return;
-      const types = JSON.stringify(r.matchUpdateTypes ?? null);
-      const widened = Object.keys(r).filter((k) => /^match/.test(k) && k !== 'matchUpdateTypes');
-      if (types !== '["patch"]') add(`packageRules[${i}].automerge is true for matchUpdateTypes ${types}: only a bare ["patch"] rule may merge itself (ADR-0007)`);
-      else if (r.dependencyDashboardApproval) add(`packageRules[${i}] both waits for dashboard approval and merges itself`);
-      else if (widened.length) add(`packageRules[${i}] automerge rule narrows by ${widened.join(', ')}: patch automerge applies to every patch or none`);
-      else allowed.add(`packageRules[${i}].automerge`);
-    });
     const walk = (o, path) => {
       if (Array.isArray(o)) return o.forEach((x, i) => walk(x, `${path}[${i}]`));
       if (!o || typeof o !== 'object') return;
       for (const [k, val] of Object.entries(o)) {
         const here = `${path}${path ? '.' : ''}${k}`;
-        if (k === 'automerge' && val !== false && !allowed.has(here) && !/^packageRules\[\d+\]\.automerge$/.test(here)) {
-          add(`${here} is ${JSON.stringify(val)}: only lock-file maintenance and patch updates may merge themselves (ADR-0007)`);
+        if (k === 'automerge' && val !== false) {
+          add(`${here} is ${JSON.stringify(val)}: renovate.json merges nothing itself; automatic merging is decided by .forgejo/dependency-automerge-policy.json and done by scripts/dependency-automerge.mjs (ADR-0009)`);
         }
-        if (k === 'platformAutomerge' && val === false) add(`${here} is false: the bot would push merges itself instead of Forgejo merging a green PR`);
+        if (k === 'platformAutomerge' && val === false) add(`${here} is false: the bot would push merges itself instead of the forge merging a green PR`);
         if (k === 'automergeType' && val !== 'pr') add(`${here} is ${JSON.stringify(val)}: branch automerge pushes to the protected main`);
         walk(val, here);
       }
     };
     walk(config, '');
-    if (allowed.size && config.rebaseWhen !== 'behind-base-branch') {
-      add(`rebaseWhen is ${JSON.stringify(config.rebaseWhen)} with automerge on: main merges only up-to-date branches, so it must be "behind-base-branch"`);
+    if (config.rebaseWhen !== 'behind-base-branch') {
+      add(`rebaseWhen is ${JSON.stringify(config.rebaseWhen)}: main merges only up-to-date branches, so bot PRs must be rebased when behind ("behind-base-branch")`);
     }
     return v;
   },
@@ -388,22 +460,43 @@ const RULES = {
     return v;
   },
 
-  // C4 — limits and the slot order lock files > base images > digest pins > the rest (FR-004, SC-004).
-  C4({ config }) {
+  // C4 — limits and the slot order (FR-004, SC-004; amended 2026-12, feature 026: FR-015 to FR-017, research R8).
+  // prHourlyLimit is the policy's routineCap; prPriority follows the policy's order, so the window creates PRs in the
+  // order the controller merges them, with lock-file maintenance lowest; the group rules sit before every hold and
+  // approval, so a hold placed after them still wins for its package (last match wins).
+  C4(ctx) {
+    const { config, policy } = ctx;
     const v = [];
     const f = 'renovate.json';
+    const missing = policyMissing(ctx);
+    if (missing) return [missing];
     if (!(config.prHourlyLimit >= 1)) v.push({ file: f, detail: 'prHourlyLimit must be at least 1' });
+    if (config.prHourlyLimit !== policy.routineCap) v.push({ file: f, detail: `prHourlyLimit (${config.prHourlyLimit}) must equal the policy's routineCap (${policy.routineCap}): the window creates at most as many routine PRs as the policy counts` });
     if (!(config.prConcurrentLimit > config.prHourlyLimit)) v.push({ file: f, detail: `prConcurrentLimit (${config.prConcurrentLimit}) must exceed prHourlyLimit (${config.prHourlyLimit}), or open PRs starve the window` });
     if (config.lockFileMaintenance?.prPriority !== undefined) v.push({ file: f, detail: 'lockFileMaintenance.prPriority is ignored there: set it in a packageRules entry matching lockFileMaintenance' });
     rules(config).forEach((r, i) => {
       if (r.groupName !== undefined && r.prPriority === undefined) v.push({ file: f, detail: `packageRules[${i}] (${r.groupName}) sets groupName without prPriority, so it inherits an earlier rule's` });
     });
-    const p = (pred) => rules(config).find(pred)?.prPriority;
-    const lock = p((r) => (r.matchUpdateTypes ?? []).includes('lockFileMaintenance'));
-    const base = p((r) => r.groupName === 'docker base images');
-    const digest = p((r) => r.groupName === 'docker digest pins');
-    if (!(lock > base && base > digest && digest > 0)) {
-      v.push({ file: f, detail: `prPriority order must be lock files > docker base images > docker digest pins > 0; got ${lock} / ${base} / ${digest}` });
+    const lockRule = rules(config).find((r) => (r.matchUpdateTypes ?? []).includes('lockFileMaintenance') && r.prPriority !== undefined);
+    const priorityOf = (id) => {
+      const e = (policy.eligible ?? []).find((x) => x.id === id);
+      if (isLockEntry(e)) return lockRule?.prPriority;
+      if (!isGroupEntry(e)) return undefined;
+      return rules(config).find((r) => r.groupName !== undefined && `renovate/${groupSlug(r.groupName)}` === e.branch && r.prPriority !== undefined)?.prPriority;
+    };
+    const seq = (policy.order ?? []).map((id) => [id, priorityOf(id)]).filter(([, p]) => p !== undefined);
+    for (let i = 1; i < seq.length; i++) {
+      const [[prevId, prev], [id, p]] = [seq[i - 1], seq[i]];
+      if (p > prev) v.push({ file: f, detail: `prPriority must follow the policy's order: ${id} (${p}) is above ${prevId} (${prev}), which merges first` });
+    }
+    const others = rules(config).filter((r) => r !== lockRule && r.prPriority !== undefined).map((r) => r.prPriority).concat(0);
+    if (!(lockRule && lockRule.prPriority < Math.min(...others))) {
+      v.push({ file: f, detail: `lockFileMaintenance prPriority (${lockRule?.prPriority}) must be the lowest, below ${Math.min(...others)} (Renovate's default 0 included), so the lock-file refresh is created last (FR-017)` });
+    }
+    const lastGroup = rules(config).reduce((at, r, i) => (r.groupName !== undefined ? i : at), -1);
+    const firstHold = rules(config).findIndex((r) => r.groupName === undefined && isHoldOrApproval(r));
+    if (firstHold !== -1 && firstHold < lastGroup) {
+      v.push({ file: f, detail: `packageRules[${lastGroup}] (${rules(config)[lastGroup].groupName}) comes after packageRules[${firstHold}] (${names(rules(config)[firstHold])}): group rules must come before every hold and approval rule, or a group would override the hold` });
     }
     return v;
   },
@@ -441,7 +534,7 @@ const RULES = {
   },
 
   // C7 — every hold explained; every major approved; no approval on a patch track (FR-010, FR-011).
-  C7({ config }) {
+  C7({ config, policy }) {
     const v = [];
     const f = 'renovate.json';
     if (config.ignoreDeps !== undefined) v.push({ file: f, detail: 'top-level ignoreDeps is a hold with nowhere to explain it: use a packageRules entry' });
@@ -460,17 +553,27 @@ const RULES = {
         if (missing.length) v.push({ file: f, detail: `${at} is an approval rule whose description lacks ${missing.join(', ')}` });
         const types = r.matchUpdateTypes;
         const onPatch = !types || types.some((t) => t === 'patch' || t === 'minor');
-        if (onPatch && r.groupName !== 'spec kit') v.push({ file: f, detail: `${at} requires approval on a patch/minor track: a security patch would wait for a tick` });
+        const ruleNames = [...(r.matchPackageNames ?? []), ...(r.matchDepNames ?? [])];
+        const neverOnly = ruleNames.length > 0 && ruleNames.every((n) => (policy?.neverPackages ?? []).includes(n));
+        if (onPatch && r.groupName !== 'spec kit' && !neverOnly) v.push({ file: f, detail: `${at} requires approval on a patch/minor track: a security patch would wait for a tick` });
       }
     });
     const majors = rules(config).some((r) => r.dependencyDashboardApproval === true && JSON.stringify(r.matchUpdateTypes) === '["major"]'
       && matchKeys(r).length === 1);
     if (!majors) v.push({ file: f, detail: 'no rule requires dashboard approval for every major ({ matchUpdateTypes: ["major"], dependencyDashboardApproval: true })' });
+    // Feature 026: a package the policy never merges automatically keeps its dashboard approval, as Renovate resolves it.
+    for (const name of policy?.neverPackages ?? []) {
+      if (resolveDep(config, { depName: name, packageName: name, updateType: 'minor' }).dependencyDashboardApproval !== true) {
+        v.push({ file: f, detail: `${name} is in the policy's neverPackages but no longer resolves to a dashboard approval: a person must approve and run its upgrade` });
+      }
+    }
     return v;
   },
 
-  // C8 — each version-and-checksum pair moves together, through an allowed post-upgrade task (FR-009).
-  C8({ config, workflow }) {
+  // C8 — each version-and-checksum pair moves together, through an allowed post-upgrade task (FR-009). And the two
+  // tool sets are one (feature 026, FR-026): every sha256 constant in the tree is a CHECKSUM_PAIRS entry, so the bot
+  // refreshes it, and every entry's constant is in its file, so the refresh guards something.
+  C8({ config, workflow, root }) {
     const v = [];
     const allowed = allowedCommands(workflow);
     const isRefresh = (c) => /^node scripts\/refresh-pin-checksum\.mjs [a-z-]+$/.test(c);
@@ -482,6 +585,17 @@ const RULES = {
       const rule = rules(config).find((r) => JSON.stringify(r.postUpgradeTasks?.commands) === JSON.stringify([cmd]) && (r.postUpgradeTasks?.fileFilters ?? []).includes(pair.file));
       if (!rule) { v.push({ file: 'renovate.json', detail: `the ${pair.pin} pair has no post-upgrade task "${cmd}" with fileFilters ["${pair.file}"]` }); continue; }
       if (!allowed.some((re) => re.test(cmd))) v.push({ file: '.forgejo/workflows/renovate.yml', detail: `"${cmd}" (the ${pair.pin} pair) is not allowed by RENOVATE_ALLOWED_COMMANDS` });
+    }
+    const sums = detectPins(root).filter((p) => p.checksumOf);
+    for (const p of sums) {
+      if (!CHECKSUM_PAIRS.some((c) => c.shaName === p.name && c.file === p.file)) {
+        v.push({ file: `${p.file}:${p.line}`, detail: `${p.name} guards ${p.checksumOf} with a sha256, but no CHECKSUM_PAIRS entry (scripts/refresh-pin-checksum.mjs) refreshes it: a version bump would leave the checksum behind` });
+      }
+    }
+    for (const pair of CHECKSUM_PAIRS) {
+      if (!sums.some((p) => p.name === pair.shaName && p.file === pair.file)) {
+        v.push({ file: pair.file, detail: `the ${pair.pin} pair refreshes ${pair.shaName}, but ${pair.file} has no such sha256 constant: the refresh guards nothing` });
+      }
     }
     return v;
   },
@@ -513,6 +627,22 @@ const RULES = {
       const missing = g.members.filter((m) => !covers(r, m));
       if (missing.length) v.push({ file: 'renovate.json', detail: `lockstep group "${g.groupName}" does not match ${missing.join(', ')}, so a bump would split it` });
     }
+    // Feature 026: what each member's version update RESOLVES to must be its own lockstep group (the pin group or the
+    // patch-and-minor group never takes it), and every digest update must resolve to the pin group (research R8).
+    for (const g of LOCKSTEP_GROUPS) {
+      const r = rules(config).find((x) => x.groupName === g.groupName);
+      if (!r) continue;
+      for (const s of g.samples.filter((x) => covers(r, x.depName))) {
+        const got = resolveDep(config, { ...s, updateType: 'minor' }).groupName;
+        if (got !== g.groupName) v.push({ file: 'renovate.json', detail: `the ${got ? `"${got}"` : 'no'} group takes lockstep member ${s.depName} (${s.manager}) of "${g.groupName}", so the lockstep would split` });
+      }
+    }
+    for (const s of DIGEST_SAMPLES) {
+      for (const updateType of ['digest', 'pinDigest']) {
+        const got = resolveDep(config, { ...s, updateType }).groupName;
+        if (got !== PIN_GROUP) v.push({ file: 'renovate.json', detail: `a ${updateType} update of ${s.depName} (${s.manager}) resolves to ${got ? `"${got}"` : 'no group'}, not "${PIN_GROUP}": a digest must never share a version group's branch, or Renovate de-duplicates it away` });
+      }
+    }
     if (starRule(config)?.minimumReleaseAge !== '3 days') v.push({ file: 'renovate.json', detail: 'the routine cooling-off ({ matchPackageNames: ["*"], minimumReleaseAge }) must be "3 days"' });
     for (const [matcher, source] of [['matchDatasources', 'docker'], ['matchManagers', 'github-actions']]) {
       const tsOptional = rules(config).some((r) => (r[matcher] ?? []).includes(source) && ['pinDigest', 'digest'].every((t) => (r.matchUpdateTypes ?? []).includes(t))
@@ -535,12 +665,50 @@ const RULES = {
     }
     return v;
   },
+
+  // C12 — renovate.json and the merging policy agree (feature 026, contracts/renovate-config-rules.md). Every group that
+  // is not major-only has an eligible entry (branch renovate/<slug>) or is never-eligible (all its packages in
+  // neverPackages); lock-file maintenance is on; every group the policy's order names exists; and no update that rewrites
+  // a never-automerge file resolves to an eligible group, which would make every PR of that group ineligible.
+  C12(ctx) {
+    const { config, policy, files } = ctx;
+    const missing = policyMissing(ctx);
+    if (missing) return [missing];
+    const v = [];
+    const f = 'renovate.json';
+    const groups = [...new Set(rules(config).filter((r) => r.groupName !== undefined && !isMajorOnly(r)).map((r) => r.groupName))];
+    for (const g of groups) {
+      if (entryForGroup(policy, g)) continue;
+      const pkgs = rules(config).filter((r) => r.groupName === g).flatMap((r) => [...(r.matchPackageNames ?? []), ...(r.matchDepNames ?? [])]).filter((n) => !n.startsWith('!'));
+      if (pkgs.length && pkgs.every((n) => (policy.neverPackages ?? []).includes(n))) continue;
+      v.push({ file: f, detail: `group "${g}" (branch renovate/${groupSlug(g)}) has no eligible entry in ${POLICY_PATH} and is not never-eligible (its packages are not all in neverPackages)` });
+    }
+    if (config.lockFileMaintenance?.enabled !== true) v.push({ file: f, detail: 'lockFileMaintenance must be enabled: the policy\'s order ends with the lock-file refresh' });
+    for (const id of policy.order ?? []) {
+      const e = (policy.eligible ?? []).find((x) => x.id === id);
+      if (!isGroupEntry(e)) continue;
+      if (!groups.some((g) => `renovate/${groupSlug(g)}` === e.branch)) v.push({ file: f, detail: `the policy's order entry "${id}" expects a group whose branch is ${e.branch}, and renovate.json has none` });
+    }
+    (config.customManagers ?? []).forEach((m) => {
+      const pats = (m.managerFilePatterns ?? []).map(parsePattern).filter(Boolean);
+      const file = files.find((x) => pats.some((re) => re.test(x)) && (policy.neverAutomerge ?? []).some((g) => globMatch(g, x)));
+      if (!file || !m.depNameTemplate) return;
+      const dep = { depName: m.depNameTemplate, packageName: m.packageNameTemplate ?? m.depNameTemplate, manager: 'custom.regex', datasource: m.datasourceTemplate };
+      const g = ['patch', 'minor'].map((updateType) => resolveDep(config, { ...dep, updateType }).groupName).find((x) => x && entryForGroup(policy, x));
+      if (g) v.push({ file: f, detail: `${dep.depName} rewrites ${file}, which the policy never merges automatically, yet it resolves to "${g}": every "${g}" PR carrying it would be ineligible. Keep it out of the group` });
+    });
+    return v;
+  },
 };
 
 /** Run the rules (all, or `only`) and return sorted violations [{ rule, file, detail }]. */
-export function checkRules({ config, workflow, root = REPO_ROOT, exclusions = [], only = RULE_IDS }) {
+export function checkRules({ config, workflow, root = REPO_ROOT, exclusions = [], only = RULE_IDS, policy }) {
   const files = listFiles(root);
-  const ctx = { config, workflow, root, exclusions, files };
+  let policyError;
+  if (policy === undefined) {
+    try { policy = loadPolicy({ root }); } catch (e) { policy = null; policyError = e.message; }
+  }
+  const ctx = { config, workflow, root, exclusions, files, policy, policyError };
   const out = [];
   for (const id of only) for (const x of RULES[id](ctx)) out.push({ rule: id, ...x });
   return out.sort((a, b) => Number(a.rule.slice(1)) - Number(b.rule.slice(1)) || a.file.localeCompare(b.file) || a.detail.localeCompare(b.detail));
@@ -628,59 +796,132 @@ function selftestFixture() {
   const put = (p, t) => { mkdirSync(dirname(join(root, p)), { recursive: true }); writeFileSync(join(root, p), t); };
   put('pnpm-lock.yaml', '');
   put('scripts/tool.mjs', "export const SEMGREP_PIN = '1.185.0';\n");
+  // The checksum-guarded tools' constants, so C8's parity half has each pair's sha256 to find (feature 026).
+  for (const pair of CHECKSUM_PAIRS) {
+    const sha = 'b'.repeat(64);
+    const text = pair.shaName.includes('.')
+      ? `export const ${pair.shaName.split('.')[0]} = Object.freeze({\n  sha256: '${sha}',\n});\n`
+      : `export const ${pair.shaName} = '${sha}';\n`;
+    const path = join(root, pair.file);
+    put(pair.file, (existsSync(path) ? readFileSync(path, 'utf8') : '') + text);
+  }
   put('openwiki/x.md', '---\nresource: docs/runbooks/x.md\n---\n');
   const config = {
-    timezone: 'UTC', schedule: [window], prHourlyLimit: 4, prConcurrentLimit: 6, osvVulnerabilityAlerts: true,
+    timezone: 'UTC', schedule: [window], prHourlyLimit: 5, prConcurrentLimit: 6, osvVulnerabilityAlerts: true,
     rebaseWhen: 'behind-base-branch',
-    vulnerabilityAlerts: { schedule: [], minimumReleaseAge: '12 hours' }, lockFileMaintenance: { enabled: true, schedule: [window], automerge: true },
+    vulnerabilityAlerts: { schedule: [], minimumReleaseAge: '12 hours' }, lockFileMaintenance: { enabled: true, schedule: [window] },
     dependencyDashboard: { enabled: true, labels: [DASHBOARD_LABEL] },
     customManagers: [{ customType: 'regex', managerFilePatterns: ['/^scripts\\/tool\\.mjs$/'], matchStrings: ["SEMGREP_PIN = '(?<currentValue>[\\d.]+)'"], depNameTemplate: 'semgrep', datasourceTemplate: 'pypi' }],
     packageRules: [
       { matchPackageNames: ['*'], minimumReleaseAge: '3 days' },
-      { matchUpdateTypes: ['lockFileMaintenance'], prPriority: 5 },
-      { matchDatasources: ['docker'], groupName: 'docker base images', prPriority: 3 },
-      ...LOCKSTEP_GROUPS.map((g) => ({ matchPackageNames: g.groupName === 'nx' ? ['nx', '/^@nx\\//'] : g.members, groupName: g.groupName, prPriority: 0,
+      { matchUpdateTypes: ['lockFileMaintenance'], prPriority: -1 },
+      { matchManagers: ['github-actions', 'custom.regex'], matchUpdateTypes: ['patch', 'minor', 'digest', 'pinDigest', 'pin'],
+        matchDepNames: ['*', ...LOCKSTEP_GROUPS.flatMap((g) => (g.groupName === 'nx' ? ['!nx', '!/^@nx\\//'] : g.members.map((m) => `!${m}`))), '!renovate'], groupName: PIN_GROUP, prPriority: 4 },
+      { matchManagers: ['npm'], matchUpdateTypes: ['patch', 'minor'], matchPackageNames: ['*', '!nx', '!/^@nx\\//'], groupName: 'patch and minor', prPriority: 2 },
+      ...LOCKSTEP_GROUPS.map((g) => ({ matchPackageNames: g.groupName === 'nx' ? ['nx', '/^@nx\\//'] : g.members, groupName: g.groupName, prPriority: g.groupName === 'spec kit' ? 1 : 3,
         ...(g.groupName === 'spec kit' ? { dependencyDashboardApproval: true, description: 'Why: x. Re-check: y.' } : {}) })),
-      { matchDatasources: ['docker'], matchUpdateTypes: ['pinDigest', 'digest'], groupName: 'docker digest pins', prPriority: 2 },
+      { matchUpdateTypes: ['digest', 'pinDigest'], groupName: PIN_GROUP, prPriority: 4 },
       { matchDatasources: ['docker'], matchUpdateTypes: ['pinDigest', 'digest'], minimumReleaseAgeBehaviour: 'timestamp-optional' },
       { matchManagers: ['github-actions'], matchUpdateTypes: ['pinDigest', 'digest'], minimumReleaseAgeBehaviour: 'timestamp-optional' },
       { matchUpdateTypes: ['major'], dependencyDashboardApproval: true, description: 'Why: x. Re-check: y.' },
       { matchPackageNames: ['actions/upload-artifact'], allowedVersions: '<4', description: 'Why: x. item #1. Re-check: y.' },
       ...CHECKSUM_PAIRS.map((p) => ({ matchDepNames: [p.depName], postUpgradeTasks: { commands: [`node scripts/refresh-pin-checksum.mjs ${p.pin}`], fileFilters: [p.file] } })),
-      { matchUpdateTypes: ['patch'], automerge: true },
     ],
   };
   const workflow = { on: { schedule: [{ cron: '17 1,7,13,19 * * *' }, { cron: '0 5 * * 3' }] }, jobs: { r: { steps: [
     { run: 'bash scripts/install-pnpm.sh' },
     { env: { RENOVATE_ALLOWED_COMMANDS: JSON.stringify([`^node scripts/refresh-pin-checksum\\.mjs (${CHECKSUM_PAIRS.map((p) => p.pin).join('|')})$`]) } },
   ] } } };
-  return { config, workflow, root, exclusions: [] };
+  const eligible = (id, extra = {}) => ({ id, branch: `renovate/${id}`, author: 'dependencyBot', updateTypes: ['patch', 'minor'], ...extra });
+  const policy = {
+    version: 1, accounts: { dependencyBot: 'bot', securityHeal: 'bot', automerge: 'merger', ciDigest: 'digest' },
+    ledgerItem: 1, dashboardItem: 2, routineCap: 5, majors: 'never',
+    eligible: ['pin-group', 'node-toolchain', 'nx', 'rust-toolchain', 'uv', 'patch-and-minor'].map((id) => eligible(id))
+      .concat(eligible('lock-file-maintenance', { updateTypes: ['lockFileMaintenance'] })),
+    order: ['pin-group', 'node-toolchain', 'nx', 'rust-toolchain', 'uv', 'patch-and-minor', 'lock-file-maintenance'],
+    allowedPaths: ['pnpm-lock.yaml'], pinOnlyPaths: ['.forgejo/workflows/*.yml'], deletionOnlyPaths: [],
+    neverAutomerge: ['renovate.json', 'scripts/check-renovate-config.mjs', 'scripts/lib/**'], neverPackages: ['github/spec-kit'],
+  };
+  // The pair constants carry no version here, so they are excluded rather than managed: C6 then judges the rest.
+  const exclusions = CHECKSUM_PAIRS.map((pair) => ({ file: pair.file, match: 'sha256|SHA256', reason: 'a selftest fixture constant for C8 parity', addedBy: 'selftest' }))
+    .filter((e, i, all) => all.findIndex((x) => x.file === e.file) === i);
+  return { config, workflow, root, exclusions, policy };
 }
 
+const labelled = (label, fn) => Object.assign(fn, { label });
+const ruleOf = (c, pred) => c.config.packageRules.findIndex(pred);
+const isPinVersions = (r) => r.groupName === PIN_GROUP && r.matchManagers;
+
+// Each rule's breaks. A list proves each mutation separately: the rule must catch every one. A labelled break is
+// reported as `<rule>:<label>` in `proved`.
 const BREAKS = {
-  C1: (c) => { c.config.rebaseWhen = 'conflicted'; },
+  C1: [
+    (c) => { c.config.rebaseWhen = 'conflicted'; },
+    // Feature 026: the controller is the only merger, so automerge on the lock-file track is now a break too.
+    Object.assign((c) => { c.config.lockFileMaintenance.automerge = true; }, { label: 'lockFileMaintenance.automerge' }),
+  ],
   C2: (c) => { c.config.timezone = 'America/New_York'; },
   C3: (c) => { c.config.vulnerabilityAlerts.schedule = ['* 5-6 * * 3']; },
-  C4: (c) => { c.config.prConcurrentLimit = 1; },
+  C4: [
+    (c) => { c.config.prConcurrentLimit = 1; },
+    // Feature 026: the limit is the policy's routineCap, priorities follow its order, lock files lowest, groups first.
+    labelled('routineCap', (c) => { c.config.prHourlyLimit = 4; }),
+    labelled('order', (c) => { c.config.packageRules[ruleOf(c, (r) => r.groupName === 'patch and minor')].prPriority = 9; }),
+    labelled('lock-lowest', (c) => { c.config.packageRules[ruleOf(c, (r) => (r.matchUpdateTypes ?? []).includes('lockFileMaintenance'))].prPriority = 0; }),
+    labelled('group-before-hold', (c) => { const [hold] = c.config.packageRules.splice(ruleOf(c, (r) => r.allowedVersions), 1); c.config.packageRules.splice(2, 0, hold); }),
+  ],
   C5: (c) => { c.workflow.jobs.r.steps[0].run = 'echo'; },
   C6: (c) => { c.config.customManagers = []; },
-  C7: (c) => { c.config.packageRules = c.config.packageRules.filter((r) => JSON.stringify(r.matchUpdateTypes) !== '["major"]'); },
-  C8: (c) => { c.config.packageRules = c.config.packageRules.filter((r) => !r.postUpgradeTasks); },
+  C7: [
+    (c) => { c.config.packageRules = c.config.packageRules.filter((r) => JSON.stringify(r.matchUpdateTypes) !== '["major"]'); },
+    labelled('neverPackages-approval', (c) => { delete c.config.packageRules[ruleOf(c, (r) => r.groupName === 'spec kit')].dependencyDashboardApproval; }),
+  ],
+  C8: [
+    (c) => { c.config.packageRules = c.config.packageRules.filter((r) => !r.postUpgradeTasks); },
+    labelled('guarded-not-refreshed', (c) => { writeFileSync(join(c.root, 'scripts/install-extra.mjs'), `export const EXTRA_SHA256 = '${'b'.repeat(64)}';\n`); }),
+    labelled('refreshed-not-guarded', (c) => { rmSync(join(c.root, CHECKSUM_PAIRS[0].file)); }),
+  ],
   C9: (c) => { c.config.dependencyDashboard.labels = ['renovate']; },
-  C10: (c) => { c.config.packageRules = c.config.packageRules.filter((r) => r.groupName !== 'nx'); },
+  C10: [
+    (c) => { c.config.packageRules = c.config.packageRules.filter((r) => r.groupName !== 'nx'); },
+    labelled('pin-takes-lockstep', (c) => {
+      const [pin] = c.config.packageRules.splice(ruleOf(c, isPinVersions), 1);
+      pin.matchDepNames = ['*'];
+      c.config.packageRules.splice(ruleOf(c, (r) => r.groupName === 'spec kit') + 1, 0, pin);
+    }),
+    labelled('digest-in-pin-group', (c) => { c.config.packageRules.splice(ruleOf(c, (r) => r.groupName === PIN_GROUP && !r.matchManagers), 1); }),
+  ],
   C11: (c) => { writeFileSync(join(c.root, 'openwiki/x.md'), '---\nresource: package.json\n---\n'); },
+  C12: [
+    (c) => { c.config.packageRules.splice(2, 0, { matchPackageNames: ['foo'], groupName: 'foo group', prPriority: 2 }); },
+    labelled('lockFileMaintenance', (c) => { c.config.lockFileMaintenance.enabled = false; }),
+    labelled('order-group', (c) => { c.config.packageRules = c.config.packageRules.filter((r) => r.groupName !== 'uv'); }),
+    labelled('never-automerge-file', (c) => {
+      writeFileSync(join(c.root, 'scripts/check-renovate-config.mjs'), "export const RENOVATE_VERSION = '44.0.0';\n");
+      c.config.customManagers.push({ customType: 'regex', managerFilePatterns: ['/^scripts\\/check-renovate-config\\.mjs$/'],
+        matchStrings: ["RENOVATE_VERSION = '(?<currentValue>[\\d.]+)'"], depNameTemplate: 'renovate', datasourceTemplate: 'npm' });
+      const pin = c.config.packageRules[ruleOf(c, isPinVersions)];
+      pin.matchDepNames = pin.matchDepNames.filter((n) => n !== '!renovate');
+    }),
+  ],
 };
 
 export function renovateConfigSelftest() {
   const failures = [];
   const proved = [];
   for (const id of RULE_IDS) {
-    const fx = selftestFixture();
-    const clean = checkRules({ ...fx, only: [id] });
-    if (clean.length) { failures.push(`${id} fails the compliant fixture: ${clean[0].detail}`); continue; }
-    BREAKS[id](fx);
-    if (!checkRules({ ...fx, only: [id] }).length) { failures.push(`${id} passes a broken fixture`); continue; }
-    proved.push(id);
+    const breaks = [BREAKS[id]].flat();
+    let ok = true;
+    for (const brk of breaks) {
+      const fx = selftestFixture();
+      const clean = checkRules({ ...fx, only: [id] });
+      if (clean.length) { failures.push(`${id} fails the compliant fixture: ${clean[0].detail}`); ok = false; break; }
+      brk(fx);
+      const name = brk.label ? `${id}:${brk.label}` : id;
+      if (!checkRules({ ...fx, only: [id] }).length) { failures.push(`${name} passes a broken fixture`); ok = false; continue; }
+      if (brk.label) proved.push(name);
+    }
+    if (ok) proved.push(id);
   }
   const good = judgeRun([{ level: 30, msg: 'Repository finished', repository: DEFAULT_REPOSITORY, result: 'done' }]);
   if (good.ok && !judgeRun([]).ok) proved.push('verdict'); else failures.push('the run verdict passes an empty log or fails a done run');
@@ -693,18 +934,29 @@ export function renovateConfigSelftest() {
 // Here rather than as `curl -H "Authorization: token $X"` in the workflow, which would put a credential
 // on a process's argv (scripts/check-no-argv-secrets.mjs exists for exactly that).
 
-/** Fail the run by name, before Renovate starts, when its credential is missing or refused (FR-015). */
-export async function preflightToken({ env = process.env, fetch: doFetch = fetch } = {}) {
+/**
+ * Fail the run by name, before Renovate starts, when its credential is missing or refused (FR-015), or when it
+ * belongs to an account other than the dependency bot the merging policy trusts (feature 026, US3-AC6). The expected
+ * login is `accounts.dependencyBot` in .forgejo/dependency-automerge-policy.json, so a rename is one edit there.
+ */
+export async function preflightToken({ env = process.env, fetch: doFetch = fetch, policy } = {}) {
   if (!env.RENOVATE_TOKEN?.trim()) {
     return { ok: false, line: '❌ RENOVATE_TOKEN is empty: add the bot account\'s token as the repository Actions secret RENOVATE_TOKEN (docs/runbooks/renovate.md)' };
   }
   let status;
+  let login;
   try {
     const res = await doFetch(`${env.GITHUB_SERVER_URL}/api/v1/user`, { headers: { Authorization: `token ${env.RENOVATE_TOKEN}` }, signal: AbortSignal.timeout(30_000) });
     status = res.status;
-    if (res.ok) return { ok: true, line: '✅ RENOVATE_TOKEN accepted (GET /api/v1/user → 200)' };
+    if (res.ok) login = String((await res.json())?.login ?? '');
   } catch (e) { return { ok: false, line: `❌ GET /api/v1/user failed before an answer: ${e.message}` }; }
-  return { ok: false, line: `❌ GET /api/v1/user with RENOVATE_TOKEN answered HTTP ${status}: the token is expired, revoked or lacks read:user` };
+  if (login === undefined) return { ok: false, line: `❌ GET /api/v1/user with RENOVATE_TOKEN answered HTTP ${status}: the token is expired, revoked or lacks read:user` };
+  let expected;
+  try {
+    expected = (policy ?? loadPolicy()).accounts?.dependencyBot;
+  } catch (e) { return { ok: false, line: `❌ the dependency bot account could not be read from .forgejo/dependency-automerge-policy.json: ${e.message}` }; }
+  if (!login || login !== expected) return { ok: false, line: `✗ RENOVATE_TOKEN belongs to ${login || '(no login)'}, not the dependency bot account ${expected}` };
+  return { ok: true, line: `✅ RENOVATE_TOKEN accepted (GET /api/v1/user → 200) and belongs to the dependency bot account ${expected}` };
 }
 
 /** On a dispatch, record the RESOLVED mode as renovate/mode: this forge shows no step's resolved expression. */

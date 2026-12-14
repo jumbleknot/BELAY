@@ -488,7 +488,7 @@ the script. Where the source has no test file, write one. Every gate follows one
 | `scripts/check-toolchain-consistency.mjs` | One Node major across every pin, each at or above `engines.node`; every Node-running workflow job pins Node with `setup-node`; pnpm named only by root `packageManager`; `nx`, `@nx/*` and `@playwright/test` exact |
 | `scripts/check-no-inline-secrets.mjs` | No literal credential, password-bearing URL or inline `${VAR:-default}` in a compose file |
 | `scripts/check-no-argv-secrets.mjs` | No secret-named `--env`/`-e` argument on a Maestro command line |
-| `scripts/check-override-consistency.mjs` | Each keyed `pnpm-workspace.yaml` override has its key bound equal to its value floor, and its cap does not widen past the declared major |
+| `scripts/check-override-consistency.mjs` | Each keyed `pnpm-workspace.yaml` override has its key bound equal to its value floor, and its cap does not widen past the declared major; every override has an upper bound or a reviewed exemption |
 | `scripts/check-resource-naming.mjs` | Compose volume, network and container names follow `<context>-<role>-<engine>`, `container_name` equals the service key, and every named network is in `APPROVED_NETWORKS`. A context is a project directory under `backend/`, `frontend/`, `agents/` or `mcp-servers/` |
 | `scripts/check-openwiki-okf.mjs` | The `openwiki/` bundle: front matter, links, an `index.md` per directory, no orphans, and **V17**: a derived page's `resource-sha256` matches its source |
 | `scripts/check-openwiki-governance.mjs` | `AGENTS.md` is an index within its size budget, `CLAUDE.md` is only the shim, and every concept is derived or listed in `protected.yaml` |
@@ -689,15 +689,17 @@ with `Push` skipped.
 ## Step 17: A self-hosted dependency bot (Renovate) (feature 011)
 
 **What:** `.forgejo/workflows/renovate.yml` runs Renovate on the repository's own runner, as a dedicated bot account.
-It **proposes** PRs ([ADR-0004](../decisions/ADR-0004-renovate-dependency-bot.md)). Lock-file maintenance and patch
-updates merge themselves once the required checks pass, and everything else waits for a human
-([ADR-0007](../decisions/ADR-0007-self-merging-dependency-fixes.md)). It has:
+It **proposes** PRs ([ADR-0004](../decisions/ADR-0004-renovate-dependency-bot.md)) and merges nothing itself. A
+separate auto-merge controller (`.forgejo/workflows/dependency-automerge.yml`, feature 026) merges a bot PR only when
+a written policy allows it and the required checks pass, one at a time, as a merging account that never proposes
+([ADR-0009](../decisions/ADR-0009-dependency-updates-merge-under-a-written-policy.md), superseding
+[ADR-0007](../decisions/ADR-0007-self-merging-dependency-fixes.md) in part). Majors wait for a human. It has:
 - a security channel every six hours (OSV advisories, a 12-hour cooling-off);
-- one routine window a week in **UTC** (at most 4 PRs, lock files first);
+- one routine window a week in **UTC** (at most 5 PRs, in the policy's order, the lock-file refresh last);
 - dashboard approval for every major.
 
-`scripts/check-renovate-config.mjs` holds `renovate.json` to eleven offline rules. Among them:
-- automerge on the lock-file and patch tracks only;
+`scripts/check-renovate-config.mjs` holds `renovate.json` to twelve offline rules. Among them:
+- no automerge anywhere: the controller is the only automatic merger;
 - every schedule meets its cron;
 - every hold explained;
 - lockstep groups complete;
@@ -748,8 +750,9 @@ Then:
   Dependency Dashboard, then dispatch a live run. A PR forced this way does not prove the window works.
 - **With "block on outdated branch" on `main`, set `rebaseWhen: behind-base-branch`.** Each merge outdates every
   other open PR. With `conflicted`, someone has to tick each PR's rebase box and dispatch a run, once per merge. With
-  `behind-base-branch`, the bot rebases them at every run, and a PR that merges itself lands when it is green. Never
-  push to a bot branch yourself.
+  `behind-base-branch`, the bot rebases them at every run, and the controller merges each when it is green. A person
+  may push a fix to a bot branch: the controller labels the PR `automerge/non-bot-work`, never asks for a rebase of
+  it, and merges it when green.
 - **The first window may open no lock-file PR, and that can be correct.** Renovate's result `no-work` means the lock
   file is already current. Confirm it by regenerating the lock file from scratch (`pnpm install --lockfile-only`
   after deleting it) and checking the diff is empty.

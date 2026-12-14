@@ -2074,3 +2074,97 @@ test('(exact-context) the same job on another event is NOT required by an event-
   );
   assert.equal(v.required.length, 0, 'protection names the pull_request context only');
 });
+
+// --- Feature 026 (T014): checkSha, the event-scoped verdict the auto-merge controller decides on -----------------
+// computeMergeVerdict deliberately reads the WHOLE commit (both events) for its gate. The controller needs a
+// narrower question answered: did every required context of ONE event pass on this sha? A PR head is judged on its
+// pull_request contexts (US1-AC2), and main's merge commit on its push contexts (US2-AC3, US2-AC4). Skipped is not
+// passed here: the merger never treats an unrun required job as satisfied.
+{
+  const PR_GLOBS = ['guardrails / guardrails (pull_request)', 'guardrails / sast (pull_request)'];
+  const s = (context, status, description = '', created_at = '2026-12-14T10:00:00Z') => ({ context, status, description, created_at });
+  const green = (event) => [s(`guardrails / guardrails (${event})`, 'success'), s(`guardrails / sast (${event})`, 'success')];
+  const load = async () => (await import('../ci-status.mjs')).checkSha;
+
+  test('checkSha: code 0 only when every required context of the event passed', async () => {
+    const checkSha = await load();
+    const v = checkSha({ sha: FULL_SHA, event: 'pull_request', statuses: green('pull_request'), requiredGlobs: PR_GLOBS });
+    assert.equal(v.code, 0);
+  });
+
+  test('checkSha: a failed required context is code 1, naming it', async () => {
+    const checkSha = await load();
+    const v = checkSha({ sha: FULL_SHA, event: 'pull_request', statuses: [s('guardrails / guardrails (pull_request)', 'success'), s('guardrails / sast (pull_request)', 'failure', 'Failure')], requiredGlobs: PR_GLOBS });
+    assert.equal(v.code, 1);
+    assert.deepEqual(v.blocking.map((c) => c.context), ['guardrails / sast (pull_request)']);
+  });
+
+  test('checkSha: a pending required context is code 3', async () => {
+    const checkSha = await load();
+    const v = checkSha({ sha: FULL_SHA, event: 'pull_request', statuses: [s('guardrails / guardrails (pull_request)', 'success'), s('guardrails / sast (pull_request)', 'pending')], requiredGlobs: PR_GLOBS });
+    assert.equal(v.code, 3);
+  });
+
+  test('checkSha: a required context that has not reported is code 3, and named as missing', async () => {
+    const checkSha = await load();
+    const v = checkSha({ sha: FULL_SHA, event: 'pull_request', statuses: [s('guardrails / guardrails (pull_request)', 'success')], requiredGlobs: PR_GLOBS });
+    assert.equal(v.code, 3);
+    assert.deepEqual(v.missing, ['guardrails / sast (pull_request)']);
+  });
+
+  test('checkSha: no statuses at all is code 3, never a vacuous pass', async () => {
+    const checkSha = await load();
+    assert.equal(checkSha({ sha: FULL_SHA, event: 'pull_request', statuses: [], requiredGlobs: ['guardrails*'] }).code, 3);
+  });
+
+  test('checkSha: a skipped required context is NOT passed', async () => {
+    const checkSha = await load();
+    const v = checkSha({ sha: FULL_SHA, event: 'pull_request', statuses: [s('guardrails / guardrails (pull_request)', 'success'), s('guardrails / sast (pull_request)', 'success', 'Has been skipped')], requiredGlobs: PR_GLOBS });
+    assert.notEqual(v.code, 0);
+    assert.deepEqual(v.skipped.map((c) => c.context), ['guardrails / sast (pull_request)']);
+  });
+
+  test('checkSha: push and pull_request never mix: a green push run does not pass a pull_request verdict', async () => {
+    const checkSha = await load();
+    assert.equal(checkSha({ sha: FULL_SHA, event: 'pull_request', statuses: green('push'), requiredGlobs: ['guardrails*'] }).code, 3);
+  });
+
+  test('checkSha: …and a failed pull_request context does not fail a push verdict', async () => {
+    const checkSha = await load();
+    const statuses = [...green('push'), s('guardrails / sast (pull_request)', 'failure', 'Failure')];
+    assert.equal(checkSha({ sha: FULL_SHA, event: 'push', statuses, requiredGlobs: ['guardrails*'] }).code, 0);
+  });
+
+  test('checkSha: an exact required context is re-scoped to the event asked for (main is judged on push)', async () => {
+    const checkSha = await load();
+    const v = checkSha({ sha: FULL_SHA, event: 'push', statuses: green('push'), requiredGlobs: PR_GLOBS });
+    assert.equal(v.code, 0);
+    assert.deepEqual(v.required.map((c) => c.context).sort(), ['guardrails / guardrails (push)', 'guardrails / sast (push)']);
+  });
+
+  test('checkSha: newest status per context wins (a re-run success replaces a failure)', async () => {
+    const checkSha = await load();
+    const statuses = [s('guardrails / guardrails (pull_request)', 'success'), s('guardrails / sast (pull_request)', 'failure', 'Failure', '2026-12-14T10:00:00Z'), s('guardrails / sast (pull_request)', 'success', '', '2026-12-14T11:00:00Z')];
+    assert.equal(checkSha({ sha: FULL_SHA, event: 'pull_request', statuses, requiredGlobs: PR_GLOBS }).code, 0);
+  });
+
+  test('checkSha: a cancelled required context is no verdict yet (code 3), never a pass', async () => {
+    const checkSha = await load();
+    const statuses = [s('guardrails / guardrails (push)', 'failure', 'Has been cancelled'), s('guardrails / sast (push)', 'success')];
+    const v = checkSha({ sha: FULL_SHA, event: 'push', statuses, requiredGlobs: ['guardrails*'] });
+    assert.equal(v.code, 3);
+    assert.equal(v.cancelled.length, 1);
+  });
+
+  test('checkSha: an advisory (unrequired) failure does not decide the code', async () => {
+    const checkSha = await load();
+    const statuses = [...green('pull_request'), s('image-scan / image-scan (pull_request)', 'failure', 'Failure')];
+    assert.equal(checkSha({ sha: FULL_SHA, event: 'pull_request', statuses, requiredGlobs: PR_GLOBS }).code, 0);
+  });
+
+  test('checkSha: refuses an event other than push or pull_request, and an abbreviated sha', async () => {
+    const checkSha = await load();
+    assert.throws(() => checkSha({ sha: FULL_SHA, event: 'schedule', statuses: [], requiredGlobs: PR_GLOBS }), /event/);
+    assert.throws(() => checkSha({ sha: 'abc1234', event: 'push', statuses: [], requiredGlobs: PR_GLOBS }), /full 40-character/i);
+  });
+}

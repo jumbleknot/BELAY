@@ -35,7 +35,7 @@ exceptions: []
 changedLines: 80
 
 # The project's figure may not fall below this. Raise it at feature close-out when the gate says a raise is due.
-totalFloor: 89
+totalFloor: 91
 
 # The lcov reports that count, one per gating tier. All are required: a missing one fails.
 reports:

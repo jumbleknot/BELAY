@@ -741,6 +741,41 @@ export function exitCodeForVerdict(verdict) {
   return 0;
 }
 
+/** Re-scope an exact required context to `event`: `… (pull_request)` → `… (push)`. A glob without a suffix is kept. */
+const scopeGlobToEvent = (glob, event) => glob.replace(/\s*\((push|pull_request)\)\s*$/, ` (${event})`);
+
+/**
+ * Feature 026: the EVENT-SCOPED verdict on one sha, for the dependency auto-merge controller and its helpers.
+ *
+ * `computeMergeVerdict` gates on the whole commit, both events, because that is what branch protection evaluates.
+ * The controller asks a narrower question twice: did every required context of the PR's own `pull_request` run pass
+ * on the head it is about to merge (US1-AC2), and did `main`'s `push` run pass on the merge commit (the stop rule,
+ * US2-AC3)? So this composes the same pieces over one event's contexts only, and is stricter in two places:
+ *   - a required context that has not reported is `missing` (code 3), per glob, so a half-reported run never passes;
+ *   - `skipped` is not passed (code 3): the merger never treats an unrun required job as satisfied.
+ * Exact required contexts are re-scoped to `event`, so branch protection's `(pull_request)` names judge main's push.
+ *
+ * @param {{sha: string, event: 'push'|'pull_request', statuses: object[], runs?: object[], requiredGlobs: string[]}} args
+ * @returns {{code: 0|1|3, event: string, required: object[], blocking: object[], waiting: object[],
+ *            skipped: object[], cancelled: object[], missing: string[]}}
+ */
+export function checkSha({ sha, event, statuses = [], runs = [], requiredGlobs }) {
+  assertFullSha(sha);
+  if (event !== 'push' && event !== 'pull_request') throw new CiStatusError(`checkSha judges one event, push or pull_request (got ${JSON.stringify(event)})`);
+  if (!Array.isArray(requiredGlobs) || requiredGlobs.length === 0) throw new CiStatusError('checkSha needs the required globs: an empty set would pass anything');
+  const globs = [...new Set(requiredGlobs.map((g) => scopeGlobToEvent(g, event)))];
+  const scoped = selectEventContexts(statuses, event);
+  const verdict = computeMergeVerdict(scoped, { requiredGlobs: globs, event, runs });
+  const required = verdict.gate.required;
+  const matches = (glob, c) => globToRegExp(glob).test(c.job) || globToRegExp(glob).test(c.context);
+  const missing = globs.filter((g) => !verdict.gate.all.some((c) => matches(g, c)));
+  const skipped = required.filter((c) => c.state === 'skipped');
+  const cancelled = required.filter((c) => c.state === 'superseded');
+  let code = exitCodeForVerdict(verdict);
+  if (code === 0 && (missing.length || skipped.length || cancelled.length)) code = 3;
+  return { code, event, required, blocking: verdict.gate.blocking, waiting: verdict.gate.waiting, skipped, cancelled, missing };
+}
+
 /**
  * What is still outstanding on this commit — split into the two questions `watch` has to keep apart
  *.

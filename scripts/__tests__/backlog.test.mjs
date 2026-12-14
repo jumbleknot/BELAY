@@ -513,11 +513,15 @@ test('the taxonomy covers type, priority and status families', () => {
     'status/ready-to-plan',
     'status/in-engineering',
     'status/merged',
+    // Feature 026: the dependency-merging controller's labels (guarded against its constants below).
+    'automerge/paused',
+    'automerge/stopped',
+    'automerge/non-bot-work',
   ]) {
     assert.ok(names.includes(n), `taxonomy missing ${n}`);
   }
   // Still exact, so an unplanned label fails here rather than appearing on the forge unannounced.
-  assert.equal(names.length, 18, `expected exactly the eighteen BELAY labels, got: ${names.join(', ')}`);
+  assert.equal(names.length, 21, `expected exactly the twenty-one BELAY labels, got: ${names.join(', ')}`);
 });
 
 test('form validation is driven by the ENUMERATED templates, not by issue_config/validate', () => {
@@ -1211,4 +1215,55 @@ test('016 record-tests: a missing credential exits 3 with the count still printe
     const bad = await inRepo016(repo, () => runCmd014(['record-tests', '--spec', 'specs/017-import', '--point', 'middle'], () => ({})));
     assert.equal(bad.code, 2);
   } finally { repo.cleanup(); }
+});
+
+// ── Feature 026: the merging controller's three labels (data-model.md "Merging state"; US2-AC1, US2-AC5,
+//    US7-AC1). The names are the controller's own constants, so the taxonomy and the controller cannot drift. ─────
+import { PAUSED as PAUSED_026, STOPPED as STOPPED_026, NON_BOT_WORK as NON_BOT_WORK_026 } from '../lib/automerge-ledger.mjs';
+
+async function runSetupLabels(existing) {
+  const store = existing.map((name, i) => ({ id: i + 1, name }));
+  const created = [];
+  const realFetch = globalThis.fetch;
+  const realToken = process.env.FORGE_ISSUE_TOKEN;
+  const realLog = console.log;
+  process.env.FORGE_ISSUE_TOKEN = 'test-token';
+  console.log = () => {};
+  globalThis.fetch = async (url, init = {}) => {
+    const method = init.method ?? 'GET';
+    const path = new URL(url).pathname;
+    if (method === 'POST' && /\/labels$/.test(path)) {
+      const body = JSON.parse(init.body);
+      created.push(body);
+      store.push({ id: store.length + 1, name: body.name });
+      return { ok: true, status: 201, headers: new Headers(), text: async () => JSON.stringify(body) };
+    }
+    const data = method === 'GET' && /\/labels$/.test(path) ? store : [];
+    return { ok: true, status: 200, headers: new Headers(), text: async () => JSON.stringify(data) };
+  };
+  try {
+    const code = await backlogMain(['setup-labels']).catch((e) => e.code ?? -1);
+    return { code, created, names: store.map((l) => l.name) };
+  } finally {
+    globalThis.fetch = realFetch;
+    console.log = realLog;
+    if (realToken === undefined) delete process.env.FORGE_ISSUE_TOKEN; else process.env.FORGE_ISSUE_TOKEN = realToken;
+  }
+}
+
+test('setup-labels (026): the taxonomy holds automerge/paused, automerge/stopped and automerge/non-bot-work', () => {
+  for (const name of [PAUSED_026, STOPPED_026, NON_BOT_WORK_026]) {
+    const mine = TAXONOMY.filter((l) => l.name === name);
+    assert.equal(mine.length, 1, `${name} must be in the taxonomy exactly once`);
+    assert.match(mine[0].color, /^#[0-9a-f]{6}$/);
+    assert.ok(mine[0].description.length > 0, `${name} needs a description`);
+  }
+});
+
+test('setup-labels (026): creates each controller label once, and a re-run creates nothing new', async () => {
+  const others = TAXONOMY.map((l) => l.name).filter((n) => !n.startsWith('automerge/'));
+  const first = await runSetupLabels(others);
+  assert.deepEqual(first.created.map((l) => l.name).sort(), [NON_BOT_WORK_026, PAUSED_026, STOPPED_026].sort());
+  const second = await runSetupLabels(first.names);
+  assert.deepEqual(second.created, [], 'a re-run must create nothing');
 });

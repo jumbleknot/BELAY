@@ -1,8 +1,9 @@
 # The dependency bot (feature 011, ADR-0004, backlog item 47). Renovate runs against this repository as
-# the dedicated `belay-renovate` account and PROPOSES updates as pull requests. CI judges every bot PR
-# like any other. Lock-file maintenance and patch updates merge themselves through Forgejo's auto-merge
-# once green, and everything else waits for a human (ADR-0007; renovate.json, held by
-# scripts/check-renovate-config.mjs rule C1). `rebaseWhen: behind-base-branch` keeps open PRs mergeable.
+# the dedicated dependency bot account (.forgejo/dependency-automerge-policy.json accounts.dependencyBot)
+# and PROPOSES updates as pull requests. CI judges every bot PR like any other. Renovate merges nothing
+# itself: the dependency auto-merge controller (dependency-automerge.yml) merges the eligible ones under
+# the written policy (feature 026, ADR-0009; renovate.json, held by check-renovate-config.mjs rule C1).
+# `rebaseWhen: behind-base-branch` keeps open PRs mergeable.
 #
 # TWO CRONS, TWO JOBS (research R2, R4). Both are in UTC, and renovate.json's timezone is UTC too, so
 # daylight saving can never move the window off its trigger. That was MCM's worst silent failure:
@@ -11,7 +12,7 @@
 #     window, so routine updates defer (`not-scheduled`), while vulnerability fixes, which ignore the
 #     schedule, land within about 18 hours of a fixed release.
 #   - Wednesday 05:00: the routine WINDOW (`* 5-6 * * 3`), after Tuesday's image sweep, with at most
-#     prHourlyLimit (4) new PRs, lock files first.
+#     prHourlyLimit (the policy's routineCap, 5) new PRs, in the policy's merge order, lock files last.
 # check-renovate-config.mjs rules C2 and C3 hold both relations, so an edit here that breaks them
 # fails scripts:test.
 #
@@ -23,6 +24,13 @@
 # missing or refused token. The verdict step then judges Renovate's own JSON log: an ERROR, a refused
 # lookup, or a repository that never finished `done` fails the run. It posts renovate/verdict on the
 # commit, because a scheduled run has no other readable record.
+#
+# THE ADVISORY CHECK RUNS FIRST (feature 026, research R13). Job advisory-check scans main's dependencies
+# against the advisory sources and posts the NON-required status dependency-advisories on main's head with
+# the run token: success, failure, or error for "unable to check". An unchanged main breaks without a commit
+# when an advisory is published, so this makes it visible on main before the bot's PRs go red. The renovate
+# job needs it but runs whatever it says (`!cancelled()`), so a red or unavailable check never holds the
+# window back; a red check does turn the run red, so the verdict judges the renovate job's own outcome.
 #
 # The belay container runner, never belay-host: the bot runs no PR code, but it holds a token that can push branches.
 #
@@ -46,7 +54,48 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  advisory-check:
+    runs-on: belay
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Set up Node (constitution pin)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26.14.0
+      - name: Install pnpm (version from package.json packageManager)
+        run: bash scripts/ci-log-step.sh advisory-install-pnpm bash scripts/install-pnpm.sh
+      # pip-audit runs through uv; the installer URL is version-pinned (the same pin as guardrails' sast job).
+      - name: Install uv (pinned)
+        run: |
+          bash scripts/ci-log-step.sh advisory-install-uv bash -e /dev/stdin <<'CI_LOG_STEP'
+          curl -LsSf https://astral.sh/uv/0.13.12/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          CI_LOG_STEP
+      # pnpm audit reads the lock file, and the check imports sast-scan.mjs, which imports `yaml`.
+      - name: Install workspace dependencies (frozen lockfile)
+        run: bash scripts/ci-log-step.sh advisory-install-deps pnpm install --frozen-lockfile
+      - name: Prepare the Rust toolchain and cargo-audit (only when a Cargo.lock is tracked)
+        run: bash scripts/ci-log-step.sh advisory-prepare-rust node scripts/sast-prepare.mjs rust
+      - name: Sync each Python project's env (only when a project uv.lock is tracked)
+        run: bash scripts/ci-log-step.sh advisory-prepare-python node scripts/sast-prepare.mjs python
+      # The step name advisory-check is what scripts/lib/failure-cause.mjs matches for a transport failure.
+      - name: Advisory check (posts dependency-advisories on main's head)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-log-step.sh advisory-check node scripts/dependency-advisory-check.mjs
+      - name: Publish failure digest
+        if: always()
+        continue-on-error: true
+        env:
+          CI_DIGEST_TOKEN: ${{ secrets.CI_DIGEST_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          CI_DIGEST_JOB_STATUS: ${{ job.status }}
+        run: node scripts/ci-failure-digest.mjs
+
   renovate:
+    needs: advisory-check
+    if: ${{ !cancelled() }}
     runs-on: belay
     timeout-minutes: 45
     env:

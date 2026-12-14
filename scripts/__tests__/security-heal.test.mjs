@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadAllowlist } from '../check-sast-findings.mjs';
 import {
-  openAdvisories, mergeOverrides, planFloors, prBody, heal, publish, reportHuman, publishVerdict, HEAL_BRANCH, ISSUE_TITLE,
+  openAdvisories, mergeOverrides, planFloors, prBody, heal, publish, reportHuman, publishVerdict, forge, HEAL_BRANCH, advisoryItemTitle,
 } from '../security-heal.mjs';
 
 const NOW = new Date('2026-12-06T01:00:00Z');
@@ -97,13 +97,23 @@ test('planFloors: a nested workspace lockfile is reported, never guessed at', ()
   assert.match(planFloors(rows, '2026-12-06').unfixable[0].reason, /only the root workspace lockfile/);
 });
 
-test('prBody: names each lever and says how to stop the auto-merge', () => {
+test('prBody: names each lever and says how to stop the merge', () => {
   const body = prBody({ refreshed: [{ name: 'cross-spawn', version: '7.0.6', id: 'GHSA-a', severity: 'high' }],
     floored: [{ key: 'm@<2.0.1', value: '>=2.0.1 <3', note: 'GHSA-b (low): m.' }], runUrl: 'RUN' });
   assert.match(body, /In-range lockfile refresh[\s\S]*cross-spawn` 7\.0\.6: GHSA-a/);
   assert.match(body, /Override floors[\s\S]*'m@<2\.0\.1': '>=2\.0\.1 <3'/);
   assert.match(body, /Close it to stop that/);
   assert.match(body, /Run: RUN/);
+});
+
+// Feature 026 (T022, US1-AC1): the dependency auto-merge controller merges the heal PR under the policy's
+// `security-heal` entry, which requires this trailer as the PR's footer (preCheck "footer"). Forgejo's native
+// auto-merge is retired, so the body no longer claims it.
+test('prBody: ends with the <!-- security-heal --> trailer, and says the controller merges it, not Forgejo auto-merge', () => {
+  const body = prBody({ refreshed: [{ name: 'cross-spawn', version: '7.0.6', id: 'GHSA-a', severity: 'high' }], floored: [], runUrl: 'RUN' });
+  assert.ok(body.trimEnd().endsWith('<!-- security-heal -->'), body);
+  assert.doesNotMatch(body, /Forgejo auto-merge/);
+  assert.match(body, /dependency-automerge-policy\.json/);
 });
 
 // ── the run, driven through fakes ───────────────────────────────────────────────────────────────────
@@ -191,22 +201,26 @@ test('heal: fixes that changed no tracked file fail loudly instead of reporting 
 
 // ── publishing ──────────────────────────────────────────────────────────────────────────────────────
 
-function fakeApi({ open = null, merge = { ok: true, status: 200 } } = {}) {
+function fakeApi({ open = null, merge = { ok: true, status: 200 }, issues = [], commits = null } = {}) {
   const calls = [];
+  const created = [];
   return {
     calls,
     openHealPr: async () => { calls.push('list'); return open; },
+    prCommits: async (n) => { calls.push(`commits #${n}`); return commits ?? [{ sha: 'a'.repeat(40), author: HEALER, committer: HEALER }]; },
     createPr: async (title) => { calls.push(`create ${title}`); return { number: 9 }; },
     updatePr: async (n, patch) => { calls.push(`update #${n} ${Object.keys(patch).join(',')}`); },
     scheduleMerge: async (n) => { calls.push(`merge #${n}`); return merge; },
-    findIssue: async () => { calls.push('findIssue'); return open; },
-    createIssue: async () => { calls.push('createIssue'); return { number: 3 }; },
-    comment: async (n) => { calls.push(`comment #${n}`); },
+    openIssues: async () => { calls.push('openIssues'); return issues; },
+    labels: async () => [{ id: 1, name: 'type/bug' }, { id: 2, name: 'priority/p1' }, { id: 3, name: 'type/feature' }],
+    createIssue: async (title, body, labels) => { calls.push(`createIssue ${title} [${labels.join(',')}]`); created.push({ title, body, labels }); return { number: 30 + created.length }; },
+    created,
   };
 }
+const HEALER = (await import('../lib/automerge-policy.mjs')).loadPolicy().accounts.securityHeal;
 const ENV = { SECURITY_HEAL_TOKEN: 'secret-token', CI_DIGEST_TOKEN: 'digest', GITHUB_SERVER_URL: 'https://forge.example', GITHUB_REPOSITORY: 'o/r' };
 
-test('publish: commits on the heal branch as the bot, pushes with the token OUT of argv, opens the PR, schedules auto-merge', async () => {
+test('publish: commits on the heal branch as the bot, pushes with the token OUT of argv, opens the PR, and schedules NO merge', async () => {
   const git = [];
   const pushed = [];
   const api = fakeApi();
@@ -215,31 +229,112 @@ test('publish: commits on the heal branch as the bot, pushes with the token OUT 
   assert.equal(git[0], `git checkout -B ${HEAL_BRANCH}`);
   assert.ok(git.every((c) => !c.includes('secret-token')), 'the token never reaches a git argv');
   assert.deepEqual(pushed, ['secret-token']);
-  assert.deepEqual(api.calls, ['list', 'create T', 'merge #9']);
+  assert.deepEqual(api.calls, ['list', 'create T'], 'feature 026: no merge_when_checks_succeed call; the controller merges');
 });
 
-test('publish: an open heal PR is updated, not duplicated; an already-scheduled auto-merge (409) is fine', async () => {
+test('publish: the heal commit is authored by the policy\'s accounts.securityHeal, the same identity as before (T041)', async () => {
+  const { loadPolicy } = await import('../lib/automerge-policy.mjs');
+  const who = loadPolicy().accounts.securityHeal;
+  const git = [];
+  await publish({ title: 'T', body: 'B' }, { env: ENV, api: fakeApi(), git: (cmd, args) => git.push([cmd, ...args].join(' ')), push: () => {}, log: () => {} });
+  const commit = git.find((c) => c.includes(' commit '));
+  assert.ok(commit.includes(`user.name=${who}`) && commit.includes(`user.email=${who}@noreply.invalid`), commit);
+});
+
+test('publish: an open heal PR is updated, not duplicated, and no merge is scheduled on it', async () => {
   const api = fakeApi({ open: { number: 4 }, merge: { ok: false, status: 409 } });
   const r = await publish({ title: 'T', body: 'B' }, { env: ENV, api, git: () => {}, push: () => {}, log: () => {} });
   assert.equal(r.pr, 4);
-  assert.deepEqual(api.calls, ['list', 'update #4 title,body', 'merge #4']);
+  assert.deepEqual(api.calls, ['list', 'commits #4', 'update #4 title,body']);
 });
 
-test('publish: a refused auto-merge is a failure, and a missing token stops before any git effect', async () => {
-  await assert.rejects(publish({ title: 'T', body: 'B' }, { env: ENV, api: fakeApi({ merge: { ok: false, status: 403 } }), git: () => {}, push: () => {}, log: () => {} }), /auto-merge of #9 was refused: HTTP 403/);
+// Feature 026 (T068, US7-AC2, research R10): a person's commit on security-heal/sca is never force-pushed over.
+test('publish: an open heal PR carrying a non-bot commit is left alone: no commit, no push, no update', async () => {
+  const git = [];
+  const pushed = [];
+  const api = fakeApi({ open: { number: 4 }, commits: [{ sha: 'a'.repeat(40), author: HEALER, committer: HEALER }, { sha: 'b'.repeat(40), author: 'a-person', committer: 'a-person' }] });
+  const r = await publish({ title: 'T', body: 'B' }, { env: ENV, api, git: (cmd, args) => git.push([cmd, ...args].join(' ')), push: (t) => pushed.push(t), log: () => {} });
+  assert.deepEqual(r, { pr: 4, leftAlone: true });
+  assert.deepEqual(pushed, [], 'pushAsBot force-pushes, which would drop the person\'s commit');
+  assert.deepEqual(git, [], 'nothing is even committed on the heal branch');
+  assert.deepEqual(api.calls, ['list', 'commits #4']);
+});
+
+test('publish: a null login on the heal PR counts as non-bot work too', async () => {
+  const pushed = [];
+  const api = fakeApi({ open: { number: 4 }, commits: [{ sha: 'a'.repeat(40), author: null, committer: HEALER }] });
+  const r = await publish({ title: 'T', body: 'B' }, { env: ENV, api, git: () => {}, push: (t) => pushed.push(t), log: () => {} });
+  assert.equal(r.leftAlone, true);
+  assert.deepEqual(pushed, []);
+});
+
+test('heal: a heal PR left alone for non-bot work reads "left alone: carries non-bot work", and fails the run', async () => {
+  const w = world({ audits: [natives(CROSS_SPAWN), natives()] });
+  w.deps.publish = async () => ({ pr: 4, leftAlone: true });
+  const r = await heal(w.deps);
+  assert.equal(r.code, 1, r.verdict);
+  assert.match(r.verdict, /left alone: carries non-bot work/);
+  assert.match(r.verdict, /#4/);
+});
+
+test('publish: no auto-merge is asked for, so a forge that would refuse one changes nothing; a missing token stops before any git effect', async () => {
+  const refusing = fakeApi({ merge: { ok: false, status: 403 } });
+  assert.equal((await publish({ title: 'T', body: 'B' }, { env: ENV, api: refusing, git: () => {}, push: () => {}, log: () => {} })).pr, 9);
+  assert.ok(!refusing.calls.some((c) => c.startsWith('merge')), refusing.calls.join(', '));
   const git = [];
   await assert.rejects(publish({ title: 'T', body: 'B' }, { env: { ...ENV, SECURITY_HEAL_TOKEN: '' }, api: fakeApi(), git: (...a) => git.push(a), push: () => {}, log: () => {} }), /SECURITY_HEAL_TOKEN is not set/);
   assert.equal(git.length, 0);
 });
 
-test('reportHuman: one issue, commented on while it stays open; never a second one', async () => {
-  const rows = [{ location: 'old@2.5.0', id: 'GHSA-x', severity: 'high', range: '<3.0.0', patched: '>=3.0.0', reason: 'no fixed release in major 2' }];
-  const fresh = fakeApi();
-  await reportHuman(rows, { env: ENV, api: fresh, log: () => {} });
-  assert.deepEqual(fresh.calls, ['findIssue', 'createIssue']);
-  const again = fakeApi({ open: { number: 11, title: ISSUE_TITLE } });
-  await reportHuman(rows, { env: ENV, api: again, log: () => {} });
-  assert.deepEqual(again.calls, ['findIssue', 'comment #11']);
+test('forge: the heal\'s forge client has no scheduleMerge (Forgejo native auto-merge is retired, feature 026)', () => {
+  assert.equal(forge(ENV).scheduleMerge, undefined);
+});
+
+// Feature 026 (T058, FR-023, data-model.md Per-advisory backlog item): one backlog item per advisory id the heal cannot
+// fix, titled with the id and labelled type/bug + priority/p1, deduplicated by the id among open items. The umbrella
+// issue is gone.
+const ROW = (id, location = 'old@2.5.0') => ({ location, id, severity: 'high', range: '<3.0.0', patched: '>=3.0.0', reason: 'no fixed release in major 2' });
+
+test('advisory item: two unfixable advisories give two backlog items, each titled with its id, labelled type/bug and priority/p1', async () => {
+  const api = fakeApi();
+  await reportHuman([ROW('GHSA-aaaa-bbbb-cccc'), ROW('GHSA-dddd-eeee-ffff', 'other@1.0.0')], { env: ENV, api, log: () => {} });
+  assert.deepEqual(api.created.map((c) => c.title), [advisoryItemTitle('GHSA-aaaa-bbbb-cccc'), advisoryItemTitle('GHSA-dddd-eeee-ffff')]);
+  for (const c of api.created) assert.deepEqual(c.labels, [1, 2]);
+  assert.match(api.created[0].title, /GHSA-aaaa-bbbb-cccc/);
+  assert.match(api.created[0].body, /old@2\.5\.0/);
+});
+
+test('advisory item: one advisory found in two places is one item naming both', async () => {
+  const api = fakeApi();
+  await reportHuman([ROW('GHSA-aaaa-bbbb-cccc'), ROW('GHSA-aaaa-bbbb-cccc', 'old@2.4.0')], { env: ENV, api, log: () => {} });
+  assert.equal(api.created.length, 1);
+  assert.match(api.created[0].body, /old@2\.5\.0[\s\S]*old@2\.4\.0/);
+});
+
+test('advisory item: a later day with the same advisory open creates nothing new, and comments nothing', async () => {
+  const api = fakeApi({ issues: [{ number: 41, title: advisoryItemTitle('GHSA-aaaa-bbbb-cccc') }] });
+  await reportHuman([ROW('GHSA-aaaa-bbbb-cccc')], { env: ENV, api, log: () => {} });
+  assert.deepEqual(api.calls, ['openIssues']);
+});
+
+test('advisory item: an id that is only a prefix of an open item\'s id is not a duplicate', async () => {
+  const api = fakeApi({ issues: [{ number: 41, title: 'security-heal: GHSA-aaaa-bbbb-ccccx has no automatic fix' }] });
+  await reportHuman([ROW('GHSA-aaaa-bbbb-cccc')], { env: ENV, api, log: () => {} });
+  assert.equal(api.created.length, 1);
+});
+
+test('advisory item: the umbrella issue is gone (no ISSUE_TITLE export, no single combined issue)', async () => {
+  const mod = await import('../security-heal.mjs');
+  assert.equal(mod.ISSUE_TITLE, undefined);
+});
+
+test('unable to check: a scan that throws gives the verdict "unable to check" and files nothing', async () => {
+  const w = world({ audits: [natives()] });
+  w.deps.scan = () => { throw new Error('[pnpm-audit] TRANSPORT/SERVICE ERROR — the advisory service could not be reached'); };
+  const r = await heal(w.deps);
+  assert.equal(r.code, 1);
+  assert.match(r.verdict, /unable to check/);
+  assert.deepEqual(w.calls, [], 'nothing published, reported or closed');
 });
 
 test('publishVerdict: success needs a green job AND a ✅ line; a missing verdict file is a failure', async () => {

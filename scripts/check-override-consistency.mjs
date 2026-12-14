@@ -52,9 +52,18 @@
 //
 // where the key's major is the major of the key's own `<` bound (equal to the floor, by the rule
 // above). A cap TIGHTER than the next major is fine. A value with NO cap admits every major already;
-// it is out of scope but NAMED on every run rather than passed in silence. A value not written as
+// it is out of this rule's scope and fails the upper-bound rule below instead. A value not written as
 // `>=A` or `>=A <B` (a `<=` cap, a `||` union, a caret) is refused with exit 2: the gate cannot say
 // what such a cap admits, and guessing is how a widening gets through.
+//
+// THE UPPER-BOUND RULE (feature 026, FR-025) — EVERY override, keyed or plain, needs an upper bound. A
+// keyed floor's value must carry its `<` cap; a plain pin must be exact (`4.6.7`), caret- or tilde-bounded
+// (`^56.0.5`, `~1.2.3`) or carry a `<` bound. `>=A` alone, `>A`, `*`, `x`, `latest` or any `||` branch of
+// those admits every future major and fails as `override-uncapped`. An override that genuinely cannot be
+// capped is listed in security/dependencies/override-cap-exemptions.yaml with a key, a reason (at least
+// 20 characters), a reviewed date (YYYY-MM-DD) and an owner. An invalid entry exempts nothing and fails as
+// `override-exemption`; so does a STALE one, whose key names no override or an override that now has a
+// cap. A missing exemptions file is no exemptions, the strictest reading.
 //
 // Usage:
 //   node scripts/check-override-consistency.mjs              # scan; exit 0 clean / 1 mismatch
@@ -67,10 +76,12 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseDocument, LineCounter, isMap, isScalar } from 'yaml';
+import { parse, parseDocument, LineCounter, isMap, isScalar } from 'yaml';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const WORKSPACE_FILE = 'pnpm-workspace.yaml';
+const EXEMPTIONS_FILE = 'security/dependencies/override-cap-exemptions.yaml';
+const MIN_REASON = 20;
 const USAGE = 'Usage: check-override-consistency.mjs [--selftest | --dir <root> | --help]';
 
 /**
@@ -194,6 +205,90 @@ export function findOverrideMismatches(overrides) {
 }
 
 /**
+ * Whether a PLAIN pin's value carries an upper bound. Each `||` branch must: an exact version, a caret
+ * or tilde range, or a range with a `<` bound. A version-free value (`npm:`, `link:`, `file:`) is not a
+ * range at all and counts as bounded.
+ */
+export function plainValueBounded(value) {
+  const v = String(value).trim();
+  if (/^(npm|link|file|workspace|git\+?\w*|https?):/.test(v)) return true;
+  return v.split('||').every((branch) => {
+    const b = branch.trim();
+    if (b === '' || /^(\*|x|X|latest)$/.test(b)) return false;
+    if (/</.test(b)) return true;
+    if (/>/.test(b)) return false;
+    return /^[\^~=v]?\s*\d+(?:\.\d+)*(?:[-+][\w.-]+)?$/.test(b);
+  });
+}
+
+/** Every override with no upper bound: the uncapped keyed floors plus the unbounded plain pins. */
+export function findUncapped(overrides, uncappedKeyed = findOverrideMismatches(overrides).uncapped) {
+  const plain = Object.entries(overrides ?? {})
+    .filter(([key, value]) => !parseOverrideKey(key) && !plainValueBounded(value))
+    .map(([key, value]) => ({ key, value }));
+  return [...uncappedKeyed.map(({ key, value }) => ({ key, value })), ...plain];
+}
+
+const isRealDay = (s) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+};
+
+/**
+ * Validate the exemption entries against the uncapped overrides (data-model.md Override cap exemption).
+ *
+ * @returns {{exempt: Array, problems: Array<{key: string, problem: string}>}}
+ */
+export function checkExemptions(entries, uncapped, overrides) {
+  const exempt = [];
+  const problems = [];
+  const uncappedKeys = new Set(uncapped.map((u) => u.key));
+  for (const [i, e] of (entries ?? []).entries()) {
+    const key = e && typeof e.key === 'string' && e.key.trim() ? e.key : `entry ${i + 1}`;
+    const bad = [];
+    if (!e || typeof e !== 'object' || Array.isArray(e)) bad.push('is not a mapping of key, reason, reviewed, owner');
+    else {
+      if (typeof e.key !== 'string' || !e.key.trim()) bad.push('has no key');
+      if (typeof e.reason !== 'string' || e.reason.trim().length < MIN_REASON) bad.push(`needs a reason of at least ${MIN_REASON} characters`);
+      if (typeof e.reviewed !== 'string' || !isRealDay(e.reviewed)) bad.push('needs a reviewed date as a real day in YYYY-MM-DD');
+      if (typeof e.owner !== 'string' || !e.owner.trim()) bad.push('needs an owner');
+    }
+    if (bad.length) {
+      problems.push({ key, problem: `invalid: it ${bad.join('; it ')}. An invalid entry exempts nothing.` });
+      continue;
+    }
+    if (!Object.hasOwn(overrides ?? {}, e.key)) {
+      problems.push({ key, problem: 'stale: no override has this key. Remove the exemption.' });
+    } else if (!uncappedKeys.has(e.key)) {
+      problems.push({ key, problem: 'stale: the override now has an upper bound. Remove the exemption.' });
+    } else exempt.push(e.key);
+  }
+  return { exempt, problems };
+}
+
+/** Read the exemption list. A missing file is no exemptions; anything but a list (or nothing) throws. */
+export function readExemptions(root) {
+  const path = join(root, EXEMPTIONS_FILE);
+  let text;
+  try {
+    text = readFileSync(path, 'utf8');
+  } catch (e) {
+    if (e.code === 'ENOENT') return [];
+    throw new Error(`could not read ${EXEMPTIONS_FILE}: ${e.message}`);
+  }
+  let doc;
+  try {
+    doc = parse(text);
+  } catch (e) {
+    throw new Error(`could not parse ${EXEMPTIONS_FILE}: ${e.message}`);
+  }
+  if (doc == null) return [];
+  if (!Array.isArray(doc)) throw new Error(`could not parse ${EXEMPTIONS_FILE}: it must be a list of entries`);
+  return doc;
+}
+
+/**
  * Read and parse the `overrides` map from a repository root, with the 1-based line of each key.
  * Throws with a readable message when the file is missing or not valid YAML.
  *
@@ -237,11 +332,18 @@ const capMessage = (c) =>
   "If Renovate proposed this, reject it: its npm manager reads the value as a direct range. A genuine " +
   'floor raise moves both halves and keeps the cap.';
 
+const uncappedMessage = (u) =>
+  `${u.key}: '${u.value}' — no upper bound, so it admits every future major. Cap it (a keyed floor at ` +
+  `its next major, a plain pin exact or caret-bounded), or list it in ${EXEMPTIONS_FILE} with a key, a ` +
+  `reason of at least ${MIN_REASON} characters, a reviewed date and an owner.`;
+
 function runScan(root) {
   let overrides;
   let lines;
+  let entries;
   try {
     ({ overrides, lines } = readOverrides(root));
+    entries = readExemptions(root);
   } catch (e) {
     console.error(`[override-consistency] could not run: ${e.message}`);
     process.exit(2);
@@ -259,23 +361,28 @@ function runScan(root) {
     process.exit(2);
   }
 
-  if (mismatches.length || capViolations.length) {
+  const allUncapped = findUncapped(overrides, uncapped);
+  const { exempt, problems } = checkExemptions(entries, allUncapped, overrides);
+  const unexempt = allUncapped.filter((u) => !exempt.includes(u.key));
+
+  if (mismatches.length || capViolations.length || unexempt.length || problems.length) {
     for (const m of mismatches) console.error(`${at(m.key)}: override-floor: ${mismatchMessage(m)}`);
     for (const c of capViolations) console.error(`${at(c.key)}: override-cap: ${capMessage(c)}`);
+    for (const u of unexempt) console.error(`${at(u.key)}: override-uncapped: ${uncappedMessage(u)}`);
+    for (const p of problems) console.error(`${EXEMPTIONS_FILE}: override-exemption: ${p.key}: ${p.problem}`);
     console.error(
       `[override-consistency] ❌ examined ${checked} keyed override(s): ${mismatches.length} disagree on the ` +
-        `patched floor, ${capViolations.length} cap past their major.`,
+        `patched floor, ${capViolations.length} cap past their major, ${unexempt.length} have no upper bound, ` +
+        `${problems.length} exemption(s) are invalid or stale.`,
     );
     process.exit(1);
   }
 
-  const uncappedNote = uncapped.length
-    ? `; ${uncapped.length} uncapped floor(s) admit every major and are outside the cap rule: ${uncapped.map((u) => u.key).join(', ')}`
-    : '';
+  const exemptNote = exempt.length ? `: ${exempt.join(', ')}` : '';
   console.log(
     `[override-consistency] ✅ examined ${checked} keyed override(s) in ${WORKSPACE_FILE}: every key agrees ` +
-      `with its floor and none caps past its major; ${skipped} plain pin(s) carry no key half and are out ` +
-      `of scope${uncappedNote}.`,
+      `with its floor and none caps past its major; ${skipped} plain pin(s) carry no key half; every ` +
+      `override has an upper bound, ${exempt.length} exempt by ${EXEMPTIONS_FILE}${exemptNote}.`,
   );
 }
 
@@ -328,6 +435,15 @@ function selftest() {
   t('(cap) a `<=` cap is refused as unparseable', only({ 'undici@<6.27.0': '>=6.27.0 <=8.0.0' }).unparseable.length === 1);
   t('(cap) a `||` value is refused as unparseable', only({ 'undici@<6.27.0': '>=6.27.0 <7 || >=8.0.0' }).unparseable.length === 1);
 
+  // (bound) every override needs an upper bound; exemptions are validated and go stale (feature 026).
+  t('(bound) an uncapped plain pin is found', findUncapped({ postcss: '>=8.5.18' }).length === 1);
+  t('(bound) an exact plain pin is bounded', findUncapped({ '@anthropic-ai/mcpb>zod': '4.6.7' }).length === 0);
+  t('(bound) an uncapped keyed floor is found', findUncapped({ 'form-data@<4.0.6': '>=4.0.6' }).length === 1);
+  const ex = { key: 'postcss', reason: 'a reason that is long enough to read', reviewed: '2026-12-14', owner: 'maintainer' };
+  t('(bound) a valid exemption exempts', checkExemptions([ex], [{ key: 'postcss' }], { postcss: '>=8.5.18' }).exempt.length === 1);
+  t('(bound) a short reason exempts nothing', checkExemptions([{ ...ex, reason: 'short' }], [{ key: 'postcss' }], { postcss: '>=8.5.18' }).exempt.length === 0);
+  t('(bound) a stale exemption is a problem', checkExemptions([ex], [], {}).problems.length === 1);
+
   // An empty map is a clean, countable nothing.
   const empty = only({});
   t('an empty overrides map examines 0 and finds nothing', empty.checked === 0 && empty.skipped === 0 && empty.mismatches.length === 0);
@@ -336,7 +452,7 @@ function selftest() {
     console.error('[override-consistency --selftest] ❌ FAILED:\n  - ' + fails.join('\n  - '));
     process.exit(1);
   }
-  console.log('[override-consistency --selftest] ✅ half-bump detection in both directions, plain-pin scoping, scoped names, unparseable halves, the major cap.');
+  console.log('[override-consistency --selftest] ✅ half-bump detection in both directions, plain-pin scoping, scoped names, unparseable halves, the major cap, upper bounds and their exemptions.');
 }
 
 function parseArgs(argv) {

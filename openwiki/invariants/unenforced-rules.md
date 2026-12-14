@@ -3,7 +3,7 @@ type: Reference
 title: Rules stated but not mechanically enforced — where enforcement is soft
 description: The register of BELAY rules that a document states but no gate checks — spec-before-code, RED-before-GREEN, summary accuracy, semantic doc drift, structural decisions, redaction beyond the scanners — with where each is stated, what backs it instead, and the backlog item that would close it; re-read at every quarterly drift audit.
 tags: [governance, gates, enforcement, gaps]
-timestamp: 2026-11-23
+timestamp: 2026-12-14
 ---
 
 # Rules stated but not mechanically enforced
@@ -26,6 +26,7 @@ review.
 | **A refreshed wiki summary is accurate** | [the brief](../INSTRUCTIONS.md), §1 and §9 | review. V17 proves only that the page was recorded after its source changed | none planned |
 | **Docs keep up with changed *behaviour*** | constitution (Documentation) | the doc-impact sweep catches renamed and removed *identifiers*. Behaviour changes are left to the quarterly audit | layer 2 of [doc drift](../runbooks/doc-drift.md), built only if an audit shows it is needed |
 | **A structural decision is asked, not taken, and recorded** | `AGENTS.md` gate, [decision records](../process/decision-records.md) | review, plus the ADR's recorded approval | none planned |
+| **Every secret is rotated on a defined schedule** | constitution (Secrets Management), [secrets posture](secrets-management.md#rotation) | a stated 90-day schedule for `DEP_AUTOMERGE_TOKEN` only (feature 026); no other token states one, and nothing checks any of them | a recorded rotation date per token, checked by the weekly dependency-bot health report |
 | **A PR does not add a vulnerable third-party image** | [image scanning](../runbooks/image-scanning.md), feature 010 research R8 | the sweep runs on such a PR but is **not a required context**, so a red result does not block the merge; the Tuesday and Friday `sweep/verdict` status on `main`, and review, catch it after. The builder gate is hard: no vulnerable dev-container image is ever pushed | none planned. Making it required would bring back MCM's meaningless green tick on skipped runs |
 | **A version-and-checksum pair moves together, or no PR opens** | feature 011, FR-009 and research R7 | when the bot's post-upgrade task fails, Renovate still **opens** the PR; the `sast` job's `--verify-changed` step fails it, so it cannot **merge** | Renovate refusing to open a PR on a failed post-upgrade task; none in this build |
 | **Someone notices when the dependency bot and its health loop both stop** | feature 012, research R6 | the two loops watch each other: the weekly report checks the bot's lock-file channel, and the bot's run fails its verdict on a stale report. If the bot's own workflow is disabled or its runner is gone, neither reports, and only a human notices the silence | a monitor outside the forge's own runner; none planned |

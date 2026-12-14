@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dependency-automerge-policy.schema.json",
+  "title": "Dependency auto-merge policy (feature 026, ADR-0009)",
+  "description": "Which dependency PRs the controller (scripts/dependency-automerge.mjs) may merge without a person. Validated by scripts/lib/automerge-policy.mjs with a hand-written checker for exactly the keywords used here: type, const, enum, required, properties, additionalProperties, items, minItems, uniqueItems, minLength, pattern, minimum, oneOf. A new keyword needs that checker extended first.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "accounts", "ledgerItem", "dashboardItem", "routineCap", "majors", "eligible", "order", "allowedPaths", "pinOnlyPaths", "deletionOnlyPaths", "neverAutomerge", "neverPackages"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "const": 1 },
+    "description": { "type": "string" },
+    "accounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dependencyBot", "securityHeal", "automerge", "ciDigest"],
+      "properties": {
+        "dependencyBot": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$" },
+        "securityHeal": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$" },
+        "automerge": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$" },
+        "ciDigest": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$" }
+      }
+    },
+    "ledgerItem": { "type": "integer", "minimum": 1 },
+    "dashboardItem": { "type": "integer", "minimum": 1 },
+    "routineCap": { "type": "integer", "minimum": 1 },
+    "majors": { "const": "never" },
+    "eligible": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "author", "updateTypes"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+          "branch": { "type": "string", "minLength": 1 },
+          "branchPattern": { "type": "string", "minLength": 1 },
+          "author": { "enum": ["dependencyBot", "securityHeal"] },
+          "updateTypes": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "enum": ["patch", "minor", "digest", "pinDigest", "pin", "lockFileMaintenance"] }
+          }
+        },
+        "oneOf": [
+          { "type": "object", "required": ["branch"] },
+          { "type": "object", "required": ["branchPattern"] }
+        ]
+      }
+    },
+    "order": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+    "allowedPaths": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "pinOnlyPaths": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "deletionOnlyPaths": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "neverAutomerge": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+    "neverPackages": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+  }
+}

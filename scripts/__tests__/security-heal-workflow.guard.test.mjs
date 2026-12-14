@@ -54,3 +54,10 @@ test('the verdict status and the failure digest always run, after the heal', () 
   assert.equal(digest.if, 'always()');
   assert.ok(names.indexOf(verdict.name) > names.indexOf(stepNamed(/heal what is mechanical/).name));
 });
+
+// Feature 026 (T022): Forgejo native auto-merge is retired. The controller (dependency-automerge.yml) merges the heal
+// PR under the policy's security-heal entry, so neither the workflow nor its script may ask the forge to merge.
+test('no merge_when_checks_succeed in the heal workflow or its script: the controller merges the heal PR', () => {
+  assert.doesNotMatch(raw(), /merge_when_checks_succeed/);
+  assert.doesNotMatch(readFileSync(join(ROOT, 'scripts', 'security-heal.mjs'), 'utf8'), /merge_when_checks_succeed/);
+});

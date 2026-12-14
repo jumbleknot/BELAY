@@ -67,5 +67,6 @@ What this costs and what it commits later work to. Name every gate, file or cred
 | [ADR-0004](ADR-0004-renovate-dependency-bot.md) | A self-hosted Renovate bot proposes dependency, digest and lockfile updates | Accepted; superseded in part by ADR-0007 |
 | [ADR-0005](ADR-0005-operator-tool-mcp-servers.md) | Operator-tool MCP servers are local stdio Node servers, shipped as Claude Desktop Extensions (constitution 1.1.0) | Accepted; superseded in part by ADR-0006 |
 | [ADR-0006](ADR-0006-pdlc-spec-intake.md) | The `pdlc` server writes and publishes one feature's spec branch, and a proposal stays open until it merges | Accepted |
-| [ADR-0007](ADR-0007-self-merging-dependency-fixes.md) | Lock-file, patch and security-heal PRs merge themselves when green, and the heal job reuses the bot's token | Accepted |
+| [ADR-0007](ADR-0007-self-merging-dependency-fixes.md) | Lock-file, patch and security-heal PRs merge themselves when green, and the heal job reuses the bot's token | Accepted; superseded in part by ADR-0009 |
 | [ADR-0008](ADR-0008-pdlc-saved-settings.md) | The `pdlc` server keeps its settings, token included, across an upgrade in one DPAPI-protected file (constitution 1.2.0) | Accepted |
+| [ADR-0009](ADR-0009-dependency-updates-merge-under-a-written-policy.md) | Dependency updates merge under one written policy, by a separate merging account that stops itself when `main` fails | Accepted |

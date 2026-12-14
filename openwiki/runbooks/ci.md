@@ -4,8 +4,8 @@ title: CI guardrails, the failure digest, and the PR loop
 description: The single guardrails Forgejo Actions workflow required on main — what it runs and how to reproduce it locally, how a failure is read back from the redacted digest and its package bundle with ci-status.mjs, the dedicated repository runner and the one exception to it (the dev-container image job, which never runs pull-request code), the sast job beside guardrails, the report-only registry-retention job, branch protection, the terminal PR loop through forge-pr.mjs, and the rule every new job must follow.
 tags: [ci, forgejo, pull-requests, runbook]
 resource: docs/runbooks/ci.md
-resource-sha256: b97b764d9daf2c7c277590a492110ca8f6db02fe92d971882ba27421338fc055
-timestamp: 2026-12-10T11:41:51.590Z
+resource-sha256: 306f0099148279f7036883925236eaf7824882fd250cdb0c8df719e837ebf56b
+timestamp: 2026-12-14T03:45:05.557Z
 ---
 
 # CI guardrails, the failure digest, and the PR loop
@@ -25,7 +25,7 @@ keeps only the newest three `pdlc-v*` releases and the one just published (item 
 every push to `main` and manual dispatch, and branch protection on `main` requires its
 `guardrails / guardrails (pull_request)` and `guardrails / sast (pull_request)` contexts. Its `guardrails` job installs Node and the pinned pnpm, then
 runs `pnpm nx run scripts:lint` (every gate: Spec Kit overrides, digest coverage, egress allowlist,
-secret scan, topology scrub, toolchain consistency, inline and argv secrets, override floors,
+secret scan, topology scrub, toolchain consistency, inline and argv secrets, override floors and upper bounds,
 resource naming, OpenWiki OKF and governance, each after its selftest) and `pnpm nx run scripts:test` (the unit
 tests under coverage, then the 70% line-coverage gate, whose verdict is the step's last line), then the `pdlc`
 server's three targets: `pdlc:lint`, `pdlc:test` (unit and contract tests, its own 70% gate) and
@@ -122,12 +122,19 @@ node scripts/forge-pr.mjs merge <n> --expect-head "$(git rev-parse HEAD)"
   strict validator at the pinned version, and a version-and-checksum pair that moved must agree with
   its release. The bot's own `renovate` workflow is not a merge check; its record is the
   `renovate/verdict` status ([dependency bot](renovate.md)).
-- **The evidence floor is 275 versions**: 25 durations runs × 11 bundle-publishing jobs. A new job that
+- **The evidence floor is 325 versions**: 25 durations runs × 13 bundle-publishing jobs. A new job that
   publishes a bundle fails the retention config until the number is raised.
 - **`security-heal.yml` audits `main` daily at 00:45 UTC** and fixes a new advisory when the fix is mechanical
-  (an in-range refresh, then a same-major override floor). It opens one self-merging PR as the dependency bot,
-  and anything it cannot fix goes to one issue and fails the run. Its record is `security-heal/verdict` on
-  `main`'s commit; a dispatch is a dry run ([ADR-0007](../decisions/adr-0007-self-merging-dependency-fixes.md)).
+  (an in-range refresh, then a same-major override floor). It opens one PR as the dependency bot, which the
+  auto-merge controller merges when green, and never force-pushes over a person's commit there. Each advisory it
+  cannot fix gets one `type/bug`, `priority/p1` backlog item, and the run fails. Its record is
+  `security-heal/verdict` on `main`'s commit; a dispatch is a dry run
+  ([ADR-0009](../decisions/adr-0009-dependency-updates-merge-under-a-written-policy.md)).
+- **`dependency-automerge.yml` runs the auto-merge controller every 30 minutes** with `DEP_AUTOMERGE_TOKEN`, which
+  no pull-request workflow may reference. It merges at most one policy-eligible, green bot PR a pass, and stops
+  itself when `main` fails after an automatic merge. A dispatch is a dry run; it is not a merge check.
+- **The `renovate` workflow's `advisory-check` job** audits the whole repository before every bot run and posts
+  `dependency-advisories` on `main`'s head. It is never a required check.
 - **The bot's health loop is two more scheduled workflows**: `renovate-health.yml` (Wednesday 08:30 UTC, one
   report comment) and `branch-reaper.yml` (daily 03:30 UTC; a dispatch is a dry run). Neither is a merge check
   ([dependency bot](renovate.md)).

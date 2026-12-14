@@ -2,12 +2,14 @@
 
 BELAY runs a self-hosted Renovate as `.forgejo/workflows/renovate.yml`, against this repository only, as the
 dedicated `belay-renovate` account ([ADR-0004](../decisions/ADR-0004-renovate-dependency-bot.md), feature 011). It
-**proposes** updates as pull requests, and CI judges each bot PR like any other. Two kinds merge themselves once
-`guardrails` and `sast` are green: **lock-file maintenance** and **patch** updates
-([ADR-0007](../decisions/ADR-0007-self-merging-dependency-fixes.md), which supersedes ADR-0004's "a human merges").
-Everything else, meaning minor, major, digest and anything waiting for dashboard approval, still waits for a human.
-Because BELAY is a dependency of other repositories, a merge here is a release to its consumers, so the self-merging
-tracks are kept to the two where the change is smallest.
+**proposes** updates as pull requests, and CI judges each bot PR like any other. **Renovate merges nothing.** The
+dependency auto-merge controller (`.forgejo/workflows/dependency-automerge.yml`, every 30 minutes) merges a bot PR
+only when the written policy `.forgejo/dependency-automerge-policy.json` allows it and `guardrails` and `sast` are
+green, as the `belay-automerge` account
+([ADR-0009](../decisions/ADR-0009-dependency-updates-merge-under-a-written-policy.md), feature 026, which supersedes
+ADR-0007's self-merging tracks in part). Majors, Spec Kit, and anything the policy does not name still wait for a
+human. Because BELAY is a dependency of other repositories, a merge here is a release to its consumers, so every
+automatic merge is recorded, and one failed run on `main` stops them all.
 
 The design and its measured reasons are in `specs/011-renovate-dependency-bot/research.md` (R1–R13). Most of them
 were measured in MovieCollectionManager, which runs the same bot.
@@ -17,22 +19,33 @@ were measured in MovieCollectionManager, which runs the same bot.
 | When (UTC) | Run | What it may open |
 | --- | --- | --- |
 | 01:17, 07:17, 13:17, 19:17 every day | the **security channel** | PRs for a dependency with a published advisory and a fixed version (OSV). Labelled `security`. Routine updates defer: these times are outside the window. |
-| Wednesday 05:00 | the **routine window** (`* 5-6 * * 3`) | at most **4** new PRs (`prHourlyLimit`), lock files first, then base images, then digest pins, then the rest. At most 6 open at once (`prConcurrentLimit`). |
+| Wednesday 05:00 | the **routine window** (`* 5-6 * * 3`) | at most **5** new PRs (`prHourlyLimit` = the policy's `routineCap`), in the policy's `order`: the pin group, the lockstep groups, patch and minor, and the lock-file refresh **last**. At most 6 open at once (`prConcurrentLimit`). |
 
 - **Everything is in UTC**, including `renovate.json`'s `timezone`, so daylight saving cannot move the window off its
   cron. MCM lost four weekly windows that way.
 - **Cooling-off**: a release is proposed once it is **3 days** old, or **12 hours** old for a security fix. The worst
   case for a security fix is about 18 hours.
 - **A digest update with no release date skips the cooling-off** (`timestamp-optional`, for Docker images and actions).
-  Renovate would otherwise hold it for ever. It waits for a human merge, so check the new digest then.
+  Renovate would otherwise hold it for ever. It lands in the **pin group**, which the controller merges only when every
+  changed line only changes a pin's value (`pinOnlyPaths`): each added line must replace a removed pin line and match
+  it apart from versions and hashes, so a pin-shaped comment on a new command does not pass. A rename, or a file
+  changed without a line diff, never merges itself.
 - **Every major** waits for approval on the dashboard. Spec Kit waits for approval on every update.
-- **Lockstep groups** move as one PR each: `node toolchain`, `nx`, `rust toolchain`, `uv` and `spec kit`.
+- **The groups**: one **pin group** (action SHAs, digests and script pins), one **patch and minor** PR for npm, and
+  the lockstep groups, one PR each: `node toolchain`, `nx`, `rust toolchain`, `uv` and `spec kit`.
   `check-toolchain-consistency.mjs` runs on every bot PR.
 - **Lock-file maintenance** refreshes `pnpm-lock.yaml` in the window, so a transitive fix that a range already allows
   actually arrives.
 
-`node scripts/check-renovate-config.mjs` holds all of this to rules C1–C11, in `scripts:test` and `scripts:lint`. An
-edit that breaks the window, the limits, a group or a hold fails CI before it merges.
+`node scripts/check-renovate-config.mjs` holds all of this to rules C1–C12, in `scripts:test` and `scripts:lint`
+(`specs/011-renovate-dependency-bot/contracts/renovate-config.md`). An edit that breaks the window, the limits, the
+order, a group, a hold, a checksum pair or the policy's groups fails CI before it merges:
+- **C1**: no `automerge` anywhere; the controller is the only automatic merger.
+- **C4**: `prHourlyLimit` equals `routineCap`, `prPriority` follows the policy's `order`, and the lock file is lowest.
+- **C7**: every `neverPackages` package waits for dashboard approval.
+- **C8**: each version-and-checksum pair moves together, and the guarded and refreshed tool sets are identical.
+- **C10**: lockstep members and digest pins resolve to their own groups.
+- **C12**: the renovate groups and the policy's eligible entries agree.
 
 ## Reading the dashboard
 
@@ -58,34 +71,110 @@ For a **Spec Kit** PR, also run `specify integration upgrade` on the PR's branch
 
 ## What merges itself, and how
 
-- **Forgejo's own auto-merge does the merging** (`platformAutomerge`, Renovate's default). The bot schedules "merge
-  when checks succeed" on the PR, and the forge merges it when the required checks pass. Nothing pushes to `main`.
-- **`rebaseWhen: behind-base-branch`.** `main` merges only up-to-date branches. Each run rebases every open bot PR
-  that has fallen behind, its checks re-run, and the scheduled auto-merge fires. Open bot PRs therefore land one per
-  run, about six hours apart, with no tick and no dispatch.
-- **`check-renovate-config.mjs` rule C1 holds the boundary.** `automerge` may be true only on `lockFileMaintenance` and
-  on one bare `matchUpdateTypes: ["patch"]` rule. It may never be true on a rule that also waits for dashboard approval
-  or that narrows by package, never with `automergeType` other than `pr`, and never without `behind-base-branch`.
+- **The policy decides** (`.forgejo/dependency-automerge-policy.json`, schema `scripts/schemas/`). It names the
+  accounts, the eligible entries (each a branch, an author role and update types), the merge `order`, the paths a PR
+  may touch (`allowedPaths`, `pinOnlyPaths`, `deletionOnlyPaths`), what never merges itself (`neverAutomerge`,
+  `neverPackages`) and `majors: never`. `scripts:lint` validates it; the policy file, the controller and its libraries
+  are themselves in `neverAutomerge`, so no bot PR can change the rules it is judged by.
+- **The controller merges** (`scripts/dependency-automerge.mjs`, every 30 minutes, as `belay-automerge` with
+  `DEP_AUTOMERGE_TOKEN`). Each pass reads the policy and the ledger, back-fills a missing record, judges `main`'s run
+  after the last automatic merge, reconciles the non-bot-work labels, recovers what it can (below), and then merges
+  **at most one** PR: the first eligible one in `order` whose required checks are green on its current head and which
+  is up to date with `main`. The lock-file refresh comes **last**, and waits while any other eligible PR is green,
+  pending or waiting for a rebase.
+- **`rebaseWhen: behind-base-branch`.** `main` merges only up-to-date branches. A behind PR is never merged; the
+  controller ticks `rebase-branch=` for the next eligible PR in order, at most 3 times per update set, and dispatches
+  one live bot run.
+- **Recovery**: a failure the change did not cause (a measured signature in `scripts/lib/failure-cause.mjs`, read only
+  from `accounts.ciDigest`'s digests) is retried once per update set and cause. A failure most bot PRs share is
+  recorded once, and the PRs are re-requested when that check passes on `main`.
 - **To stop one PR merging itself**, add a hold for that update (below). A PR you merge by hand is fine at any time.
+
+## Pause and stop
+
+The ledger issue ("Dependency automerge ledger", the policy's `ledgerItem`, labelled `status/bot-managed`) carries the
+controller's state:
+
+| State | How it gets there | What happens |
+| --- | --- | --- |
+| **running** | the default | one merge per pass |
+| **waiting** | an automatic merge's run on `main` has not concluded | nothing merges until it does |
+| **paused** | a person adds `automerge/paused` | nothing merges or recovers; remove the label to resume |
+| **stopped** | `main` failed after an automatic merge; the controller adds `automerge/stopped` | nothing merges until a run on `main` passes, which clears the label |
+| **off** | the ledger issue is closed | nothing at all |
+
+A cancelled run on `main` is judged on `main`'s newest head, which descends from it. Each change of state is recorded
+once in the ledger.
+
+## The accounts and their jobs
+
+The policy's `accounts` names each role once; no script carries a literal account name (a guard test enforces it).
+
+| Role | Account | Its job |
+| --- | --- | --- |
+| `dependencyBot` | `belay-renovate` | opens and rebases the bot PRs (`RENOVATE_TOKEN`) |
+| `securityHeal` | `belay-renovate` | pushes `security-heal/sca` and opens its PR (`SECURITY_HEAL_TOKEN`) |
+| `automerge` | `belay-automerge` | merges, writes the ledger, ticks the dashboard (`DEP_AUTOMERGE_TOKEN`) |
+| `ciDigest` | the owner of `CI_DIGEST_TOKEN` | posts CI failure digests and the weekly health report |
+
+The policy refuses `automerge` equal to `dependencyBot` or `securityHeal` (FR-013): the account that proposes never
+merges. A PR from any other author is never eligible, however much it looks like a bot PR.
+
+## The record of automatic merges
+
+Every decision that changes something is a comment on the ledger issue, ending in a machine-readable trailer
+(`scripts/lib/automerge-ledger.mjs`): `merged`, `main-run`, `skipped`, `retried`, `rebased`, `shared-failure`,
+`re-requested` and `missing-record`. **Only comments by `accounts.automerge` count**; anything else that looks like a
+record, a person quoting one included, is ignored and listed in the weekly report. Never edit or delete a ledger
+comment.
+
+## The non-bot-work label
+
+A person may push a fix to a bot branch. The controller labels such a PR `automerge/non-bot-work` (any commit whose
+author or committer is not the bot, or has no account), and the label is the state: it comes back if removed by hand,
+and goes when the bot rebuilds the branch. While it is on, the controller never ticks, retries or re-requests that
+PR, because a tick regenerates the branch and drops the person's commit. A behind or conflicting labelled PR is
+reported as needing a person. **It still merges when green.** `security-heal` likewise never force-pushes over a
+person's commit on `security-heal/sca`.
+
+## The helpers
+
+`node scripts/dependency-batch.mjs` is the same code the controller runs, for people and agents
+(`specs/026-dependency-update-parity/contracts/dependency-batch-cli.md`):
+
+```bash
+node scripts/dependency-batch.mjs select-waiting [--section rate-limited|awaiting-schedule|pending-status-checks|open-rebase]... [--branch <b>]... [--dry-run]
+node scripts/dependency-batch.mjs merge-when-green <pr> [--timeout <s>] [--any-author] [--dry-run]
+node scripts/dependency-batch.mjs wait-for-main (--sha <sha40> | --pr <n>) [--timeout <s>]
+```
+
+Exit codes are `ci-status.mjs`'s: **0** achieved, **1** failed, **2** usage or authentication, **3** still waiting
+(never a failure). The last line is `outcome=<word> reason=<text>`. `select-waiting` never ticks Pending Approval and
+skips non-bot-work PRs; a re-run writes nothing twice.
+
+**Known limit (MCM #1260)**: when `accounts.ciDigest` is the owner's own account, a digest the owner posts or quotes by
+hand counts as genuine. The controller cannot tell those apart.
 
 ## When a bot PR fails `sast`
 
 The cause is almost always on `main`, not in the PR: an advisory published after the branch was cut (an in-range
 refresh fixes it), or a dependency that now pins a vulnerable transitive (the downgrade gate prints the exact
-override line to add). **Fix it on `main`, never on the bot branch.** The daily `security-heal` workflow does this
-on its own when the fix is mechanical ([ci.md](ci.md#the-security-heal-workflow)). Once the fix merges, the bot
-rebases its PRs onto it at its next run.
+override line to add). **Fix it on `main`, not on the bot branch.** The daily `security-heal` workflow does this
+on its own when the fix is mechanical, and files one backlog item per advisory it cannot fix
+([ci.md](ci.md#the-security-heal-workflow)). When most bot PRs fail the same check, the controller records it once as
+a shared failure, and re-requests the PRs once that check passes on `main` (or `dependency-advisories` turns green).
 
 ## Bot pull requests: what not to do
 
 - **Never close a bot PR by hand.** The bot reads a closed PR as "rejected" and never proposes that version again. The
   exception is lock-file maintenance, which is recreated. To stop an update, add a hold (below).
-- **Never push to a bot branch.** It rebases itself when it falls behind. To force it sooner, tick "rebase" on the
-  dashboard or in the PR, then dispatch a live run.
+- **You may push a fix to a bot branch.** The PR is labelled `automerge/non-bot-work`, protected from rebases, and
+  still merges when green (above). Do not tick "rebase" on it: Renovate would regenerate the branch and drop your
+  commit. A bot PR that just needs rebasing does not need you: the controller ticks it.
 - **Merge with branch deletion.** `forge-pr.mjs merge` deletes the head branch, and the repository deletes merged
   branches by default. A surviving bot branch is reused verbatim and opens an empty PR.
-- Bot PRs need the same required checks as any PR, `guardrails` and `sast`. Minor, major and digest PRs also need a
-  human merge.
+- Bot PRs need the same required checks as any PR, `guardrails` and `sast`. Majors, Spec Kit and anything the policy
+  does not name need a human merge.
 
 ## Adding a pin
 
@@ -137,14 +226,15 @@ A manual bump is still allowed. Change the version, then run `node scripts/refre
 ## A base-image re-pin that discharges an allowlist entry
 
 A bot PR that re-pins `node:26-bookworm` changes the digest that the image-scan allowlist entry is keyed to. The entry
-then goes `UNMATCHED`, which is the signal ([image-scanning.md](image-scanning.md)). **Before merging that PR**, add to
-it:
+then matches no pinned image, and `check-allowlist-pins.mjs` fails `scripts:lint` until the entry is deleted or
+re-keyed ([image-scanning.md](image-scanning.md)), so the PR cannot merge, by hand or automatically. Add to it:
 - the deletion of the matching entry in `security/images/allowlist.yaml`;
 - the deletion of the `linux-libc-dev` upgrade layer in `.devcontainer/toolchain.Dockerfile`, if the new base carries
   the fix.
 
-Push those to the bot branch through a normal commit: it is the one edit a bot PR legitimately needs. Then tick
-"rebase" if the bot reports a conflict.
+Push those to the bot branch through a normal commit. The PR is then labelled `automerge/non-bot-work` and merges
+when green (the allowlist file is in `deletionOnlyPaths`, so only a removal is accepted there). Do not tick "rebase":
+it would drop the commit.
 
 ## Holds
 
@@ -202,19 +292,35 @@ ready` hides it. The job creates it if it is missing, with this description (kep
 `scripts/renovate-health.mjs`):
 
 > The dependency bot's weekly health report (feature 012). `.forgejo/workflows/renovate-health.yml` posts one comment
-> here every Wednesday after the routine window: one line when healthy, one line per finding otherwise.
+> here every Wednesday after the routine window: four short lines when healthy, one line per finding otherwise.
 >
 > **A week with no comment means the health job itself stopped.** The bot's own run checks this, and fails its
 > `renovate/verdict` when the newest report is more than 8 days old. See docs/runbooks/renovate.md, "The health loop".
 >
 > Never close or relabel this issue: it is bot-managed, and `backlog.mjs ready` deliberately hides it.
 
-**Reading a report.** A healthy week is one line:
-`✅ <date> healthy: dashboard 0 problems · N bot branches active · M/6 open PRs, none blocked · lock file <state>`.
-Otherwise there is a header and one line per finding:
+**Reading a report.** A healthy week is four lines (feature 026, contracts/weekly-report.md):
+
+```text
+✅ <date> healthy: dashboard 0 problems · N bot branches active · M/7 open PRs, none blocked · lock file <state> · merging running, K merged (all main runs passed) · routine R/5 · waiting W (−2)
+Ignored for who posted them this week: none
+Bot pull requests carrying non-bot work: none
+<!-- renovate-health: waiting=W routine=R -->
+```
+
+The trailer is what the next report reads its waiting trend from, and only from a report `accounts.ciDigest` posted.
+Otherwise there is a header and one line per finding, in this order: shared failure, waiting, the advisory check,
+the merging state, each automatic merge, routine against the cap, then the findings below. The two always-present
+lines and the trailer follow.
 
 | Finding | What it means | What to do |
 | --- | --- | --- |
+| `shared failure: N of M bot PRs fail <context> (since <date>)` | most bot PRs fail the same required check, so the cause is on `main` or in a shared service, not in the updates | fix it on `main`; the controller re-requests the PRs once the context passes there |
+| `waiting: N updates (+k since <date>)` | how many updates wait on the bot's own limits (Rate-Limited, Awaiting Schedule), against last week | a rising count means the cap or the schedule is too tight; `dependency-batch.mjs select-waiting` ticks them by hand |
+| `advisory check before the window: failed (n findings)` or `not available` | the repo-wide audit before the bot ran found advisories, or did not run; absent is never a pass | read the `advisory-check` job of the last `renovate` run; `security-heal` files one item per unfixable advisory |
+| `merging paused/stopped/off for <duration> (<reason>)` | the auto-merge controller is not merging | paused: a person removes `automerge/paused`. stopped: fix `main`; a passing run clears it. off: the ledger issue is closed |
+| `merged #n <entry> → main run failed` | an automatic merge broke `main` | the controller has already stopped; fix `main` |
+| `routine N/5 · exceeded: …` | more routine PRs are open than the cap | an older window's PR is still open; merge or close it the normal way |
 | `dashboard problem: WARN…/ERROR…` | the bot logged a repository problem, such as a refused lookup or a manager that died | read the dashboard's "Repository problems", and fix the cause (a missing toolchain, a token scope, a registry) |
 | `empty: renovate/x (PR #n adds nothing to main)` | a merged bot branch was reused, and the PR is empty | merge-close it the normal way, and check the head branch is deleted (the reaper does this daily) |
 | `stale: renovate/x` | a merged bot branch with no PR survives, and the bot will reuse it | let the reaper delete it, or dispatch the reaper with `apply` |
@@ -275,8 +381,8 @@ config, caches and host types:
 - **Host type `forgejo`.** A `hostRules` entry keyed on `gitea` would no longer apply. BELAY has none, because the
   token comes from `RENOVATE_TOKEN`. Key any future host rule for the forge on `forgejo`.
 - **The repository cache started empty** at the switch, so that first run could rebase open bot PRs once.
-- **Upstream tested the `forgejo` path against Forgejo 16.** This forge runs 15.0.3. Its version checks pass: native
-  automerge needs 10.0.0, which BELAY's self-merging tracks rely on (ADR-0007).
+- **Upstream tested the `forgejo` path against Forgejo 16.** This forge runs 15.0.3. Its version checks pass. Native
+  automerge is no longer used (ADR-0009): the controller merges.
 
 ## The token
 
@@ -294,6 +400,20 @@ the same runner.
 2. Generate a new token with the same scopes.
 3. Replace the `RENOVATE_TOKEN` secret (Settings → Actions → Secrets).
 4. Delete the old token.
-5. Dispatch a dry run: its preflight proves the new token.
+5. Dispatch a dry run: its preflight proves the new token, and that it belongs to `accounts.dependencyBot`.
 
 The full first-time setup is in `specs/011-renovate-dependency-bot/quickstart.md` §2.
+
+**The merging account.** `belay-automerge` is a **restricted** Forgejo user, a Write collaborator on this repository
+only, on no push allowlist, with its own email. Its token is the Actions secret `DEP_AUTOMERGE_TOKEN`, used by
+`dependency-automerge.yml` alone, with `write:repository` (merge, read the required checks) and `write:issue` (the
+ledger, the labels, the dashboard tick). It is rotated **every 90 days**, and at once on suspected compromise:
+1. Sign in as `belay-automerge` and go to Settings → Applications.
+2. Generate a new token with the same scopes.
+3. Replace the `DEP_AUTOMERGE_TOKEN` secret.
+4. Delete the old token.
+5. Dispatch the controller as a dry run (`node scripts/forge-pr.mjs dispatch dependency-automerge.yml --ref main`): its
+   log shows the required set and each open bot PR's verdict, or a `skipped` reason naming what the token could not
+   read.
+
+The first-time setup is in `specs/026-dependency-update-parity/quickstart.md` §0.

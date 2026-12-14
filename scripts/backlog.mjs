@@ -79,6 +79,12 @@ export const TAXONOMY = [
   { name: 'status/ready-to-plan', color: '#0e8a16', description: 'Spec approved and published on its feature branch; pick up with /speckit-plan' },
   { name: 'status/in-engineering', color: '#5319e7', description: 'Planning has started; the spec is locked from Claude Desktop' },
   { name: 'status/merged', color: '#6f42c1', description: 'Feature branch merged into the default branch; the issue is closed' },
+  // Feature 026: the dependency-merging controller's labels (ADR-0009; data-model.md "Merging state"). Paused and
+  // stopped go on the ledger issue; non-bot-work goes on a bot PR a person has pushed to. The names are the
+  // controller's constants in scripts/lib/automerge-ledger.mjs, and a test holds them equal.
+  { name: 'automerge/paused', color: '#fbca04', description: 'Automatic dependency merging is paused; remove this label to resume' },
+  { name: 'automerge/stopped', color: '#b60205', description: 'Main failed after an automatic merge; merging resumes when a run on main passes' },
+  { name: 'automerge/non-bot-work', color: '#d4c5f9', description: 'A person pushed to this bot PR; it is never merged automatically' },
 ];
 
 /** The type family: an item's single type is the one of these it carries (type/proposal included). */

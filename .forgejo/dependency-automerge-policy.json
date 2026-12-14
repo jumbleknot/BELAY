@@ -1,0 +1,32 @@
+{
+  "$schema": "../scripts/schemas/dependency-automerge-policy.schema.json",
+  "version": 1,
+  "description": "Which dependency PRs merge without a person (feature 026, ADR-0009). Changed only by a PR a person merges.",
+  "accounts": {
+    "dependencyBot": "belay-renovate",
+    "securityHeal": "belay-renovate",
+    "automerge": "belay-automerge",
+    "ciDigest": "jumbleknot"
+  },
+  "ledgerItem": 148,
+  "dashboardItem": 64,
+  "routineCap": 5,
+  "majors": "never",
+  "eligible": [
+    { "id": "security",              "branchPattern": "^renovate/.+-vulnerability$", "author": "dependencyBot", "updateTypes": ["patch", "minor"] },
+    { "id": "security-heal",         "branch": "security-heal/sca",                  "author": "securityHeal",  "updateTypes": [] },
+    { "id": "pin-group",             "branch": "renovate/pin-group",                 "author": "dependencyBot", "updateTypes": ["patch", "minor", "digest", "pinDigest", "pin"] },
+    { "id": "node-toolchain",        "branch": "renovate/node-toolchain",            "author": "dependencyBot", "updateTypes": ["patch", "minor"] },
+    { "id": "nx",                    "branch": "renovate/nx",                        "author": "dependencyBot", "updateTypes": ["patch", "minor"] },
+    { "id": "rust-toolchain",        "branch": "renovate/rust-toolchain",            "author": "dependencyBot", "updateTypes": ["patch", "minor"] },
+    { "id": "uv",                    "branch": "renovate/uv",                        "author": "dependencyBot", "updateTypes": ["patch", "minor"] },
+    { "id": "patch-and-minor",       "branch": "renovate/patch-and-minor",           "author": "dependencyBot", "updateTypes": ["patch", "minor"] },
+    { "id": "lock-file-maintenance", "branch": "renovate/lock-file-maintenance",     "author": "dependencyBot", "updateTypes": ["lockFileMaintenance"] }
+  ],
+  "order": ["security", "security-heal", "pin-group", "node-toolchain", "nx", "rust-toolchain", "uv", "patch-and-minor", "lock-file-maintenance"],
+  "allowedPaths": ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "**/package.json", "**/pnpm-lock.yaml", ".devcontainer/toolchain.Dockerfile", ".specify/init-options.json"],
+  "pinOnlyPaths": [".forgejo/workflows/*.yml", "scripts/install-trivy.mjs", "scripts/install-pwsh.mjs", "scripts/sast-scan.mjs", "scripts/sast-prepare.mjs", ".devcontainer/*.Dockerfile"],
+  "deletionOnlyPaths": ["security/images/allowlist.yaml"],
+  "neverAutomerge": [".forgejo/dependency-automerge-policy.json", "scripts/schemas/**", "renovate.json", "scripts/dependency-automerge.mjs", "scripts/dependency-batch.mjs", "scripts/ci-status.mjs", "scripts/forge-pr.mjs", "scripts/ci-failure-digest.mjs", "scripts/check-renovate-config.mjs", "scripts/security-heal.mjs", "scripts/lib/**", "security/**"],
+  "neverPackages": ["github/spec-kit"]
+}

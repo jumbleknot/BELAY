@@ -1,0 +1,20 @@
+# Overrides that may stay without an upper bound (feature 026, data-model.md "Override cap exemption").
+#
+# scripts/check-override-consistency.mjs fails any override in pnpm-workspace.yaml that admits every
+# future major: a keyed floor with no `<` cap, or a plain pin that is neither exact nor caret/tilde- or
+# `<`-bounded. An override listed here passes that rule. It ships empty: cap the override if you can.
+#
+# Fields, all required:
+#   key       the override's key exactly as pnpm-workspace.yaml writes it, e.g. 'form-data@<4.0.6'
+#   reason    why it cannot be capped, at least 20 characters
+#   reviewed  the day the reason was last checked, YYYY-MM-DD
+#   owner     who re-checks it
+#
+# An invalid entry exempts nothing and fails the check. An entry whose key names no override, or names one
+# that now has an upper bound, is stale and fails too, so a waiver never outlives its reason.
+#
+# Example (an entry, not a real exemption):
+# - key: 'form-data@<4.0.6'
+#   reason: 'form-data 5 drops the API our only consumer calls; capped when it moves.'
+#   reviewed: '2026-12-14'
+#   owner: 'maintainer'

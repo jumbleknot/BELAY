@@ -76,3 +76,30 @@ test('near-miss spellings are refused, not read as positionals', () => {
 test('the usage string names every flag it accepts', () => {
   assert.deepEqual(usageNamesEveryFlag(SPEC.usage, [...SPEC.accepted, ...SPEC.withValues]), []);
 });
+
+// Feature 026 (T012, US9-AC1): a repeated value flag. Before this, `values.set` kept the LAST value, so
+// `--section a --section b` silently dropped `a`. A flag declared `repeatable` now collects every occurrence in
+// order; repeating any other value flag is refused, never last-wins.
+const REPEAT_SPEC = { accepted: ['--json'], withValues: ['--section', '--pr'], repeatable: ['--section'], usage: 'usage: --section <s>... --pr <n> --json' };
+
+test('repeat: a repeatable flag collects every occurrence, in order', () => {
+  const { values } = partitionArgsWithValues(['--section', 'a', '--section=b', '--section', 'c'], REPEAT_SPEC);
+  assert.deepEqual(values.get('--section'), ['a', 'b', 'c']);
+});
+
+test('repeat: a repeatable flag given once is still a list', () => {
+  const { values } = partitionArgsWithValues(['--section', 'a'], REPEAT_SPEC);
+  assert.deepEqual(values.get('--section'), ['a']);
+});
+
+test('repeat: a repeated non-repeatable value flag is REFUSED, never last-wins', () => {
+  assert.throws(() => partitionArgsWithValues(['--pr', '1', '--pr', '2'], REPEAT_SPEC), (e) => e instanceof ArgvError && /--pr.*(once|repeat)/.test(e.message));
+});
+
+test('repeat: refused without a repeatable list too (the default)', () => {
+  assert.throws(() => partitionArgsWithValues(['--dist', 'a', '--dist=b'], SPEC), ArgvError);
+});
+
+test('repeat: a repeatable name must also be a value flag', () => {
+  assert.throws(() => partitionArgsWithValues([], { accepted: ['--json'], repeatable: ['--json'] }), /repeatable/);
+});

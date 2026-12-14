@@ -96,17 +96,31 @@ export function partitionArgs(argv, { accepted, maxPositionals = 0, usage = '' }
  *   - a value that is itself flag-shaped — `--budget --json` means the caller lost a value, and
  *     silently reading `--json` as the budget is how a gate ends up asserting `NaN`.
  *
+ * A REPEATED value flag (feature 026) is refused unless it is declared in `repeatable`, whose flags
+ * map to the list of every value given, in order. Before this the parser kept the last value, so a
+ * repeat silently dropped what the caller typed first.
+ *
  * @param {string[]} argv
- * @param {{accepted?: string[], withValues?: string[], maxPositionals?: number, usage?: string}} spec
- * @returns {{flags: Set<string>, values: Map<string, string>, positionals: string[]}}
+ * @param {{accepted?: string[], withValues?: string[], repeatable?: string[], maxPositionals?: number, usage?: string}} spec
+ * @returns {{flags: Set<string>, values: Map<string, string|string[]>, positionals: string[]}}
  * @throws {ArgvError}
  */
-export function partitionArgsWithValues(argv, { accepted = [], withValues = [], maxPositionals = 0, usage = '' } = {}) {
+export function partitionArgsWithValues(argv, { accepted = [], withValues = [], repeatable = [], maxPositionals = 0, usage = '' } = {}) {
+  const notValued = repeatable.filter((f) => !withValues.includes(f));
+  if (notValued.length) throw new Error(`repeatable flag(s) ${notValued.join(', ')} must also be listed in withValues`);
   const all = [...accepted, ...withValues];
   const args = (argv ?? []).filter((a) => a !== '');
   const flags = new Set();
   const values = new Map();
   const positionals = [];
+  const setValue = (name, v) => {
+    if (repeatable.includes(name)) {
+      values.set(name, [...(values.get(name) ?? []), v]);
+      return;
+    }
+    if (values.has(name)) throw new ArgvError(`${name} may be given at most once\n\n${usage}`);
+    values.set(name, v);
+  };
 
   for (let i = 0; i < args.length; i++) {
     const tok = args[i];
@@ -131,14 +145,14 @@ export function partitionArgsWithValues(argv, { accepted = [], withValues = [], 
     if (eq !== -1) {
       const v = tok.slice(eq + 1);
       if (v === '') throw new ArgvError(`${name} needs a value\n\n${usage}`);
-      values.set(name, v);
+      setValue(name, v);
       continue;
     }
     const next = args[i + 1];
     if (next === undefined || next.startsWith('-')) {
       throw new ArgvError(`${name} needs a value\n\n${usage}`);
     }
-    values.set(name, next);
+    setValue(name, next);
     i++;
   }
 

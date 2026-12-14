@@ -4,7 +4,7 @@
 // WHY THIS EXISTS. A bot that silently stops working is worse than no bot, because you believe you
 // are covered (ADR-0004). MovieCollectionManager (MCM) found its bot broken four independent ways,
 // each for weeks, because nothing asked "is it still doing its job?". So once a week this posts ONE
-// comment on one tracking issue: one line when healthy, one line per finding otherwise. Because it
+// comment on one tracking issue: four short lines when healthy, one line per finding otherwise. Because it
 // posts every week, a missing week means this job died, and the bot's own run checks for exactly
 // that (`--check-freshness`, research R6).
 //
@@ -22,6 +22,11 @@
 //   node scripts/renovate-health.mjs --check-freshness [--out <file>]
 //   node scripts/renovate-health.mjs --selftest
 //
+// WHOSE COMMENTS COUNT (feature 026, US8, FR-031). Only reports posted by the policy's accounts.ciDigest count for
+// freshness, and only the tracking issue that account created (and the dashboard accounts.dependencyBot opened) is
+// read. A forged ledger record, CI digest or report is listed in the report with its link, and "ignored records: none"
+// says so explicitly when there is none.
+//
 // Tokens: GITHUB_TOKEN reads; CI_DIGEST_TOKEN (write:issue) posts the comment and creates the issue.
 // Exit codes: 0 posted (whatever the findings) · 1 a read or the post failed · 2 bad arguments.
 
@@ -32,6 +37,12 @@ import { fileURLToPath } from 'node:url';
 import { computeMergeVerdict, parseRequiredGlobs } from './ci-status.mjs';
 import { listAll } from './lib/forge-list.mjs';
 import { isMain } from './lib/is-main.mjs';
+import { loadPolicy } from './lib/automerge-policy.mjs';
+import { NON_BOT_WORK, readRecords } from './lib/automerge-ledger.mjs';
+import { sharedFailures } from './lib/automerge-recovery.mjs';
+import { findBoxes } from './lib/renovate-dashboard.mjs';
+import { deriveState } from './dependency-automerge.mjs';
+import { parseDigest } from './lib/failure-cause.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const USAGE = 'Usage: renovate-health.mjs [--lockfile-verdict <file>] [--dry-run] | --check-freshness [--out <file>] | --selftest';
@@ -45,7 +56,7 @@ const STALE_AFTER_MS = 8 * DAY_MS;
 /** The tracking issue's description (research R5); docs/runbooks/renovate.md quotes it. */
 export const TRACKING_BODY = [
   'The dependency bot\'s weekly health report (feature 012). `.forgejo/workflows/renovate-health.yml` posts one comment',
-  'here every Wednesday after the routine window: one line when healthy, one line per finding otherwise.',
+  'here every Wednesday after the routine window: four short lines when healthy, one line per finding otherwise.',
   '',
   '**A week with no comment means the health job itself stopped.** The bot\'s own run checks this, and fails its',
   '`renovate/verdict` when the newest report is more than 8 days old. See docs/runbooks/renovate.md, "The health loop".',
@@ -76,41 +87,139 @@ export function classifyBranch({ inMain, pr }) {
 const isoDate = (now) => now.toISOString().slice(0, 10);
 
 /** The report (data-model.md HealthReport): { healthy, body }. One line when healthy. */
+const MINUS = '\u2212';
+const TRAILER = /<!--\s*renovate-health:\s*waiting=(\d+)\s+routine=(\d+)\s*-->/;
+
+/** The trend against the previous trusted report: `+k`, `−k` or `=`. */
+const trendOf = (now, prev) => {
+  const d = now - prev;
+  return d > 0 ? `+${d}` : d < 0 ? `${MINUS}${-d}` : '=';
+};
+
+/** A duration as the report writes it: whole days, else whole hours, else minutes. */
+function durationText(fromIso, now) {
+  const ms = now.getTime() - Date.parse(fromIso);
+  if (Number.isNaN(ms)) return null;
+  if (ms >= DAY_MS) return `${Math.floor(ms / DAY_MS)}d`;
+  if (ms >= 3_600_000) return `${Math.floor(ms / 3_600_000)}h`;
+  return `${Math.max(0, Math.floor(ms / 60_000))}m`;
+}
+
+/**
+ * The weekly report (contracts/weekly-report.md). A healthy week is the header, the two always-present sections and
+ * the trailer: four lines (FR-040). A week with findings lists them in the contract's order: shared failure, waiting,
+ * advisory check, merging state, automatic merges, routine against the cap, then the existing findings.
+ */
 export function buildReport(facts, now) {
   const date = isoDate(now);
   const findings = [];
-  if (!facts.dashboardFound) findings.push(`dashboard not found (no open "${DASHBOARD_TITLE}" labelled ${BOT_LABEL})`);
-  for (const p of facts.problems ?? []) findings.push(`dashboard problem: ${p}`);
-  for (const b of facts.branches ?? []) {
-    if (b.class === 'empty') findings.push(`empty: ${b.name} (PR #${b.pr?.number} adds nothing to main)`);
-    else if (b.class === 'stale') findings.push(`stale: ${b.name} (already in main, no PR: the bot would reuse it verbatim)`);
-    else if (b.class === 'unknown') findings.push(`unknown ancestry: ${b.name} (git could not answer whether it is in main)`);
+  const story = []; // the week's lines a findings week always shows, in order, ahead of the existing findings
+
+  const shared = facts.shared ?? [];
+  for (const sf of shared) {
+    findings.push(`shared failure: ${sf.prs.length} of ${facts.openBotPrs ?? sf.prs.length} bot PRs fail ${sf.context}${sf.since ? ` (since ${String(sf.since).slice(0, 10)})` : ''}`);
   }
-  for (const p of facts.blocked ?? []) findings.push(`blocked: PR #${p.number} ${p.title} · failing: ${p.failing.join(', ')}`);
-  if (!facts.protectionsReadable) findings.push('branch protection unreadable: blocked bot PRs cannot be judged');
-  if (facts.lockfile && !facts.lockfile.ok) findings.push(facts.lockfile.line);
-  if (facts.trackingClosed) findings.push('tracking issue was closed: reports still post here; reopen it');
+  const waiting = facts.waiting;
+  const prev = facts.previousWaiting;
+  const waitingKnown = Number.isInteger(waiting);
+  story.push(waitingKnown
+    ? `waiting: ${waiting} updates (${prev ? `${trendOf(waiting, prev.value)} since ${prev.date}` : 'no previous report'})`
+    : 'waiting: unknown (the dashboard could not be read)');
+  const adv = facts.advisory;
+  const advPassed = adv?.state === 'success';
+  const advText = advPassed ? 'passed' : adv?.state === 'failure' ? `failed (${adv.findings ?? '?'} findings)` : 'not available';
+  if (!advPassed) findings.push(`advisory check before the window: ${advText}`);
+  else story.push(`advisory check before the window: ${advText}`);
+  const merging = facts.merging ?? { state: 'unknown' };
+  const healthyState = merging.state === 'running' || merging.state === 'waiting';
+  if (!healthyState) {
+    const dur = merging.since ? durationText(merging.since, now) : null;
+    findings.push(`merging ${merging.state}${dur ? ` for ${dur}` : ''}${merging.reason ? ` (${merging.reason})` : ''}`);
+  }
+  const merges = facts.merges ?? [];
+  const failedMerges = merges.filter((m) => m.mainRun === 'failed');
+  const mergeLines = merges.map((m) => `merged #${m.pr} ${m.id} → main run ${m.mainRun}`);
+  const routine = facts.routine ?? { n: 0, cap: '?', branches: [] };
+  const over = typeof routine.cap === 'number' && routine.n > routine.cap;
+  const routineLine = `routine ${routine.n}/${routine.cap}${over ? ` · exceeded: ${routine.n - routine.cap} more than the cap; open: ${routine.branches.join(', ')}` : ''}`;
+
+  const existing = [];
+  if (!facts.dashboardFound) existing.push(`dashboard not found (no open "${DASHBOARD_TITLE}" labelled ${BOT_LABEL})`);
+  for (const p of facts.problems ?? []) existing.push(`dashboard problem: ${p}`);
+  for (const b of facts.branches ?? []) {
+    if (b.class === 'empty') existing.push(`empty: ${b.name} (PR #${b.pr?.number} adds nothing to main)`);
+    else if (b.class === 'stale') existing.push(`stale: ${b.name} (already in main, no PR: the bot would reuse it verbatim)`);
+    else if (b.class === 'unknown') existing.push(`unknown ancestry: ${b.name} (git could not answer whether it is in main)`);
+  }
+  for (const p of facts.blocked ?? []) existing.push(`blocked: PR #${p.number} ${p.title} · failing: ${p.failing.join(', ')}`);
+  if (!facts.protectionsReadable) existing.push('branch protection unreadable: blocked bot PRs cannot be judged');
+  if (facts.lockfile && !facts.lockfile.ok) existing.push(facts.lockfile.line);
+  if (facts.trackingClosed) existing.push('tracking issue was closed: reports still post here; reopen it');
+
+  const ignored = facts.ignored ?? [];
+  const ignoredLine = `Ignored for who posted them this week: ${ignored.length ? `${ignored.length} — ${ignored.map((x) => x.url ?? `${x.source} ${x.kind} by ${x.author ?? 'nobody'} (no link)`).join(', ')}` : 'none'}`;
+  const nonBot = facts.nonBotWork ?? [];
+  const nonBotLine = `Bot pull requests carrying non-bot work: ${nonBot.length ? nonBot.map((n) => `#${n}`).join(', ') : 'none'}`;
+  const trailer = `<!-- renovate-health: waiting=${waitingKnown ? waiting : 0} routine=${routine.n} -->`;
 
   const lockText = facts.lockfile ? facts.lockfile.state : 'not checked';
   const budget = `${facts.openBotPrs ?? 0}/${facts.prLimit ?? '?'} open PRs`;
-  if (!findings.length) {
+  const problems = findings.length + failedMerges.length + (over ? 1 : 0) + existing.length + (waitingKnown ? 0 : 1);
+  if (!problems) {
     const n = (facts.branches ?? []).length;
-    return { healthy: true, body: `${MARKER} ✅ ${date} healthy: dashboard 0 problems · ${n} bot branches active · ${budget}, none blocked · lock file ${lockText}` };
+    const passed = merges.filter((m) => m.mainRun === 'passed').length;
+    const pending = merges.length - passed;
+    const mergeNote = merges.length ? (pending ? ` (${passed} passed, ${pending} pending)` : ' (all main runs passed)') : '';
+    const head = `${MARKER} ✅ ${date} healthy: dashboard 0 problems · ${n} bot branches active · ${budget}, none blocked · lock file ${lockText}` +
+      ` · merging ${merging.state}, ${merges.length} merged${mergeNote} · routine ${routine.n}/${routine.cap} · waiting ${waiting} (${prev ? trendOf(waiting, prev.value) : 'no previous report'})`;
+    return { healthy: true, body: [head, ignoredLine, nonBotLine, trailer].join('\n') };
   }
+  // Contract order: shared failure, waiting, advisory, merging state, merges, routine, then the existing findings.
+  const sharedLines = findings.filter((f) => f.startsWith('shared failure:'));
+  const advLine = findings.find((f) => f.startsWith('advisory check')) ?? story.find((f) => f.startsWith('advisory check'));
+  const stateLine = findings.find((f) => f.startsWith('merging '));
+  const ordered = [...sharedLines, story[0], advLine, ...(stateLine ? [stateLine] : []), ...mergeLines, routineLine, ...existing];
   return {
     healthy: false,
-    body: [`${MARKER} ⚠️ ${date} ${findings.length} finding(s)`, ...findings.map((f) => `- ${f}`), `- (info) ${budget}; lock file ${lockText}`].join('\n'),
+    body: [`${MARKER} ⚠️ ${date} ${problems} finding(s)`, ...ordered.map((f) => `- ${f}`), `- (info) ${budget}; lock file ${lockText}`, ignoredLine, nonBotLine, trailer].join('\n'),
   };
 }
 
-/** data-model.md TrackingIssue.freshness from the issue's comments. A failure comment has no marker. */
-export function judgeFreshness(comments, now) {
-  const marked = (comments ?? []).filter((c) => (c.body ?? '').includes(MARKER) && !Number.isNaN(Date.parse(c.created_at ?? '')));
+/**
+ * data-model.md TrackingIssue.freshness from the issue's comments. A failure comment has no marker. Only a report
+ * posted by `author` (the policy's accounts.ciDigest) counts; there is no unfiltered reading (feature 026, US8-AC4).
+ */
+export function judgeFreshness(comments, now, { author } = {}) {
+  if (typeof author !== 'string' || !author) throw new Error('judgeFreshness needs the author whose reports count (policy accounts.ciDigest)');
+  const marked = (comments ?? []).filter((c) => (c.body ?? '').includes(MARKER) && c?.user?.login === author && !Number.isNaN(Date.parse(c.created_at ?? '')));
   if (!marked.length) return 'no-report-yet';
   const newest = Math.max(...marked.map((c) => Date.parse(c.created_at)));
   const age = now.getTime() - newest;
   const days = Math.floor(age / DAY_MS);
   return age > STALE_AFTER_MS ? `stale ${days}d` : `fresh ${days}d`;
+}
+
+/**
+ * Every record ignored because of who posted it (feature 026, US8-AC5): ledger records not by accounts.automerge, CI
+ * digests not by accounts.ciDigest, and health reports not by accounts.ciDigest. Each is `{source, kind, author, url,
+ * at}`; a digest also carries its `pr`.
+ *
+ * @param sources `{ledger: comments, digests: [{pr, comments}], reports: comments}`
+ */
+export function collectIgnored({ ledger = [], digests = [], reports = [] }, accounts) {
+  const out = [...readRecords(ledger, { author: accounts.automerge }).ignored];
+  for (const { pr, comments } of digests) {
+    for (const c of comments ?? []) {
+      const d = parseDigest(c?.body ?? '');
+      const login = c?.user?.login ?? null;
+      if (d && login !== accounts.ciDigest) out.push({ source: 'ci-digest', kind: d.job, author: login, url: c?.html_url ?? null, at: c?.created_at ?? null, pr });
+    }
+  }
+  for (const c of reports) {
+    const login = c?.user?.login ?? null;
+    if ((c?.body ?? '').includes(MARKER) && login !== accounts.ciDigest) out.push({ source: 'health-report', kind: 'report', author: login, url: c?.html_url ?? null, at: c?.created_at ?? null });
+  }
+  return out;
 }
 
 // ── the forge and git ────────────────────────────────────────────────────────────────────────────
@@ -147,10 +256,66 @@ function ancestry(git, sha) {
   return r.status === 0 ? true : r.status === 1 ? false : null;
 }
 
-async function readFacts(f, git, config) {
+/** The tracking issue, as created by accounts.ciDigest: one another account created is not it (US8). */
+const findTracking = (issues, accounts) => issues.find((i) => i.title === TRACKING_TITLE && i.user?.login === accounts.ciDigest) ?? null;
+
+/** The dashboard sections whose entries are waiting on the bot's own limits, not on a person. */
+const WAITING_SECTIONS = Object.freeze(['Rate-Limited', 'Awaiting Schedule']);
+const ADVISORY_CONTEXT = 'dependency-advisories';
+
+/** The previous trusted report's trailer: `{value, date}`, or null. A trailer in another account's comment is never read. */
+export function previousTrailer(reports, accounts) {
+  const trusted = (reports ?? []).filter((c) => c?.user?.login === accounts.ciDigest && TRAILER.test(c.body ?? ''))
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  if (!trusted.length) return null;
+  return { value: Number(TRAILER.exec(trusted[0].body)[1]), date: String(trusted[0].created_at).slice(0, 10) };
+}
+
+/** The newest dependency-advisories status among main's recent commits: `{state, findings}`, or null (never a pass). */
+async function advisoryOnMain(f) {
+  let commits;
+  try { commits = await f.get('/commits?sha=main&limit=10&stat=false&verification=false&files=false'); } catch { return null; }
+  for (const c of (commits ?? []).slice(0, 10)) {
+    let st;
+    try { st = await f.get(`/commits/${c.sha}/status`); } catch { return null; }
+    const hit = (st?.statuses ?? []).find((x) => x.context === ADVISORY_CONTEXT);
+    if (hit) {
+      const n = /findings=(\d+)/.exec(hit.description ?? '');
+      return { state: hit.status ?? hit.state ?? null, findings: n ? Number(n[1]) : null };
+    }
+  }
+  return null;
+}
+
+/** The controller's state from the ledger issue, with how long it has held and why (contracts/weekly-report.md). */
+async function mergingState(f, policy, records) {
+  if (!(policy.ledgerItem > 0)) return { state: 'off', since: null, reason: 'no ledger issue is set in the policy' };
+  const issue = await f.get(`/issues/${policy.ledgerItem}`);
+  const labels = new Set((issue?.labels ?? []).map((l) => l?.name ?? l));
+  const state = deriveState({ issue, labels, records });
+  if (state === 'off') return { state, since: null, reason: 'the ledger issue is closed' };
+  const last = [...records].reverse().find((r) => r.kind === 'skipped' && r.state === state);
+  return { state, since: last?.at ?? null, reason: last?.reason ?? null };
+}
+
+/** The policy entry a merged branch merged under, by branch or branch pattern; the branch itself when none matches. */
+function entryIdFor(policy, branch) {
+  const e = (policy.eligible ?? []).find((x) => x.branch === branch || (x.branchPattern && new RegExp(x.branchPattern).test(branch ?? '')));
+  return e?.id ?? branch ?? 'unknown';
+}
+
+/** The weekly batch's open PRs (data-model.md Weekly batch): routine branches only, never security fixes or majors. */
+function routineCount(policy, botPrs) {
+  const routine = new Set((policy.eligible ?? []).filter((e) => e.branch && e.author === 'dependencyBot').map((e) => e.branch));
+  const branches = botPrs.map((p) => p.head?.ref).filter((b) => routine.has(b));
+  return { n: branches.length, cap: policy.routineCap, branches };
+}
+
+async function readFacts(f, git, config, policy, now) {
+  const { accounts } = policy;
   const issues = await f.list(BOT_ISSUES);
-  const dashboard = issues.find((i) => i.title === DASHBOARD_TITLE && i.state === 'open') ?? null;
-  const tracking = issues.find((i) => i.title === TRACKING_TITLE) ?? null;
+  const dashboard = issues.find((i) => i.title === DASHBOARD_TITLE && i.state === 'open' && i.user?.login === accounts.dependencyBot) ?? null;
+  const tracking = findTracking(issues, accounts);
   const branches = (await f.list('/branches')).filter((b) => b.name.startsWith('renovate/'));
   const botPrs = (await f.list('/pulls?state=open')).filter((p) => (p.head?.ref ?? '').startsWith('renovate/'));
   let globs = null;
@@ -162,16 +327,39 @@ async function readFacts(f, git, config) {
     return { name: b.name, sha, inMain, pr: pr && { number: pr.number }, class: classifyBranch({ inMain, pr }) };
   });
   const blocked = [];
+  const checks = [];
   if (globs) {
     for (const p of botPrs) {
       const body = await f.get(`/commits/${p.head.sha}/status`);
       const v = computeMergeVerdict(body.statuses ?? [], { requiredGlobs: globs, event: 'pull_request' });
       if (v.blocking.length) blocked.push({ number: p.number, title: p.title, failing: v.blocking.map((c) => c.context) });
+      checks.push({ pr: p.number, code: v.blocking.length ? 1 : 0, failed: v.blocking.map((c) => c.context) });
     }
   }
+  const ledgerComments = policy.ledgerItem > 0 ? await f.get(`/issues/${policy.ledgerItem}/comments`) : [];
+  const reports = tracking ? await f.get(`/issues/${tracking.number}/comments`) : [];
+  const weekAgo = now.getTime() - 7 * DAY_MS;
+  const thisWeek = (at) => at == null || Date.parse(at) >= weekAgo;
+  const ignored = collectIgnored({
+    ledger: ledgerComments,
+    digests: await Promise.all(botPrs.map(async (p) => ({ pr: p.number, comments: await f.get(`/issues/${p.number}/comments`) }))),
+    reports,
+  }, accounts).filter((x) => thisWeek(x.at));
+  const { records } = readRecords(ledgerComments, { author: accounts.automerge });
   return {
     tracking,
     facts: {
+      ignored,
+      shared: sharedFailures(checks, { records }),
+      waiting: dashboard ? findBoxes(dashboard.body).filter((b) => WAITING_SECTIONS.includes(b.section)).length : null,
+      previousWaiting: previousTrailer(reports, accounts),
+      advisory: await advisoryOnMain(f),
+      merging: await mergingState(f, policy, records),
+      merges: records.filter((r) => r.kind === 'merged' && thisWeek(r.at)).map((m) => ({
+        pr: Number(m.pr), id: entryIdFor(policy, m.branch), mainRun: records.find((r) => r.kind === 'main-run' && r.merge === m.merge)?.outcome ?? 'pending',
+      })),
+      routine: routineCount(policy, botPrs),
+      nonBotWork: botPrs.filter((p) => (p.labels ?? []).some((l) => (l?.name ?? l) === NON_BOT_WORK)).map((p) => p.number),
       dashboardFound: Boolean(dashboard), problems: dashboard ? parseRepositoryProblems(dashboard.body) : [],
       branches: classified, blocked, protectionsReadable: Boolean(globs), openBotPrs: botPrs.length,
       prLimit: config.prConcurrentLimit, trackingClosed: tracking?.state === 'closed',
@@ -186,14 +374,14 @@ async function ensureTracking(f, tracking) {
   return (await f.post('/issues', { title: TRACKING_TITLE, body: TRACKING_BODY, labels: [label.id] })).number;
 }
 
-async function freshness(f, now) {
-  const tracking = (await f.list(BOT_ISSUES)).find((i) => i.title === TRACKING_TITLE);
+async function freshness(f, now, accounts) {
+  const tracking = findTracking(await f.list(BOT_ISSUES), accounts);
   if (!tracking) {
     const runs = await f.list('/actions/tasks', { items: 'workflow_runs' });
     return runs.some((r) => r.name === 'renovate-health' && r.status === 'success') ? 'missing' : 'no-report-yet';
   }
   // Issue comments come back whole on this forge (no paging), so one read is the full list.
-  return judgeFreshness(await f.get(`/issues/${tracking.number}/comments`), now);
+  return judgeFreshness(await f.get(`/issues/${tracking.number}/comments`), now, { author: accounts.ciDigest });
 }
 
 // ── --selftest ───────────────────────────────────────────────────────────────────────────────────
@@ -205,22 +393,30 @@ export async function selftest() {
   check('problems parsed', parseRepositoryProblems('## Repository problems\n - WARN: x\n## Next\n - WARN: y\n').join() === 'WARN: x');
   check('classes', ['active', 'empty', 'stale', 'unknown'].join() === [
     classifyBranch({ inMain: false }), classifyBranch({ inMain: true, pr: {} }), classifyBranch({ inMain: true, pr: null }), classifyBranch({ inMain: null })].join());
-  const ok = { dashboardFound: true, problems: [], branches: [], blocked: [], protectionsReadable: true, openBotPrs: 0, prLimit: 6, lockfile: null };
-  check('healthy is one line', buildReport(ok, now).body.split('\n').length === 1);
+  const ok = { dashboardFound: true, problems: [], branches: [], blocked: [], protectionsReadable: true, openBotPrs: 0, prLimit: 6, lockfile: null,
+    ignored: [], shared: [], waiting: 2, previousWaiting: { value: 2, date: '2026-11-18' }, advisory: { state: 'success', findings: 0 },
+    merging: { state: 'running', since: null, reason: null }, merges: [], routine: { n: 3, cap: 5, branches: [] }, nonBotWork: [] };
+  check('a healthy week is at most 4 lines, ending in the trailer', (() => { const l = buildReport(ok, now).body.split('\n'); return l.length <= 4 && TRAILER.test(l.at(-1)); })());
+  const rich = buildReport({ ...ok, shared: [{ context: 'guardrails/sast', prs: [1, 2], since: null }], advisory: null,
+    merging: { state: 'stopped', since: '2026-11-24T08:30:00Z', reason: 'main-failed' }, merges: [{ pr: 9, id: 'nx', mainRun: 'failed' }] }, now);
+  check('a finding-rich week leads with the shared failure and never passes an absent advisory check',
+    !rich.healthy && rich.body.split('\n')[1].startsWith('- shared failure:') && rich.body.includes('advisory check before the window: not available'));
   check('a blocked PR is a finding', !buildReport({ ...ok, blocked: [{ number: 1, title: 't', failing: ['c'] }] }, now).healthy);
   check('a missing dashboard is a finding', !buildReport({ ...ok, dashboardFound: false }, now).healthy);
-  check('8 days + 1 minute is stale', judgeFreshness([{ body: MARKER, created_at: new Date(now - STALE_AFTER_MS - 60_000).toISOString() }], now).startsWith('stale'));
-  check('no report yet passes', judgeFreshness([{ body: '❌ x', created_at: now.toISOString() }], now) === 'no-report-yet');
+  const by = { author: 'digest' };
+  check('8 days + 1 minute is stale', judgeFreshness([{ body: MARKER, user: { login: 'digest' }, created_at: new Date(now - STALE_AFTER_MS - 60_000).toISOString() }], now, by).startsWith('stale'));
+  check('no report yet passes', judgeFreshness([{ body: '❌ x', user: { login: 'digest' }, created_at: now.toISOString() }], now, by) === 'no-report-yet');
+  check('a report by another account does not count', judgeFreshness([{ body: MARKER, user: { login: 'other' }, created_at: now.toISOString() }], now, by) === 'no-report-yet');
   return { failures };
 }
 
 // ── CLI ──────────────────────────────────────────────────────────────────────────────────────────
 
-export async function main(argv = process.argv.slice(2), { env = process.env, fetch: doFetch = fetch, git = defaultGit, now = new Date(), config, log = console.log, error = console.error } = {}) {
+export async function main(argv = process.argv.slice(2), { env = process.env, fetch: doFetch = fetch, git = defaultGit, now = new Date(), config, policy, log = console.log, error = console.error } = {}) {
   if (argv[0] === '--selftest') {
     const { failures } = await selftest();
     for (const x of failures) error(`[renovate-health] ✗ selftest: ${x}`);
-    if (!failures.length) log('[renovate-health] ✅ selftest: problems, classes, the one-line healthy report, findings and freshness');
+    if (!failures.length) log('[renovate-health] ✅ selftest: problems, classes, the four-line healthy week, a finding-rich week and freshness');
     return failures.length ? 1 : 0;
   }
   const opt = (name) => { const i = argv.indexOf(name); return i < 0 ? undefined : argv[i + 1]; };
@@ -230,10 +426,11 @@ export async function main(argv = process.argv.slice(2), { env = process.env, fe
     if (argv[i] === '--out' || argv[i] === '--lockfile-verdict') { if (!argv[i + 1]) { error(USAGE); return 2; } i++; }
   }
   const f = forge(env, doFetch);
+  const readPolicy = () => policy ?? loadPolicy();
 
   if (argv.includes('--check-freshness')) {
     let state;
-    try { state = await freshness(f, now); } catch (e) { state = 'unknown'; error(`[renovate-health] ✗ freshness could not be read: ${e.message}`); }
+    try { state = await freshness(f, now, readPolicy().accounts); } catch (e) { state = 'unknown'; error(`[renovate-health] ✗ freshness could not be read: ${e.message}`); }
     if (opt('--out')) writeFileSync(opt('--out'), `${state}\n`);
     log(`[renovate-health] health report: ${state}`);
     return 0;
@@ -246,14 +443,14 @@ export async function main(argv = process.argv.slice(2), { env = process.env, fe
   let tracking = null;
   let report;
   try {
-    const r = await readFacts(f, git, cfg);
+    const r = await readFacts(f, git, cfg, readPolicy(), now);
     tracking = r.tracking;
     report = buildReport({ ...r.facts, lockfile }, now);
   } catch (e) {
     const body = `❌ ${isoDate(now)} could not read: ${e.message}`;
     error(`[renovate-health] ${body}`);
     if (!argv.includes('--dry-run') && tracking === null) {
-      try { tracking = (await f.list(BOT_ISSUES)).find((i) => i.title === TRACKING_TITLE) ?? null; } catch { /* the failure is already being reported */ }
+      try { tracking = findTracking(await f.list(BOT_ISSUES), readPolicy().accounts); } catch { /* the failure is already being reported */ }
     }
     if (!argv.includes('--dry-run') && tracking) {
       try { await f.post(`/issues/${tracking.number}/comments`, { body }); } catch (p) { error(`[renovate-health] ✗ the failure comment was refused too: ${p.message}`); }

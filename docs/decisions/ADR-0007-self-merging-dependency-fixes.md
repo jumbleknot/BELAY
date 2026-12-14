@@ -1,6 +1,8 @@
 # ADR-0007: Lock-file, patch and security-heal PRs merge themselves when green, and the heal job reuses the bot's token
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by [ADR-0009](ADR-0009-dependency-updates-merge-under-a-written-policy.md)
+  (Forgejo's native auto-merge, the patch-only boundary and the heal's scheduled merge: a scheduled controller now
+  merges under a written policy, as a separate account)
 - **Date:** 2026-12-06
 - **Approved by:** the maintainer, 2026-12-06, in a Claude Code session, after the session proposed four changes to
   stop the day's dependency failures recurring. "do all 4", then, on how to fix a newly published advisory:
