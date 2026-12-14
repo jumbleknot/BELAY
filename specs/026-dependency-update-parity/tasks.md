@@ -35,29 +35,33 @@ description: "Task list for feature 026, dependency update parity"
   - **Terms**: `ADR-0007`, `automerge`, `auto-merge`, `platformAutomerge`, `prHourlyLimit`, `push to a bot branch`,
     `merge_when_checks_succeed`, `docker digest pins`, `docker base images`, `main carries an advisory it cannot fix`,
     `lock files first`, `merge themselves`, `275`, `25 × 11`, `UNMATCHED`, `rule C1`, `C1–C11`, `Forgejo's auto-merge`,
-    `Forgejo auto-merge`.
+    `Forgejo auto-merge`, `schedule its auto-merge`, `scheduled auto-merge` (the last two added after `/speckit-analyze`
+    finding I1).
   - **Hits and their dispositions**:
-    - [x] `AGENTS.md:65`: the ADR-0007 index line → T087 (add the ADR-0009 line, and mark ADR-0007 superseded in part).
+    - [x] `AGENTS.md:65`: the ADR-0007 index line → T088 (add the ADR-0009 line, and mark ADR-0007 superseded in part).
     - [x] `docs/porting/repo-foundation-setup.md:693`, `:694`, `:696`, `:700`, `:752`: self-merging tracks, "at most
-      4, lock files first", "automerge on the lock-file and patch tracks only", "push to a bot branch yourself" → T084.
+      4, lock files first", "automerge on the lock-file and patch tracks only", "push to a bot branch yourself" → T085.
     - [x] `docs/runbooks/ci.md:214`: ADR-0007 cited for the heal schedule → no change. The schedule still stands under
       ADR-0007.
-    - [x] `docs/runbooks/ci.md:224`, `:228`: the heal "schedules Forgejo's auto-merge"; one umbrella issue → T082.
-    - [x] `docs/runbooks/ci.md:303`: the evidence floor of 275 → T082 (becomes 325).
-    - [x] `docs/runbooks/ci.md:327`: the `RENOVATE_TOKEN` secrets row → T082 (add the `DEP_AUTOMERGE_TOKEN` row).
+    - [x] `docs/runbooks/ci.md:224`, `:228`: the heal "schedules Forgejo's auto-merge"; one umbrella issue → T083.
+    - [x] `docs/runbooks/ci.md:303`: the evidence floor of 275 → T083 (becomes 325).
+    - [x] `docs/runbooks/ci.md:327`: the `RENOVATE_TOKEN` secrets row → T083 (add the `DEP_AUTOMERGE_TOKEN` row).
     - [x] `docs/runbooks/renovate.md:5-7`, `:20`, `:34`, `:61-68`, `:83`, `:140`, `:279`: the tracks, the window limit
       and order, C1–C11, Forgejo auto-merge, "never push to a bot branch", the UNMATCHED re-pin, native automerge
-      → T081.
-    - [x] `docs/runbooks/image-scanning.md:69`: an UNMATCHED entry on a bot re-pin → T083 (now a lint failure, R9).
-    - [x] `openwiki/decisions/adr-0004-renovate-dependency-bot.md:16-18` → T086.
-    - [x] `openwiki/decisions/adr-0007-self-merging-dependency-fixes.md` (whole page) → T086.
-    - [x] `openwiki/decisions/index.md:6`, `:9` → T086.
-    - [x] `openwiki/runbooks/ci.md:125`, `:130` → T086.
-    - [x] `openwiki/runbooks/renovate.md:4`, `:15-31` → T086.
-    - [x] `openwiki/runbooks/index.md:11` → T086.
-    - [x] `openwiki/runbooks/image-scanning.md:29` → T086.
-    - [x] `openwiki/invariants/secrets-management.md:25`: the token table → T085 (add `DEP_AUTOMERGE_TOKEN` and the
+      → T082.
+    - [x] `docs/runbooks/image-scanning.md:69`: an UNMATCHED entry on a bot re-pin → T084 (now a lint failure, R9).
+    - [x] `openwiki/decisions/adr-0004-renovate-dependency-bot.md:16-18` → T087.
+    - [x] `openwiki/decisions/adr-0007-self-merging-dependency-fixes.md` (whole page) → T087.
+    - [x] `openwiki/decisions/index.md:6`, `:9` → T087.
+    - [x] `openwiki/runbooks/ci.md:125`, `:130` → T087.
+    - [x] `openwiki/runbooks/renovate.md:4`, `:15-31` → T087.
+    - [x] `openwiki/runbooks/index.md:11` → T087.
+    - [x] `openwiki/runbooks/image-scanning.md:29` → T087.
+    - [x] `openwiki/invariants/secrets-management.md:25`: the token table → T086 (add `DEP_AUTOMERGE_TOKEN` and the
       `belay-automerge` account).
+    - [x] `docs/runbooks/ci.md:327` and `openwiki/invariants/secrets-management.md:25`: the `RENOVATE_TOKEN` row says
+      the heal step uses it to "schedule its auto-merge" → T083 and T086 (rewrite the row; the controller merges).
+    - [x] `docs/runbooks/renovate.md:64`: "the scheduled auto-merge fires" → T082.
     - [x] No hits for `merge_when_checks_succeed`, `docker digest pins`, `docker base images` or `25 × 11` outside
       specs. The code hits for these are covered by the tasks below.
 - [ ] T002 **Record the test baseline** (feature 016, FR-040). Run this before the first code task:
@@ -70,7 +74,7 @@ description: "Task list for feature 026, dependency update parity"
   - **Done when**: `pnpm nx run scripts:test --output-style=static` passes on the unchanged tree and prints its test
     count.
 - [ ] T004 **Owner gate notice** (FR-044). Copy quickstart §0's six owner steps into the PR description draft as an
-  unchecked list. Code work continues without them. Work **stops and asks** before T091, the first live controller
+  unchecked list. Code work continues without them. Work **stops and asks** before T092, the first live controller
   pass.
   - **Done when**: the list is in the draft, and each step names who performs it.
 
@@ -93,13 +97,17 @@ verdict. Every story uses them.
     `ERR_MODULE_NOT_FOUND … scripts/lib/automerge-policy.mjs`.
 - [ ] T006 Create `scripts/schemas/dependency-automerge-policy.schema.json` and `scripts/lib/automerge-policy.mjs`
   (`loadPolicy`, `policyProblems`, `orderIndex`), per [contracts/automerge-policy.md](contracts/automerge-policy.md).
-  The validation rules are in `data-model.md` Auto-merge policy and Account settings. Use no dependency beyond Node
+  It enforces `data-model.md` Auto-merge policy.`updateTypes` (never `major`), Auto-merge policy.`order` (exactly the
+  eligible ids, `lock-file-maintenance` last), Auto-merge policy.`routineCap`, Auto-merge policy.`majors`
+  (`"never"` only) and Auto-merge policy.`neverAutomerge` (the self-exclusions). It also enforces Account
+  settings.`dependencyBot`, Account settings.`securityHeal`, Account settings.`automerge` and Account
+  settings.`ciDigest`: the name pattern and the inequalities. Use no dependency beyond Node
   built-ins; schema validation is a small hand-written checker for the keywords the schema uses.
   - **Prerequisite**: T005 RED.
   - **Verify GREEN**: `node --test scripts/__tests__/automerge-policy.test.mjs` → 0 failures.
 - [ ] T007 Create `.forgejo/dependency-automerge-policy.json` exactly as in
   [contracts/automerge-policy.md](contracts/automerge-policy.md).
-  - Leave `accounts.ciDigest`, `ledgerItem` and `dashboardItem` as the placeholders the contract shows. T091 fills
+  - Leave `accounts.ciDigest`, `ledgerItem` and `dashboardItem` as the placeholders the contract shows. T092 fills
     them after the owner steps.
   - **Done when**: `loadPolicy()` parses the file, and `policyProblems()` reports exactly the placeholder problems
     (`ledgerItem`, `dashboardItem`, `ciDigest`) and nothing else.
@@ -225,7 +233,7 @@ Live, this is quickstart §3 and §4.
 - [ ] T019 [P] [US1] Write a policy guard on the real files, in
   `scripts/__tests__/dependency-automerge-policy.guard.test.mjs`. It asserts:
   - `.forgejo/dependency-automerge-policy.json` passes the schema;
-  - `policyProblems()` reports only the placeholder problems until T091;
+  - `policyProblems()` reports only the placeholder problems until T092;
   - the account inequalities hold;
   - the self-exclusions are present;
   - `majors` is `"never"`;
@@ -272,10 +280,11 @@ Live, this is quickstart §3 and §4.
 - [ ] T023 [US1] Implement `preCheck()` and `eligibility()` in `scripts/lib/automerge-policy.mjs`.
   - Follow the path-rule order and eligibility order in [contracts/automerge-policy.md](contracts/automerge-policy.md).
   - Use `pinLineDetectors()` (T011) for `pinOnlyPaths`.
-  - Compute `updates` as in `data-model.md` Automatic merge record (`updates`).
+  - Compute `updates` as in `data-model.md` Automatic merge record.`updates`.
+  - Return exactly the reasons listed in `data-model.md` Eligibility verdict.`reason`, and no others.
   - **Prerequisite**: T016 RED.
   - **Verify GREEN**: the T016 command passes 0 failures.
-- [ ] T024 [US1] Add `mergeWhenGreen()` to the new `scripts/dependency-batch.mjs`, as a function only; T077 adds the
+- [ ] T024 [US1] Add `mergeWhenGreen()` to the new `scripts/dependency-batch.mjs`, as a function only; T078 adds the
   CLI.
   - **Steps**: read the head, require `checkSha(...)` code 0 for `pull_request`, re-read the PR, then merge with
     `--expect-head` and branch deletion through `forge-pr.mjs`'s merge checks. Export it for the controller.
@@ -287,6 +296,8 @@ Live, this is quickstart §3 and §4.
   - **Configuration**: the token comes from the env `DEP_AUTOMERGE_TOKEN`, never argv, and arguments go through
     `argv-contract.mjs` (`--apply`, `--dry-run`).
   - **Selftest**: `--selftest` exercises one refused and one merged decision against an in-memory forge.
+  - **Unmatched PRs**: an open PR by `accounts.dependencyBot` whose branch matches no `eligible[]` entry is printed as
+    `unmatched: #<n> <branch>`. It is never merged. A wrong branch pattern therefore shows up in the dry run (T093).
   - **Prerequisite**: T017 RED.
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge.test.mjs` → 0 failures.
 - [ ] T026 [US1] Create `.forgejo/workflows/dependency-automerge.yml` per
@@ -389,11 +400,16 @@ state is visible on the ledger issue.
   for `main`, and follow `data-model.md` Merging state.
   - **Prerequisite**: T031–T033 RED.
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge.test.mjs` → 0 failures.
-- [ ] T035 [US2] Add the labels `automerge/paused`, `automerge/stopped` and `automerge/non-bot-work` to the taxonomy
-  `backlog.mjs setup-labels` creates, in `scripts/backlog.mjs`, with a test case in
-  `scripts/__tests__/backlog.test.mjs`.
-  - **Verify RED, then GREEN**: `node --test --test-name-pattern "setup-labels" scripts/__tests__/backlog.test.mjs`
-    fails before the edit and passes after it.
+- [ ] T035 [P] [US2] Test the three new labels in `scripts/__tests__/backlog.test.mjs`. `setup-labels` creates
+  `automerge/paused`, `automerge/stopped` and `automerge/non-bot-work`, each once, and a re-run creates nothing new.
+  - **Scenarios covered**: US2-AC1 (pause is one label), US2-AC5 (the state is visible), US7-AC1 (the non-bot label
+    exists).
+  - **Verify RED**: `node --test --test-name-pattern "setup-labels" scripts/__tests__/backlog.test.mjs` → fails; the
+    three labels are absent from the taxonomy.
+- [ ] T036 [US2] Add the three labels to the taxonomy that `backlog.mjs setup-labels` creates, in `scripts/backlog.mjs`.
+  - **Prerequisite**: T035 RED.
+  - **Verify GREEN**: the T035 command passes 0 failures, and `node --test scripts/__tests__/backlog.test.mjs` passes in
+    full.
 
 **Checkpoint**: the US1 and US2 tests pass.
 
@@ -409,7 +425,7 @@ trusted, with no other edit. The preflight fails on a wrong identity.
 
 ### Tests for User Story 3
 
-- [ ] T036 [P] [US3] Test the look-alike and renaming cases in `scripts/__tests__/automerge-policy.test.mjs`.
+- [ ] T037 [P] [US3] Test the look-alike and renaming cases in `scripts/__tests__/automerge-policy.test.mjs`.
   - **Cases**:
     - an owner-authored PR with the bot footer, a `renovate/…` branch and a valid table is `author`;
     - a bot-authored PR without the footer is `footer`;
@@ -417,14 +433,14 @@ trusted, with no other edit. The preflight fails on a wrong identity.
   - **Scenarios covered**: US3-AC1, US3-AC2, US3-AC4.
   - **Verify RED**: a mutation RED. Temporarily change `preCheck` to accept the footer without checking the author,
     and see `author` assertions fail. Revert, and the test passes.
-- [ ] T037 [P] [US3] Test the identity preflight in `scripts/__tests__/check-renovate-config.test.mjs`:
+- [ ] T038 [P] [US3] Test the identity preflight in `scripts/__tests__/check-renovate-config.test.mjs`:
   `--preflight` fails with
   `✗ RENOVATE_TOKEN belongs to <login>, not the dependency bot account <name>` when `GET /user` returns another login,
   and passes when it matches. The empty and refused token paths are unchanged.
   - **Scenarios covered**: US3-AC6.
   - **Verify RED**: `node --test --test-name-pattern "preflight" scripts/__tests__/check-renovate-config.test.mjs`
     → fails, because no identity comparison exists.
-- [ ] T038 [P] [US3] Write an account-names guard in `scripts/__tests__/dependency-automerge-policy.guard.test.mjs`. No
+- [ ] T039 [P] [US3] Write an account-names guard in `scripts/__tests__/dependency-automerge-policy.guard.test.mjs`. No
   literal `belay-renovate` or `belay-automerge` may appear in `scripts/**/*.mjs` outside the tests, except where the
   policy is read.
   - **Scenarios covered**: US3-AC3.
@@ -432,17 +448,19 @@ trusted, with no other edit. The preflight fails on a wrong identity.
 
 ### Implementation for User Story 3
 
-- [ ] T039 [US3] Read `accounts.dependencyBot` in `check-renovate-config.mjs --preflight`, and compare it with the
+- [ ] T040 [US3] Read `accounts.dependencyBot` in `check-renovate-config.mjs --preflight`, and compare it with the
   `GET /user` login.
-  - **Prerequisite**: T037 RED.
-  - **Verify GREEN**: the T037 command passes.
-- [ ] T040 [US3] Replace `BOT` in `scripts/security-heal.mjs` with `accounts.securityHeal` from the policy. The heal
-  commit identity is unchanged.
   - **Prerequisite**: T038 RED.
+  - **Verify GREEN**: the T038 command passes.
+- [ ] T041 [US3] Replace `BOT` in `scripts/security-heal.mjs` with `accounts.securityHeal` from the policy. The heal
+  commit identity is unchanged.
+  - **Prerequisite**: T039 RED.
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge-policy.guard.test.mjs
     scripts/__tests__/security-heal.test.mjs` → 0 failures.
-- [ ] T041 [US3] Confirm that `preCheck()` passes T036 with no further change. If it does not, fix `preCheck` in
-  `scripts/lib/automerge-policy.mjs`.
+- [ ] T042 [US3] Verify GREEN for T037 and T039, with `preCheck()` in `scripts/lib/automerge-policy.mjs` as T023 left
+  it.
+  - **Expected**: no code change. If T037 fails, the author check in T023 was incomplete. Fix it there, and record the
+    gap here.
   - **Verify GREEN**: `node --test scripts/__tests__/automerge-policy.test.mjs` → 0 failures.
 
 **Checkpoint (P1 complete)**: Stories 1–3 pass together. This is the MVP: safe automatic merging under a written
@@ -457,11 +475,11 @@ policy. It may ship before P2/P3 only if the PR batching rule allows, and `renov
 and merged in the policy's order, with the lock file last.
 
 **Independent test**: `check-renovate-config.mjs` passes on the new `renovate.json`, and every new rule's self-test
-break is reported. The live window count is checked in T093.
+break is reported. The live window count is checked in T094.
 
 ### Tests for User Story 4
 
-- [ ] T042 [P] [US4] Amend the C4 and C10 tests, and add C12, in `scripts/__tests__/check-renovate-config.test.mjs`,
+- [ ] T043 [P] [US4] Amend the C4 and C10 tests, and add C12, in `scripts/__tests__/check-renovate-config.test.mjs`,
   per [contracts/renovate-config-rules.md](contracts/renovate-config-rules.md).
   - **C4**: `prHourlyLimit` equals `routineCap`; `prPriority` follows `order`, with `lockFileMaintenance` lowest; the
     group rules come before every hold and approval rule.
@@ -469,10 +487,14 @@ break is reported. The live window count is checked in T093.
   - **C12**: groups and eligible ids agree.
 
   Each new assertion gets a self-test `BREAKS` mutation.
-  - **Scenarios covered**: US4-AC1, US4-AC2, US4-AC3, US4-AC4, US4-AC6, US4-AC7.
+
+  Add a **hold-one-member** case. A fixture `renovate.json` adds a C7-valid hold (`Why:`, `item #N`, `Re-check:`),
+  placed after the group rules, for one npm package in `patch and minor` and one action in `pin group`. C4, C7, C10
+  and C12 still pass, and the held package no longer matches the group (last match wins).
+  - **Scenarios covered**: US4-AC1, US4-AC2, US4-AC3, US4-AC4, US4-AC5 (holding back a member), US4-AC6, US4-AC7.
   - **Verify RED**: `node --test --test-name-pattern "C4|C10|C12" scripts/__tests__/check-renovate-config.test.mjs`
     → fails on today's `renovate.json` (`prHourlyLimit 4`, lock files first, no `pin group`).
-- [ ] T043 [P] [US4] Test the merge order in `scripts/__tests__/dependency-automerge.test.mjs`. With PRs green for
+- [ ] T044 [P] [US4] Test the merge order in `scripts/__tests__/dependency-automerge.test.mjs`. With PRs green for
   `patch-and-minor`, `pin-group` and `lock-file-maintenance`, successive passes merge them in exactly the order
   `pin-group`, `patch-and-minor`, `lock-file-maintenance`. The order is read from `order[]`, never hard-coded.
   - **Scenarios covered**: US4-AC7.
@@ -480,7 +502,7 @@ break is reported. The live window count is checked in T093.
 
 ### Implementation for User Story 4
 
-- [ ] T044 [US4] Restructure `renovate.json`'s `packageRules` (R8):
+- [ ] T045 [US4] Restructure `renovate.json`'s `packageRules` (R8):
   - add the `pin group` and `patch and minor` group rules before every hold and approval rule;
   - remove the `docker base images` and `docker digest pins` groups;
   - keep the lockstep groups;
@@ -489,18 +511,20 @@ break is reported. The live window count is checked in T093.
   - keep the `timestamp-optional` digest rules and the `postUpgradeTasks`.
 
   Update rule descriptions so none claims "lock files first".
-  - **Prerequisite**: T042 RED.
-  - **Verify GREEN**: once T045 is done, the T042 command passes.
-- [ ] T045 [US4] Implement the C4, C10 and C12 changes in `scripts/check-renovate-config.mjs`, reading the policy
-  through `loadPolicy()`. Update `specs/011-renovate-dependency-bot/contracts/renovate-config.md`'s rule table with an
+  - **Prerequisite**: T043 RED.
+  - **Verify GREEN**: once T046 is done, the T043 command passes.
+- [ ] T046 [US4] Implement the C4, C10 and C12 changes in `scripts/check-renovate-config.mjs`, reading the policy
+  through `loadPolicy()`. `prHourlyLimit` must equal `data-model.md` Auto-merge policy.`routineCap`, and `prPriority`
+  must follow Auto-merge policy.`order`. Update `specs/011-renovate-dependency-bot/contracts/renovate-config.md`'s rule table with an
   "amended 2026-12, feature 026" note on C1, C4, C7, C8, C10 and C12.
   - **Verify GREEN**: `node --test scripts/__tests__/check-renovate-config.test.mjs` → 0 failures.
     `node scripts/check-renovate-config.mjs` exits 0. `--selftest` reports every break.
-- [ ] T046 [US4] Make lock-file maintenance wait (T017's case) and add `orderIndex` sorting in
-  `scripts/dependency-automerge.mjs`, if T043 is still red.
+- [ ] T047 [US4] Verify GREEN for T044, with `scripts/dependency-automerge.mjs` as T025 left it. T025 already sorts
+  by `orderIndex` and holds lock-file maintenance back (T017's case).
+  - **Expected**: no code change. If T044 fails, fix the sort in T025's code and record the gap here.
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge.test.mjs` → 0 failures.
 
-**Checkpoint**: the US4 tests pass. Grouping counts are confirmed live in T093.
+**Checkpoint**: the US4 tests pass. Grouping counts are confirmed live in T094.
 
 ---
 
@@ -519,7 +543,7 @@ Judgement stays with a person.
 
 ### Tests for User Story 5
 
-- [ ] T047 [P] [US5] Test `scripts/__tests__/failure-cause.test.mjs`.
+- [ ] T048 [P] [US5] Test `scripts/__tests__/failure-cause.test.mjs`.
   - **Cases**:
     - the signature table's only entry is `advisory-source-unreachable`, matched on the `scanner-retry.mjs` message
       and step;
@@ -529,7 +553,7 @@ Judgement stays with a person.
   - **Fields**: `data-model.md` Failure cause (`id`, `step`, `logTail`, `measured`, `caused`).
   - **Scenarios covered**: US5-AC1, US5-AC3, US8-AC3.
   - **Verify RED**: `node --test scripts/__tests__/failure-cause.test.mjs` → `ERR_MODULE_NOT_FOUND`.
-- [ ] T048 [P] [US5] Test `scripts/__tests__/renovate-dashboard.test.mjs` (`tickCheckbox`).
+- [ ] T049 [P] [US5] Test `scripts/__tests__/renovate-dashboard.test.mjs` (`tickCheckbox`).
   - **Cases**:
     - it re-reads the live body;
     - it refuses when the box occurs 0 or 2 times;
@@ -537,7 +561,7 @@ Judgement stays with a person.
     - the new body differs by exactly one character.
   - **Scenarios covered**: US5-AC4, US9-AC4.
   - **Verify RED**: `node --test scripts/__tests__/renovate-dashboard.test.mjs` → `ERR_MODULE_NOT_FOUND`.
-- [ ] T049 [P] [US5] Test `scripts/__tests__/automerge-recovery.test.mjs` (`sharedFailures`, `reRequest`).
+- [ ] T050 [P] [US5] Test `scripts/__tests__/automerge-recovery.test.mjs` (`sharedFailures`, `reRequest`).
   - **Cases**:
     - 2 of 3 PRs failing one context is shared, and 1 of 3 is not;
     - recorded once;
@@ -548,7 +572,7 @@ Judgement stays with a person.
   - **Fields**: `data-model.md` Shared failure (`context`, `prs`, `since`).
   - **Scenarios covered**: US5-AC4, US5-AC5.
   - **Verify RED**: `node --test scripts/__tests__/automerge-recovery.test.mjs` → `ERR_MODULE_NOT_FOUND`.
-- [ ] T050 [P] [US5] Test retry in `scripts/__tests__/dependency-automerge.test.mjs`, with `describe('recovery')`.
+- [ ] T051 [P] [US5] Test retry in `scripts/__tests__/dependency-automerge.test.mjs`, with `describe('recovery')`.
   - **Cases**:
     - one `rebase-branch=` tick plus one live `renovate.yml` dispatch, at most one dispatch per pass;
     - a `retried` record keyed `(pr, branch, updates, cause)`;
@@ -560,15 +584,17 @@ Judgement stays with a person.
 
 ### Implementation for User Story 5
 
-- [ ] T051 [P] [US5] Create `scripts/lib/failure-cause.mjs` (port of MCM; R11), with `usableDigests()` enforcing
-  `accounts.ciDigest`. The `measured` field links the BELAY run where the signature was seen, or cites
+- [ ] T052 [P] [US5] Create `scripts/lib/failure-cause.mjs` (port of MCM; R11), with `usableDigests()` enforcing
+  `accounts.ciDigest`. Signatures carry `data-model.md` Failure cause.`id`, `.step`, `.logTail` and `.measured`, and the
+  verdict carries Failure cause.`caused` (`change` or `not-change`). The `measured` field links the BELAY run where the signature was seen, or cites
   `scanner-retry.mjs`'s message source.
-  - **Verify GREEN**: the T047 command passes.
-- [ ] T052 [P] [US5] Create `scripts/lib/renovate-dashboard.mjs` (`tickCheckbox`, `findBoxes`).
   - **Verify GREEN**: the T048 command passes.
-- [ ] T053 [P] [US5] Create `scripts/lib/automerge-recovery.mjs` (port of MCM; R12).
+- [ ] T053 [P] [US5] Create `scripts/lib/renovate-dashboard.mjs` (`tickCheckbox`, `findBoxes`).
   - **Verify GREEN**: the T049 command passes.
-- [ ] T054 [US5] Wire controller step 6 (recovery) in `scripts/dependency-automerge.mjs`. The dispatch goes through
+- [ ] T054 [P] [US5] Create `scripts/lib/automerge-recovery.mjs` (port of MCM; R12). It returns `data-model.md` Shared
+  failure.`context`, `.prs` and `.since`, with the threshold the data model states.
+  - **Verify GREEN**: the T050 command passes.
+- [ ] T055 [US5] Wire controller step 6 (recovery) in `scripts/dependency-automerge.mjs`. The dispatch goes through
   `forge-pr.mjs`'s dispatch function with `dryRun=false`, under `DEP_AUTOMERGE_TOKEN`.
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge.test.mjs` → 0 failures.
 
@@ -578,15 +604,16 @@ Judgement stays with a person.
 
 ## Phase 8: User Story 6: repo-wide breakage shows on `main` first (P2)
 
-**Goal**: an advisory check runs before every bot run, each unfixable advisory gets one backlog item, uncapped
-overrides fail, and checksum coverage matches.
+**Goal**: the repo-wide check runs before every bot run, each unfixable advisory gets one backlog item, uncapped
+overrides fail, and checksum coverage matches. In this feature the spec's "repo-wide check" **is** the advisory check
+(`dependency-advisories`); research R13 explains why.
 
 **Independent test**: the unit tests for each part pass. Live, `dependency-advisories` is on `main` before the window
-(T093).
+(T094).
 
 ### Tests for User Story 6
 
-- [ ] T055 [P] [US6] Test `scripts/__tests__/dependency-advisory-check.test.mjs`. It injects the scan and the
+- [ ] T056 [P] [US6] Test `scripts/__tests__/dependency-advisory-check.test.mjs`. It injects the scan and the
   status-poster.
   - **Cases**:
     - findings give the status `failure` and `verdict=fail findings=n`;
@@ -597,7 +624,7 @@ overrides fail, and checksum coverage matches.
   - **Fields**: `data-model.md` Advisory check result (`state`).
   - **Scenarios covered**: US6-AC1, US6-AC6, edge case "advisory source unreachable".
   - **Verify RED**: `node --test scripts/__tests__/dependency-advisory-check.test.mjs` → `ERR_MODULE_NOT_FOUND`.
-- [ ] T056 [P] [US6] Amend `scripts/__tests__/renovate-workflow.guard.test.mjs`. It asserts:
+- [ ] T057 [P] [US6] Amend `scripts/__tests__/renovate-workflow.guard.test.mjs`. It asserts:
   - the job `advisory-check` exists on the `belay` runner;
   - the `renovate` job has `needs: advisory-check` and `if: ${{ !cancelled() }}`;
   - the status is posted with `GITHUB_TOKEN`;
@@ -607,7 +634,7 @@ overrides fail, and checksum coverage matches.
   - **Scenarios covered**: US6-AC5, US6-AC6.
   - **Verify RED**: `node --test scripts/__tests__/renovate-workflow.guard.test.mjs` → fails, because there is no
     `advisory-check` job.
-- [ ] T057 [P] [US6] Amend `scripts/__tests__/security-heal.test.mjs`.
+- [ ] T058 [P] [US6] Amend `scripts/__tests__/security-heal.test.mjs`.
   - **Cases**:
     - two unfixable advisories give two backlog items, each titled with its advisory id;
     - a later day with the same advisory creates nothing new;
@@ -617,7 +644,7 @@ overrides fail, and checksum coverage matches.
   - **Scenarios covered**: US6-AC2, US6-AC3, US6-AC4.
   - **Verify RED**: `node --test --test-name-pattern "advisory item|unable to check" scripts/__tests__/security-heal.test.mjs`
     → fails.
-- [ ] T058 [P] [US6] Amend `scripts/__tests__/check-override-consistency.test.mjs`.
+- [ ] T059 [P] [US6] Amend `scripts/__tests__/check-override-consistency.test.mjs`.
   - **Cases**:
     - an uncapped value fails, naming the override, unless it is in `override-cap-exemptions.yaml` with a valid
       reason;
@@ -628,7 +655,7 @@ overrides fail, and checksum coverage matches.
   - **Scenarios covered**: US6-AC7, US6-AC8.
   - **Verify RED**: `node --test scripts/__tests__/check-override-consistency.test.mjs` → fails on the exemption
     cases.
-- [ ] T059 [P] [US6] Amend the C8 tests in `scripts/__tests__/check-renovate-config.test.mjs`.
+- [ ] T060 [P] [US6] Amend the C8 tests in `scripts/__tests__/check-renovate-config.test.mjs`.
   - **Cases**:
     - a `*_SHA256` constant in a fixture script with no `CHECKSUM_PAIRS` entry fails, naming the tool;
     - a pair whose constant is missing fails;
@@ -640,22 +667,26 @@ overrides fail, and checksum coverage matches.
 
 ### Implementation for User Story 6
 
-- [ ] T060 [P] [US6] Create `scripts/dependency-advisory-check.mjs`. It runs `sast-scan.mjs --scope full --only` with
+- [ ] T061 [P] [US6] Create `scripts/dependency-advisory-check.mjs`. It runs `sast-scan.mjs --scope full --only` with
   the SCA audit scanners the SAST config enables, then `check-sast-findings.mjs`, and posts `dependency-advisories`.
-  - **Verify GREEN**: the T055 command passes.
-- [ ] T061 [US6] Add the `advisory-check` job to `.forgejo/workflows/renovate.yml`, and `needs`/`if` to the `renovate`
+  The status takes only the values in `data-model.md` Advisory check result.`state` (`success`, `failure`, `error`).
+  - **Verify GREEN**: the T056 command passes.
+- [ ] T062 [US6] Add the `advisory-check` job to `.forgejo/workflows/renovate.yml`, and `needs`/`if` to the `renovate`
   job, per [contracts/workflows.md](contracts/workflows.md). Update the header comment.
   - **Verify GREEN**: `node --test scripts/__tests__/renovate-workflow.guard.test.mjs
     scripts/__tests__/workflow-deps-installed.guard.test.mjs` → 0 failures.
-- [ ] T062 [US6] Change `reportHuman` in `scripts/security-heal.mjs` to file one backlog item per advisory id. Search
+- [ ] T063 [US6] Change `reportHuman` in `scripts/security-heal.mjs` to file one backlog item per advisory id. Search
   the open items for the id; otherwise create the item through `backlog.mjs`'s create function, labelled `type/bug`
-  and `priority/p1`. Also make the verdict read `unable to check` when the scan throws. Remove `ISSUE_TITLE`.
+  and `priority/p1`, as `data-model.md` Per-advisory backlog item defines (title carries the id, dedupe among open
+  items). Also make the verdict read `unable to check` when the scan throws. Remove `ISSUE_TITLE`.
   - **Verify GREEN**: `node --test scripts/__tests__/security-heal.test.mjs` → 0 failures.
-- [ ] T063 [P] [US6] Make an uncapped override a failure in `scripts/check-override-consistency.mjs`, honouring
-  exemptions. Create `security/dependencies/override-cap-exemptions.yaml`, empty, with a header explaining each field.
-  - **Verify GREEN**: the T058 command passes. `node scripts/check-override-consistency.mjs` exits 0.
-- [ ] T064 [P] [US6] Add the parity check to C8 in `scripts/check-renovate-config.mjs`.
-  - **Verify GREEN**: the T059 command passes. `node scripts/check-renovate-config.mjs` exits 0.
+- [ ] T064 [P] [US6] Make an uncapped override a failure in `scripts/check-override-consistency.mjs`, honouring
+  exemptions. Each exemption is validated against `data-model.md` Override cap exemption.`key`, `.reason` (at least 20
+  characters), `.reviewed` (YYYY-MM-DD) and `.owner`. Create `security/dependencies/override-cap-exemptions.yaml`, empty,
+  with a header explaining each field.
+  - **Verify GREEN**: the T059 command passes. `node scripts/check-override-consistency.mjs` exits 0.
+- [ ] T065 [P] [US6] Add the parity check to C8 in `scripts/check-renovate-config.mjs`.
+  - **Verify GREEN**: the T060 command passes. `node scripts/check-renovate-config.mjs` exits 0.
 
 **Checkpoint**: the US6 tests pass.
 
@@ -676,7 +707,7 @@ overrides fail, and checksum coverage matches.
 
 ### Tests for User Story 7
 
-- [ ] T065 [P] [US7] Test `scripts/__tests__/non-bot-work.test.mjs` (`carriesNonBotWork`, `reconcileLabel`).
+- [ ] T066 [P] [US7] Test `scripts/__tests__/non-bot-work.test.mjs` (`carriesNonBotWork`, `reconcileLabel`).
   - **Cases**:
     - a non-bot author or committer login counts, and a null login counts as non-bot;
     - all-bot commits give no label;
@@ -685,7 +716,7 @@ overrides fail, and checksum coverage matches.
   - **Fields**: `data-model.md` Bot PR carrying non-bot work.
   - **Scenarios covered**: US7-AC1, US7-AC4, US7-AC5.
   - **Verify RED**: `node --test scripts/__tests__/non-bot-work.test.mjs` → `ERR_MODULE_NOT_FOUND`.
-- [ ] T066 [P] [US7] Test withholding in `scripts/__tests__/dependency-automerge.test.mjs`, with
+- [ ] T067 [P] [US7] Test withholding in `scripts/__tests__/dependency-automerge.test.mjs`, with
   `describe('non-bot work')`.
   - **Cases**:
     - a labelled PR that is behind or conflicting gets no `rebase-branch=` tick, no retry and no re-request, and is
@@ -695,7 +726,7 @@ overrides fail, and checksum coverage matches.
   - **Scenarios covered**: US7-AC2, US7-AC3, US7-AC6.
   - **Verify RED**: `node --test --test-name-pattern "non-bot work" scripts/__tests__/dependency-automerge.test.mjs`
     → fails.
-- [ ] T067 [P] [US7] Test in `scripts/__tests__/security-heal.test.mjs` that, when `security-heal/sca`'s existing PR
+- [ ] T068 [P] [US7] Test in `scripts/__tests__/security-heal.test.mjs` that, when `security-heal/sca`'s existing PR
   has a commit not by `accounts.securityHeal`:
   - no push happens;
   - the verdict reads `left alone: carries non-bot work`.
@@ -705,12 +736,14 @@ overrides fail, and checksum coverage matches.
 
 ### Implementation for User Story 7
 
-- [ ] T068 [P] [US7] Create `scripts/lib/non-bot-work.mjs`.
-  - **Verify GREEN**: the T065 command passes.
-- [ ] T069 [US7] Wire controller step 5 (reconcile labels) in `scripts/dependency-automerge.mjs`, and withhold ticks
+- [ ] T069 [P] [US7] Create `scripts/lib/non-bot-work.mjs`, implementing `data-model.md` Bot PR carrying non-bot work:
+  an author or committer login other than `accounts.dependencyBot` counts, and so does a null login. The label is the
+  state.
+  - **Verify GREEN**: the T066 command passes.
+- [ ] T070 [US7] Wire controller step 5 (reconcile labels) in `scripts/dependency-automerge.mjs`, and withhold ticks
   in step 6.
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge.test.mjs` → 0 failures.
-- [ ] T070 [US7] Add the non-bot guard before `pushAsBot` in `scripts/security-heal.mjs`.
+- [ ] T071 [US7] Add the non-bot guard before `pushAsBot` in `scripts/security-heal.mjs`.
   - **Verify GREEN**: `node --test scripts/__tests__/security-heal.test.mjs` → 0 failures.
 
 **Checkpoint**: the US7 tests pass.
@@ -726,7 +759,7 @@ are listed.
 
 ### Tests for User Story 8
 
-- [ ] T071 [P] [US8] Amend `scripts/__tests__/renovate-health.test.mjs`.
+- [ ] T072 [P] [US8] Amend `scripts/__tests__/renovate-health.test.mjs`.
   - **Cases**:
     - a marker-carrying comment by an account other than `accounts.ciDigest` does not count for `judgeFreshness`;
     - a tracking issue created by another author is not selected;
@@ -734,7 +767,7 @@ are listed.
   - **Scenarios covered**: US8-AC4, US8-AC5.
   - **Verify RED**: `node --test --test-name-pattern "freshness|ignored" scripts/__tests__/renovate-health.test.mjs`
     → fails, because any author counts today.
-- [ ] T072 [P] [US8] A mutation RED for the trust already built in T009, T034 and T051. Remove the author filter from
+- [ ] T073 [P] [US8] A mutation RED for the trust already built in T009, T034 and T052. Remove the author filter from
   `readRecords` and from `usableDigests`, one at a time. Each time, the US8-AC1, US8-AC3 and US8-AC6 cases in
   `automerge-ledger.test.mjs`, `failure-cause.test.mjs` and `dependency-automerge.test.mjs` must fail. Revert after
   each.
@@ -742,7 +775,7 @@ are listed.
 
 ### Implementation for User Story 8
 
-- [ ] T073 [US8] Add the author checks to `judgeFreshness` and to tracking-issue selection, and add a
+- [ ] T074 [US8] Add the author checks to `judgeFreshness` and to tracking-issue selection, and add a
   `collectIgnored()` that reads the ledger, digest and report markers, in `scripts/renovate-health.mjs`, using
   `accounts` from the policy.
   - **Verify GREEN**: `node --test scripts/__tests__/renovate-health.test.mjs` → 0 failures.
@@ -759,7 +792,7 @@ are listed.
 
 ### Tests for User Story 9
 
-- [ ] T074 [P] [US9] Test `scripts/__tests__/dependency-batch.test.mjs`, per
+- [ ] T075 [P] [US9] Test `scripts/__tests__/dependency-batch.test.mjs`, per
   [contracts/dependency-batch-cli.md](contracts/dependency-batch-cli.md).
   - **Cases for each of `select-waiting`, `merge-when-green` and `wait-for-main`**: success (0), failure (1), usage
     (2) and timeout (3).
@@ -775,13 +808,13 @@ are listed.
 
 ### Implementation for User Story 9
 
-- [ ] T075 [US9] Add `selectWaiting()`, using `renovate-dashboard.mjs`, and `waitForMain()`, using `checkSha` push
+- [ ] T076 [US9] Add `selectWaiting()`, using `renovate-dashboard.mjs`, and `waitForMain()`, using `checkSha` push
   and the cancelled-run follow from R7, to `scripts/dependency-batch.mjs`.
-  - **Verify GREEN**: the function cases of the T074 command pass.
-- [ ] T076 [US9] Make the controller import `selectWaiting`, `mergeWhenGreen` and `waitForMain` from
+  - **Verify GREEN**: the function cases of the T075 command pass.
+- [ ] T077 [US9] Make the controller import `selectWaiting`, `mergeWhenGreen` and `waitForMain` from
   `dependency-batch.mjs`, so there is one implementation (FR-034). Remove any duplicates.
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge.test.mjs` → 0 failures.
-- [ ] T077 [US9] Add the CLI to `scripts/dependency-batch.mjs`: argv via `argv-contract.mjs`, the exit codes, the last
+- [ ] T078 [US9] Add the CLI to `scripts/dependency-batch.mjs`: argv via `argv-contract.mjs`, the exit codes, the last
   line, and `--help`.
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-batch.test.mjs` → 0 failures.
 
@@ -798,7 +831,7 @@ state, the cap, the ignored records and the non-bot work. A healthy week stays a
 
 ### Tests for User Story 10
 
-- [ ] T078 [P] [US10] Amend `scripts/__tests__/renovate-health.test.mjs` with `describe('week story')`.
+- [ ] T079 [P] [US10] Amend `scripts/__tests__/renovate-health.test.mjs` with `describe('week story')`.
   - **Cases**:
     - a shared failure is listed first, naming the context;
     - the waiting count with `+k`, `−k` or `=` comes from the prior trusted trailer, or `no previous report`;
@@ -815,7 +848,7 @@ state, the cap, the ignored records and the non-bot work. A healthy week stays a
 
 ### Implementation for User Story 10
 
-- [ ] T079 [US10] Extend `readFacts` and `buildReport` in `scripts/renovate-health.mjs`.
+- [ ] T080 [US10] Extend `readFacts` and `buildReport` in `scripts/renovate-health.mjs`.
   - **New inputs**: the policy, the ledger (via `readRecords` with `accounts.automerge`), `sharedFailures()`, the
     dashboard's waiting count, `dependency-advisories` on the window's `main` sha, and non-bot labels.
   - **Also**: update `--selftest` with one healthy and one finding-rich fixture.
@@ -828,11 +861,11 @@ state, the cap, the ignored records and the non-bot work. A healthy week stays a
 
 ## Phase 13: Polish and cross-cutting concerns
 
-- [ ] T080 Raise the evidence floor from 275 to 325, and name the two new bundle-publishing jobs (`dependency-automerge`
+- [ ] T081 Raise the evidence floor from 275 to 325, and name the two new bundle-publishing jobs (`dependency-automerge`
   and `advisory-check`), in `infrastructure-as-code/forgejo/registry-retention.yaml`.
   - **Verify RED, then GREEN**: `node --test scripts/__tests__/registry-retention.test.mjs` fails, the floor being
     below runs × jobs, if the jobs are listed first. It passes after the floor is raised.
-- [ ] T081 [P] Rewrite the affected sections of `docs/runbooks/renovate.md` (FR-043). Cover:
+- [ ] T082 [P] Rewrite the affected sections of `docs/runbooks/renovate.md` (FR-043). Cover:
   - **What merges itself, and how**: the policy, the controller, the account, and the order with the lock file last.
   - **Pause and stop**: the ledger labels.
   - **The accounts and their jobs**: the `accounts` table.
@@ -847,41 +880,57 @@ state, the cap, the ignored records and the non-bot work. A healthy week stays a
   - **The base-image re-pin section**: it is now a lint failure until the entry is deleted or re-keyed.
   - **The platform paragraph's native-automerge line**.
   - **The MCM #1260 known limit**.
+  - **"The token" section**: add `belay-automerge` and `DEP_AUTOMERGE_TOKEN`, with its scopes. Add the rotation steps,
+    mirroring `RENOVATE_TOKEN`'s and ending with a controller dry run. Add the schedule: every **90 days**, and at once
+    on suspected compromise.
+  - **Line `:64`**: "the scheduled auto-merge fires" becomes the controller merging in order.
   - **Done when**: the T001 hits at `:5-7`, `:20`, `:34`, `:61-68`, `:83`, `:140` and `:279` all state the new
     procedure.
-- [ ] T082 [P] Update `docs/runbooks/ci.md`:
+- [ ] T083 [P] Update `docs/runbooks/ci.md`:
   - the security-heal section (`:224`, `:228`): the controller merges it, with one item per advisory;
   - the evidence floor (`:303`): 325 = 25 × 13;
-  - the secrets table: add `DEP_AUTOMERGE_TOKEN`, with its account, scopes and the one workflow that uses it;
+  - the secrets table: add `DEP_AUTOMERGE_TOKEN`, with its account, scopes, the one workflow that uses it and its
+    90-day rotation. Rewrite the `RENOVATE_TOKEN` row (`:327`): the heal step pushes and opens the PR, but no longer
+    schedules its merge;
   - a new section, "The dependency-automerge workflow".
   - **Done when**: those lines are updated and the new section exists.
-- [ ] T083 [P] Update `docs/runbooks/image-scanning.md:69`: a re-pin that strands an allowlist entry now fails
+- [ ] T084 [P] Update `docs/runbooks/image-scanning.md:69`: a re-pin that strands an allowlist entry now fails
   `scripts:lint` (`check-allowlist-pins.mjs`) until the entry is deleted or re-keyed.
   - **Done when**: the line describes the gate.
-- [ ] T084 [P] Update `docs/porting/repo-foundation-setup.md:693-700` and `:752`: the tracks, the window and the
+- [ ] T085 [P] Update `docs/porting/repo-foundation-setup.md:693-700` and `:752`: the tracks, the window and the
   bot-branch push rule, matching the renovate runbook.
   - **Done when**: no line there states the old tracks or "at most 4, lock files first".
-- [ ] T085 [P] Update `openwiki/invariants/secrets-management.md`'s token table, a canonical page with no `resource`,
-  for `DEP_AUTOMERGE_TOKEN` and `belay-automerge`. Run `node scripts/check-openwiki-okf.mjs`.
-  - **Done when**: the OKF gate passes and the row exists.
-- [ ] T086 Refresh the OpenWiki summaries of the changed docs in this PR (the `wiki-refresh` skill). Run
+- [ ] T086 [P] Update two canonical OpenWiki pages (no `resource`):
+  - `openwiki/invariants/secrets-management.md`:
+    - add a `DEP_AUTOMERGE_TOKEN` row naming `belay-automerge` and its 90-day rotation;
+    - rewrite the `RENOVATE_TOKEN` row (`:25`), dropping "schedule its auto-merge";
+    - add a short **Rotation** section stating the constitution's rule (rotate on a defined schedule, and at once on
+      suspected compromise) and the schedule each token follows. Only `DEP_AUTOMERGE_TOKEN` gets a stated schedule in
+      this feature.
+  - `openwiki/invariants/unenforced-rules.md`: add a register row. The constitution requires every secret to rotate on
+    a defined schedule. BELAY states a schedule only for `DEP_AUTOMERGE_TOKEN`, and nothing enforces any schedule.
+    Name what would close it: a recorded rotation date per token, checked by the weekly report.
+  - Run `node scripts/check-openwiki-okf.mjs` and `node scripts/check-openwiki-governance.mjs`.
+  - **Done when**: both gates pass, and both pages carry the new rows (`/speckit-analyze` finding D1).
+- [ ] T087 Refresh the OpenWiki summaries of the changed docs in this PR (the `wiki-refresh` skill). Run
   `node scripts/wiki-refresh.mjs --stale`, then `--diff` and `--record <page>`. The pages are:
   - `openwiki/runbooks/renovate.md`, `ci.md` and `image-scanning.md`, plus `openwiki/runbooks/index.md`;
   - `openwiki/decisions/adr-0004-…` and `adr-0007-…`;
   - a new `openwiki/decisions/adr-0009-…`, with `openwiki/decisions/index.md`.
   - **Done when**: `node scripts/wiki-refresh.mjs --stale` lists nothing, and `node scripts/check-openwiki-okf.mjs`
     passes.
-- [ ] T087 Add the ADR-0009 line to `AGENTS.md`'s Decisions index, and append "superseded in part by ADR-0009" to the
+- [ ] T088 Add the ADR-0009 line to `AGENTS.md`'s Decisions index, and append "superseded in part by ADR-0009" to the
   ADR-0007 line (`AGENTS.md:65`).
   - **Done when**: both lines are present, and `node scripts/check-openwiki-governance.mjs` passes.
-- [ ] T088 Check `docs/runbooks/backlog.md` for a label taxonomy list. If it lists labels, add the three `automerge/*`
+- [ ] T089 Check `docs/runbooks/backlog.md` for a label taxonomy list. If it lists labels, add the three `automerge/*`
   labels. If not, record "no change: the runbook lists no full taxonomy" here.
   - **Done when**: one of the two is done.
-- [ ] T089 **Close-out re-search**: re-run T001's command for the old identifiers. Every remaining hit in a doc that
+- [ ] T090 **Close-out re-search**: re-run T001's command for the old identifiers. Every remaining hit in a doc that
   states current procedure is fixed, or justified here: `automerge`, `platformAutomerge`, `push to a bot branch`,
-  `lock files first`, `275`, `main carries an advisory it cannot fix`, `Forgejo's auto-merge`, `C1–C11`.
+  `lock files first`, `275`, `main carries an advisory it cannot fix`, `Forgejo's auto-merge`, `C1–C11`,
+  `schedule its auto-merge`, `scheduled auto-merge`.
   - **Done when**: each hit is listed with its disposition.
-- [ ] T090 Run every check CI runs, from the worktree:
+- [ ] T091 Run every check CI runs, from the worktree:
   - `pnpm nx run scripts:lint --output-style=static`
   - `pnpm nx run scripts:test --output-style=static`
   - `pnpm nx run pdlc:lint --output-style=static`
@@ -892,25 +941,39 @@ state, the cap, the ignored records and the non-bot work. A healthy week stays a
 
   Then confirm the changed-lines coverage gate locally where possible: `node scripts/coverage-gate.mjs` as the
   guardrails step runs it.
+
+  Then prove that no PR runs fewer checks (FR-018):
+  - `git diff origin/main -- .forgejo/workflows/guardrails.yml` prints nothing;
+  - `node --test scripts/__tests__/guardrails-workflow.test.mjs` passes with its test file unchanged
+    (`git diff origin/main -- scripts/__tests__/guardrails-workflow.test.mjs` prints nothing).
   - **Done when**: all exit 0 with a SKIP count of 0. Record the test count and the coverage figures here.
-- [ ] T091 **Owner gate (FR-044): stop and ask the maintainer.** Ask them to complete quickstart §0 steps 1–6:
+- [ ] T092 **Owner gate (FR-044): stop and ask the maintainer.** Ask them to complete quickstart §0 steps 1–6:
   - the account;
   - the secret;
   - the ledger issue;
   - the `CI_DIGEST_TOKEN` owner;
   - `setup-labels`.
 
+  Also ask the owner to confirm that `belay-renovate` still has its present restrictions (FR-014): restricted, Write
+  on this repository only, and on no push allowlist. Record the answer here.
+
   Then put `ledgerItem`, `dashboardItem` and `accounts.ciDigest` in the policy, in this PR, and loosen the T019 guard
   to "no placeholder problems".
   - **Done when**: `policyProblems()` returns `[]` on the real file, and the guard passes.
-- [ ] T092 Run quickstart §2: dispatch the controller as a dry run on `main` after merge, with
+- [ ] T093 Run quickstart §2: dispatch the controller as a dry run on `main` after merge, with
   `node scripts/forge-pr.mjs dispatch dependency-automerge.yml --ref main`.
   - **Cutover**: cancel every scheduled native auto-merge on open bot PRs and on `security-heal/sca`
     (`DELETE /pulls/{n}/merge`, with the operator's go-ahead), and close the old umbrella `security-heal` issue.
+    Do this **in the same session as the merge, before the controller's next 30-minute pass**: until then, a PR with an
+    already-scheduled native merge can merge without the stop rule.
+  - **Unmatched PRs**: the dry run's `unmatched:` lines must be empty, or must be explained (for example, the
+    `security` branch pattern). A wrong pattern is fixed in the policy before the first live window.
+  - **Runner cost**: record the `advisory-check` job's duration from the first live bot run, and the resulting daily
+    runner time: four bot runs, plus dispatches, plus 48 controller passes. Update research R17 with the figure.
   - **Story checks**: run quickstart §3.
   - **Done when**: the dry run lists verdicts, no PR still carries a scheduled native merge, and each §3 row's result
     is recorded here.
-- [ ] T093 **Live routine window (FR-045, Done when)**: on the first Wednesday after delivery, run quickstart §4.
+- [ ] T094 **Live routine window (FR-045, Done when)**: on the first Wednesday after delivery, run quickstart §4.
   Record:
   - the routine PR count;
   - the merge order;
@@ -919,13 +982,13 @@ state, the cap, the ignored records and the non-bot work. A healthy week stays a
   - zero hand merges, zero dashboard ticks and zero hand-started bot runs;
   - the 08:30 report.
   - **Done when**: SC-001 to SC-018 are checked in the completion checklist, with evidence links.
-- [ ] T094 Note for the Product Owner, in the PR description: proposal #86 and spec 015 are to be revised to cover
+- [ ] T095 Note for the Product Owner, in the PR description: proposal #86 and spec 015 are to be revised to cover
   only what 026 leaves (research R18).
   - **Done when**: the note is in the PR body.
-- [ ] T095 **Record the test count** (feature 016, FR-040), after the last code commit and immediately before opening
+- [ ] T096 **Record the test count** (feature 016, FR-040), after the last code commit and immediately before opening
   the PR: `node scripts/backlog.mjs record-tests --spec specs/026-dependency-update-parity --point close-out`. Record
   the count, the delta since the merge base, and the exit code here.
-- [ ] T096 **Open the PR** from a real branch (`docs/runbooks/ci.md`):
+- [ ] T097 **Open the PR** from a real branch (`docs/runbooks/ci.md`):
   1. `git push origin HEAD:026-dependency-update-parity`
   2. `node scripts/forge-pr.mjs open --head 026-dependency-update-parity --title "feat(026): dependency update parity" --body-file <file>`
   3. `node scripts/ci-status.mjs watch --pr <n>`, until it exits 0. Exit 3 is "still waiting", not a failure.
@@ -938,42 +1001,42 @@ state, the cap, the ignored records and the non-bot work. A healthy week stays a
 ```text
 Phase 1 (T001–T004)
   └─► Phase 2 Foundational (T005–T015)
-        ├─► US1 (T016–T030) ─┬─► US2 (T031–T035) ─► US3 (T036–T041) ══► MVP checkpoint
+        ├─► US1 (T016–T030) ─┬─► US2 (T031–T036) ─► US3 (T037–T042) ══► MVP checkpoint
         │                    │
-        │                    ├─► US4 (T042–T046)  needs US1's controller
-        │                    ├─► US5 (T047–T054)  needs US1's controller; T052 also feeds US9
-        │                    ├─► US7 (T065–T070)  needs US1's controller; withholding also touches US5's step 6
-        │                    └─► US10 (T078–T079) needs the ledger (T009), US5 (sharedFailures) and US8 (trust)
-        ├─► US6 (T055–T064)  independent of the controller, except that T062 touches security-heal after T029 and T040
-        ├─► US8 (T071–T073)  needs T009 and T051
-        └─► US9 (T074–T077)  needs T024 and T052
-Polish (T080–T096) after all stories; T091 → T092 → T093 in order, and T093 waits for the next Wednesday window.
+        │                    ├─► US4 (T043–T047)  needs US1's controller
+        │                    ├─► US5 (T048–T055)  needs US1's controller; T053 also feeds US9
+        │                    ├─► US7 (T066–T071)  needs US1's controller; withholding also touches US5's step 6
+        │                    └─► US10 (T079–T080) needs the ledger (T009), US5 (sharedFailures) and US8 (trust)
+        ├─► US6 (T056–T065)  independent of the controller, except that T063 touches security-heal after T029 and T041
+        ├─► US8 (T072–T074)  needs T009 and T052
+        └─► US9 (T075–T078)  needs T024 and T053
+Polish (T081–T097) after all stories; T092 → T093 → T094 in order, and T094 waits for the next Wednesday window.
 ```
 
 - **Hard pairing**: T028 (`renovate.json` automerge off) and T025/T026 (the controller) land in the same PR.
-  Post-merge, T092's cutover runs before the next window.
+  Post-merge, T093's cutover runs before the next window.
 - **Same-file chains, never parallel**:
-  - `scripts/dependency-automerge.mjs`: T025 → T034 → T046 → T054 → T069 → T076.
-  - `scripts/security-heal.mjs`: T029 → T040 → T062 → T070.
-  - `scripts/check-renovate-config.mjs`: T011 → T028 → T039 → T045 → T064.
-  - `scripts/renovate-health.mjs`: T073 → T079.
+  - `scripts/dependency-automerge.mjs`: T025 → T034 → T047 → T055 → T070 → T077.
+  - `scripts/security-heal.mjs`: T029 → T041 → T063 → T071.
+  - `scripts/check-renovate-config.mjs`: T011 → T028 → T040 → T046 → T065.
+  - `scripts/renovate-health.mjs`: T074 → T080.
 
 ## Parallel opportunities
 
 - **Phase 2**: the tests T005, T008, T010, T012 and T014 run in parallel. So do their implementations T006, T009,
   T011, T013 and T015, which touch different files.
 - **US1 tests**: T016–T022 run in parallel.
-- **US5**: T047–T049 run in parallel, then the libraries T051–T053.
-- **US6**: the tests T055–T059 run in parallel, and so do T060, T063 and T064.
+- **US5**: T048–T050 run in parallel, then the libraries T052–T054.
+- **US6**: the tests T056–T060 run in parallel, and so do T061, T064 and T065.
 - **US6, US8 and US9 tests** can be written alongside US1 once Phase 2 is done.
-- **Polish docs**: T081–T085 run in parallel.
+- **Polish docs**: T082–T086 run in parallel.
 
 Example: launching the US5 libraries together.
 
 ```text
-Task: "Create scripts/lib/failure-cause.mjs per research R11 (T051)"
-Task: "Create scripts/lib/renovate-dashboard.mjs (T052)"
-Task: "Create scripts/lib/automerge-recovery.mjs per research R12 (T053)"
+Task: "Create scripts/lib/failure-cause.mjs per research R11 (T052)"
+Task: "Create scripts/lib/renovate-dashboard.mjs (T053)"
+Task: "Create scripts/lib/automerge-recovery.mjs per research R12 (T054)"
 ```
 
 ## Implementation strategy
@@ -985,34 +1048,34 @@ Task: "Create scripts/lib/automerge-recovery.mjs per research R12 (T053)"
 3. **P3 (Stories 8–10)**: trust in reports, the helper CLI, and the weekly story.
 4. **One PR is likely** (`openwiki/process/pull-request-batching.md`). Split it only if a failure would be ambiguous,
    and never separate T028 from T025/T026.
-5. **Done means** the live window (T093) has cleared the same day with zero hands. A green dry run is not done.
+5. **Done means** the live window (T094) has cleared the same day with zero hands. A green dry run is not done.
 
 ## Completion checklist
 
 Before marking `026-dependency-update-parity` complete, verify every success criterion in [spec.md](spec.md):
 
-- [ ] **SC-001**: In a normal week, every eligible PR whose checks pass merges with zero Engineer actions (T093).
+- [ ] **SC-001**: In a normal week, every eligible PR whose checks pass merges with zero Engineer actions (T094).
 - [ ] **SC-002**: No major, no PR with a failed or missing required check, no policy-changing PR, and no PR by a
-  non-bot author is ever merged automatically (T016, T017, T036).
+  non-bot author is ever merged automatically (T016, T017, T037).
 - [ ] **SC-003**: Pause and resume are one action each; while paused, zero automatic merges (T031, quickstart §3).
 - [ ] **SC-004**: After a failed `main` run that follows an automatic merge, zero further automatic merges until
   `main` passes (T032).
-- [ ] **SC-005**: At most 5 routine PRs; the lock file merges last, with no rebase caused by it (T042, T043, T093).
+- [ ] **SC-005**: At most 5 routine PRs; the lock file merges last, with no rebase caused by it (T043, T044, T094).
 - [ ] **SC-006**: Zero hand merges, zero hand-ticked dashboard entries, and zero hand-started bot runs in a normal week
-  (T093).
-- [ ] **SC-007**: The repo-wide check result is less than 1 hour old at each window (T056, T093).
-- [ ] **SC-008**: A newly applying advisory is detected within 1 day; an unfixable one has exactly one item (T055,
-  T057).
-- [ ] **SC-009**: An uncapped override fails before merge (T058).
-- [ ] **SC-010**: The checksum-guarded and auto-refreshed tool sets are identical (T059).
-- [ ] **SC-011**: No person's commit on a bot PR is discarded, and such a PR merges when green (T066, T067).
-- [ ] **SC-012**: A wrong-author record changes nothing, and appears, linked, in that week's report (T071, T072).
-- [ ] **SC-013**: A helper that merges nothing, or sees a failed run, exits with failure (T074).
-- [ ] **SC-014**: The report names the shared failure, the waiting count and trend, the merges and the state (T078).
-- [ ] **SC-015**: Renaming an account is one setting, plus one secret where it applies (T036, T038).
+  (T094).
+- [ ] **SC-007**: The repo-wide check result is less than 1 hour old at each window (T057, T094).
+- [ ] **SC-008**: A newly applying advisory is detected within 1 day; an unfixable one has exactly one item (T056,
+  T058).
+- [ ] **SC-009**: An uncapped override fails before merge (T059).
+- [ ] **SC-010**: The checksum-guarded and auto-refreshed tool sets are identical (T060).
+- [ ] **SC-011**: No person's commit on a bot PR is discarded, and such a PR merges when green (T067, T068).
+- [ ] **SC-012**: A wrong-author record changes nothing, and appears, linked, in that week's report (T072, T073).
+- [ ] **SC-013**: A helper that merges nothing, or sees a failed run, exits with failure (T075).
+- [ ] **SC-014**: The report names the shared failure, the waiting count and trend, the merges and the state (T079).
+- [ ] **SC-015**: Renaming an account is one setting, plus one secret where it applies (T037, T039).
 - [ ] **SC-016**: No guard test was deleted. Check with
   `git diff --diff-filter=D --name-only origin/main -- scripts/__tests__/`, which must print nothing.
-- [ ] **SC-017**: 100% of automatic merges have `merged` and `main-run` records (T033, T093).
+- [ ] **SC-017**: 100% of automatic merges have `merged` and `main-run` records (T033, T094).
 - [ ] **SC-018**: No base-image re-pin merges while it strands an allowlist entry (T018, T027).
 - [ ] All test tasks used the TDD checkpoint format, with Verify RED confirmed before implementation.
 - [ ] `pnpm nx run scripts:lint --output-style=static` and `pnpm nx run scripts:test --output-style=static` pass, with

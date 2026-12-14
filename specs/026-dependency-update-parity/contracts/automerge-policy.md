@@ -41,7 +41,9 @@ File: `.forgejo/dependency-automerge-policy.json`. Schema: `scripts/schemas/depe
 }
 ```
 
-The branch names are confirmed against the first live window: Renovate derives them from `groupName`. `ledgerItem`
+The branch names, the `security` entry's `branchPattern` included, are confirmed against the first live window.
+Renovate derives group branches from `groupName`, and vulnerability branches by its own naming. The controller lists
+any bot PR that matches no entry as `unmatched`, so a wrong pattern shows up in the dry run. `ledgerItem`
 and `dashboardItem` are filled in when the owner creates the ledger issue. `0` fails `policyProblems()`, so the
 controller does nothing until it is set.
 

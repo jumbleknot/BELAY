@@ -72,6 +72,12 @@ Baseline: MCM `main` after features 117 (dependency update reliability) and 118 
 
 ## R4. Accounts: named once, in the policy
 
+- **Rotation of the new token** (constitution, Secrets Management: "rotated on a defined schedule"):
+  - `DEP_AUTOMERGE_TOKEN` rotates every **90 days**, and at once on suspected compromise. The steps mirror
+    `RENOVATE_TOKEN`'s and end with a controller dry run.
+  - **Pre-existing gap**: no BELAY token has a stated schedule today. This feature does not fix that for the other
+    tokens; it records the gap in `openwiki/invariants/unenforced-rules.md`, naming what would close it.
+
 - **Decision**: `accounts` in the policy names four roles (FR-012) ([data model](data-model.md#account-settings)):
 
   | Role | Account |
@@ -269,6 +275,15 @@ Baseline: MCM `main` after features 117 (dependency update reliability) and 118 
 
 ## R13. Breakage visible on `main` first
 
+- **What the spec's "repo-wide check" means here**: it is the dependency advisory check (`dependency-advisories`), not a
+  fresh `guardrails` run on `main`.
+  - **Why**: an unchanged `main` passed `guardrails` when it last changed. What can break it without a commit is
+    external drift, and the drift that reddened every bot PR in practice was a newly published advisory (PR #132,
+    2026-12-06; MCM's 48-hour catch-up).
+  - **MCM** made the same choice. A tool or registry becoming unavailable shows up in the advisory job's "unable to
+    check" state, and on the bot run itself.
+  - **Consequence**: FR-024, SC-007 and Story 6 scenario 5 are judged on `dependency-advisories`.
+
 - **Advisory check (FR-022, FR-024)**:
   - A new job `advisory-check` in `renovate.yml` runs `sast-scan.mjs --scope full --only` with the audit scanners the
     SCA configuration enables, then the existing `check-sast-findings.mjs` gate.
@@ -355,6 +370,9 @@ Baseline: MCM `main` after features 117 (dependency update reliability) and 118 
 
 - **Runner cost**: the controller uses Node built-ins only, with no `pnpm install`, and MCM measured 12 to 17 seconds
   a pass. At 48 passes a day on the single `belay` runner, that is about 12 minutes a day.
+  - **Not yet measured**: the `advisory-check` job runs a full SCA scan before each of the four daily bot runs and
+    before every retry dispatch. Its duration is recorded from the first live run (tasks T093), and this section is
+    updated with the daily total.
 - **Retention floor**: the controller job and the `advisory-check` job both publish failure digests. The retention
   floor in `infrastructure-as-code/forgejo/registry-retention.yaml` rises from 25 × 11 = 275 to 25 × 13 = **325**,
   and `docs/runbooks/ci.md` changes with it.
