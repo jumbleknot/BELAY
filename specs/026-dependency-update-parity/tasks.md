@@ -387,7 +387,7 @@ state is visible on the ledger issue.
 
 ### Tests for User Story 2
 
-- [ ] T031 [P] [US2] Test the merging state in `scripts/__tests__/dependency-automerge.test.mjs`, with
+- [X] T031 [P] [US2] Test the merging state in `scripts/__tests__/dependency-automerge.test.mjs`, with
   `describe('merging state')`.
   - **Cases**:
     - `deriveState()` follows the precedence in `data-model.md` Merging state, from `off` through `running`;
@@ -397,7 +397,7 @@ state is visible on the ledger issue.
   - **Scenarios covered**: US2-AC1, US2-AC2, US2-AC5.
   - **Verify RED**: `node --test --test-name-pattern "merging state" scripts/__tests__/dependency-automerge.test.mjs`
     → fails with `deriveState is not a function`.
-- [ ] T032 [P] [US2] Test the stop rule in `scripts/__tests__/dependency-automerge.test.mjs`, with
+- [X] T032 [P] [US2] Test the stop rule in `scripts/__tests__/dependency-automerge.test.mjs`, with
   `describe('stop rule')`.
   - **Cases**:
     - a `merged` record with a failed push run on its merge sha gives a `main-run outcome=failed` record, the label
@@ -410,7 +410,7 @@ state is visible on the ledger issue.
   - **Scenarios covered**: US2-AC3, US2-AC4, US2-AC6, US8-AC6.
   - **Verify RED**: `node --test --test-name-pattern "stop rule" scripts/__tests__/dependency-automerge.test.mjs`
     → fails, because `main-run` handling is a no-op.
-- [ ] T033 [P] [US2] Test the back-fill in `scripts/__tests__/dependency-automerge.test.mjs`, with
+- [X] T033 [P] [US2] Test the back-fill in `scripts/__tests__/dependency-automerge.test.mjs`, with
   `describe('missing record')`.
   - **Cases**:
     - a PR merged by `accounts.automerge` with no `merged` record is back-filled once, idempotently;
@@ -422,18 +422,18 @@ state is visible on the ledger issue.
 
 ### Implementation for User Story 2
 
-- [ ] T034 [US2] Implement `deriveState()`, the `skipped` records, controller step 3 (back-fill) and step 4 (settle
+- [X] T034 [US2] Implement `deriveState()`, the `skipped` records, controller step 3 (back-fill) and step 4 (settle
   `main-run`, set and clear `automerge/stopped`) in `scripts/dependency-automerge.mjs`. Use `checkSha({event:'push'})`
   for `main`, and follow `data-model.md` Merging state.
   - **Prerequisite**: T031–T033 RED.
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge.test.mjs` → 0 failures.
-- [ ] T035 [P] [US2] Test the three new labels in `scripts/__tests__/backlog.test.mjs`. `setup-labels` creates
+- [X] T035 [P] [US2] Test the three new labels in `scripts/__tests__/backlog.test.mjs`. `setup-labels` creates
   `automerge/paused`, `automerge/stopped` and `automerge/non-bot-work`, each once, and a re-run creates nothing new.
   - **Scenarios covered**: US2-AC1 (pause is one label), US2-AC5 (the state is visible), US7-AC1 (the non-bot label
     exists).
   - **Verify RED**: `node --test --test-name-pattern "setup-labels" scripts/__tests__/backlog.test.mjs` → fails; the
     three labels are absent from the taxonomy.
-- [ ] T036 [US2] Add the three labels to the taxonomy that `backlog.mjs setup-labels` creates, in `scripts/backlog.mjs`.
+- [X] T036 [US2] Add the three labels to the taxonomy that `backlog.mjs setup-labels` creates, in `scripts/backlog.mjs`.
   - **Prerequisite**: T035 RED.
   - **Verify GREEN**: the T035 command passes 0 failures, and `node --test scripts/__tests__/backlog.test.mjs` passes in
     full.

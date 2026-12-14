@@ -6,7 +6,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
 import * as am from '../dependency-automerge.mjs';
-import { readRecords } from '../lib/automerge-ledger.mjs';
+import { readRecords, formatRecord, PAUSED, STOPPED } from '../lib/automerge-ledger.mjs';
 
 const sha = (c) => c.repeat(40);
 const MAIN = sha('d');
@@ -91,11 +91,15 @@ function forge({ prs = [], checks = {}, protection = REQUIRED, labels = [], stat
     readPolicy: async () => pol,
     getIssue: async (n) => (n === LEDGER && f.issue ? { number: n, state: f.issue.state, labels: f.issue.labels.map((name) => ({ name })) } : null),
     listComments: async () => f.comments.map((c) => ({ ...c })),
-    postComment: async (_n, body) => { f.calls.post.push(body); f.calls.writes += 1; f.comments.push(comment(body)); },
+    postComment: async (_n, body) => {
+      if (f.failPost?.(body)) throw new Error('POST comments answered 500');
+      f.calls.post.push(body); f.calls.writes += 1; f.comments.push(comment(body));
+    },
     addLabel: async (_n, name) => { f.calls.addLabel.push(name); f.calls.writes += 1; f.issue.labels.push(name); },
     removeLabel: async (_n, name) => { f.calls.removeLabel.push(name); f.calls.writes += 1; f.issue.labels = f.issue.labels.filter((l) => l !== name); },
     mainHead: async () => f.mainHead,
     openPrs: async () => f.prs.filter((p) => p.state === 'open').map((p) => ({ ...p, head: { ...p.head } })),
+    mergedPrs: async () => f.prs.filter((p) => p.merged).map((p) => ({ ...p, head: { ...p.head } })),
     prFiles: async (n) => findPr(n)?.files ?? [],
     prCommits: async (n) => findPr(n)?.commits ?? [{ sha: sha('1'), author: BOT, committer: BOT }],
     addPrLabel: async (n, name) => { f.calls.prLabel.push(['add', n, name]); f.calls.writes += 1; const p = findPr(n); p.labels = [...(p.labels ?? []), { name }]; },
@@ -117,9 +121,9 @@ function forge({ prs = [], checks = {}, protection = REQUIRED, labels = [], stat
       if ((liveHead[n] ?? p.head.sha) !== expectHead) throw new Error(`head is ${liveHead[n]}, not --expect-head ${expectHead}`);
       p.state = 'closed';
       p.merged = true;
-      p.merge_commit_sha = sha('m');
+      p.merge_commit_sha = sha('9');
       p.merged_by = { login: MERGER };
-      return { mergeCommit: sha('m') };
+      return { mergeCommit: sha('9') };
     },
   };
   return f;
@@ -225,7 +229,7 @@ describe('merge decision (US1)', () => {
     assert.equal(merged.length, 1);
     assert.equal(merged[0].pr, '11');
     assert.equal(merged[0].head, sha('a'));
-    assert.equal(merged[0].merge, sha('m'));
+    assert.equal(merged[0].merge, sha('9'));
     assert.equal(merged[0].branch, 'renovate/patch-and-minor');
     assert.equal(merged[0].run, 'https://forge.example/actions/runs/1');
   });
@@ -234,6 +238,183 @@ describe('merge decision (US1)', () => {
     const f = forge({ prs: [pr(11, 'renovate/patch-and-minor', sha('a'), { mergeable: false })], checks: { [sha('a')]: GREEN } });
     await run(f);
     assert.deepEqual(f.calls.merge, []);
+  });
+});
+
+// ── Story 2 (T031–T033): pause, the stop rule, and a record that could not be written ───────────────────────────
+
+const M = sha('9');
+const N = sha('8');
+const mergedRec = (pr = 11, merge = M, head = sha('a')) => formatRecord('merged', { pr, branch: 'renovate/patch-and-minor', head, updates: 'abcdef012345', merge, run: 'https://forge.example/actions/runs/1' });
+const mainRun = (outcome, merge = M) => formatRecord('main-run', { merge, outcome, run: 'https://forge.example/actions/runs/2' });
+const mergedPr = (number, mergeSha, by = MERGER, head = sha('a')) => ({ ...pr(number, 'renovate/patch-and-minor', head), state: 'closed', merged: true, merge_commit_sha: mergeSha, merged_by: { login: by } });
+const MAIN_RED = statuses('failure', 'push', 'Failure');
+const MAIN_PENDING = statuses('pending', 'push');
+const MAIN_CANCELLED = statuses('failure', 'push', 'Has been cancelled');
+const state = (f) => am.deriveState({ issue: f.issue && { state: f.issue.state }, labels: new Set(f.issue?.labels ?? []), records: records(f) });
+
+describe('merging state', () => {
+  test('deriveState follows the precedence off, paused, stopped, waiting, running', () => {
+    const recs = (...bodies) => readRecords(bodies.map((b) => comment(b)), { author: MERGER }).records;
+    const d = (issue, labels, r = []) => am.deriveState({ issue, labels: new Set(labels), records: r });
+    assert.equal(d(null, []), 'off');
+    assert.equal(d({ state: 'closed' }, [PAUSED, STOPPED]), 'off');
+    assert.equal(d({ state: 'open' }, [PAUSED, STOPPED], recs(mergedRec())), 'paused');
+    assert.equal(d({ state: 'open' }, [STOPPED], recs(mergedRec())), 'stopped');
+    assert.equal(d({ state: 'open' }, [], recs(mergedRec())), 'waiting');
+    assert.equal(d({ state: 'open' }, [], recs(mergedRec(), mainRun('passed'))), 'running');
+    assert.equal(d({ state: 'open' }, [], []), 'running');
+  });
+
+  test('US2-AC1: paused means no merge, and the state change is recorded once', async () => {
+    const f = forge({ prs: [pr(11, 'renovate/patch-and-minor', sha('a'))], checks: { [sha('a')]: GREEN }, labels: [PAUSED] });
+    assert.equal(await run(f), 0);
+    await run(f);
+    assert.deepEqual(f.calls.merge, []);
+    const skipped = records(f).filter((r) => r.kind === 'skipped');
+    assert.equal(skipped.length, 1);
+    assert.equal(skipped[0].state, 'paused');
+  });
+
+  test('US2-AC2: removing the label resumes merging at the next pass, and records the change back', async () => {
+    const f = forge({ prs: [pr(11, 'renovate/patch-and-minor', sha('a'))], checks: { [sha('a')]: GREEN }, labels: [PAUSED] });
+    await run(f);
+    f.issue.labels = [];
+    await run(f);
+    assert.deepEqual(f.calls.merge, [{ pr: 11, expectHead: sha('a') }]);
+    assert.deepEqual(records(f).filter((r) => r.kind === 'skipped').map((r) => r.state), ['paused', 'running']);
+  });
+
+  test('paused still applies the stop rule: a failed main run after an automatic merge sets stopped', async () => {
+    const f = forge({ prs: [mergedPr(11, M)], comments: [mergedRec()], checks: { [M]: MAIN_RED }, labels: [PAUSED] });
+    assert.equal(await run(f), 1);
+    assert.deepEqual(f.calls.addLabel, [STOPPED]);
+    assert.equal(records(f).find((r) => r.kind === 'main-run')?.outcome, 'failed');
+  });
+
+  test('US2-AC5: a person\'s hand merge while paused is not touched: no back-fill, no record about it', async () => {
+    const f = forge({ prs: [mergedPr(20, sha('7'), OWNER)], labels: [PAUSED] });
+    await run(f);
+    assert.deepEqual(records(f).map((r) => r.kind), ['skipped']);
+  });
+
+  test('off writes nothing at all, whatever else is true', async () => {
+    const f = forge({ prs: [mergedPr(11, M)], checks: { [M]: MAIN_RED }, state: 'closed' });
+    assert.equal(await run(f), 0);
+    assert.equal(f.calls.writes, 0);
+  });
+});
+
+describe('stop rule', () => {
+  test('US2-AC3: a failed push run on the merge commit records main-run failed, sets stopped, and the pass exits 1', async () => {
+    const f = forge({ prs: [mergedPr(11, M), pr(12, 'renovate/patch-and-minor', sha('b'))], comments: [mergedRec()], checks: { [M]: MAIN_RED, [sha('b')]: GREEN } });
+    assert.equal(await run(f), 1);
+    assert.deepEqual(f.calls.addLabel, [STOPPED]);
+    const mr = records(f).filter((r) => r.kind === 'main-run');
+    assert.equal(mr.length, 1);
+    assert.equal(mr[0].outcome, 'failed');
+    assert.equal(mr[0].merge, M);
+    assert.deepEqual(f.calls.merge, []);
+  });
+
+  test('the next pass does not merge while stopped, and records the stopped state once', async () => {
+    const f = forge({ prs: [mergedPr(11, M), pr(12, 'renovate/patch-and-minor', sha('b'))], comments: [mergedRec()], checks: { [M]: MAIN_RED, [sha('b')]: GREEN }, mainHead: M });
+    await run(f);
+    assert.equal(await run(f), 0);
+    await run(f);
+    assert.deepEqual(f.calls.merge, []);
+    assert.equal(state(f), 'stopped');
+    assert.equal(records(f).filter((r) => r.kind === 'skipped' && r.state === 'stopped').length, 1);
+  });
+
+  test('a later passing run on main clears stopped, and merging resumes', async () => {
+    const f = forge({ prs: [mergedPr(11, M), pr(12, 'renovate/patch-and-minor', sha('b'))], comments: [mergedRec()], checks: { [M]: MAIN_RED, [sha('b')]: GREEN }, mainHead: M });
+    await run(f);
+    f.mainHead = N;
+    f.checks[N] = MAIN_GREEN;
+    assert.equal(await run(f), 0);
+    assert.deepEqual(f.calls.removeLabel, [STOPPED]);
+    assert.deepEqual(f.calls.merge, [{ pr: 12, expectHead: sha('b') }]);
+  });
+
+  test('a pending run on the merge commit means waiting: no merge, no label', async () => {
+    const f = forge({ prs: [mergedPr(11, M), pr(12, 'renovate/patch-and-minor', sha('b'))], comments: [mergedRec()], checks: { [M]: MAIN_PENDING, [sha('b')]: GREEN }, mainHead: M });
+    assert.equal(await run(f), 0);
+    assert.deepEqual(f.calls.merge, []);
+    assert.deepEqual(f.calls.addLabel, []);
+    assert.equal(state(f), 'waiting');
+  });
+
+  test('a passing run on the merge commit records main-run passed and merges the next PR in the same pass', async () => {
+    const f = forge({ prs: [mergedPr(11, M), pr(12, 'renovate/patch-and-minor', sha('b'))], comments: [mergedRec()], checks: { [M]: MAIN_GREEN, [sha('b')]: GREEN } });
+    assert.equal(await run(f), 0);
+    assert.equal(records(f).find((r) => r.kind === 'main-run')?.outcome, 'passed');
+    assert.deepEqual(f.calls.merge, [{ pr: 12, expectHead: sha('b') }]);
+  });
+
+  test('R7: a cancelled run is followed to the newest main commit, which descends from the merge', async () => {
+    const f = forge({ prs: [mergedPr(11, M)], comments: [mergedRec()], checks: { [M]: MAIN_CANCELLED, [N]: MAIN_RED }, mainHead: N });
+    assert.equal(await run(f), 1);
+    const mr = records(f).find((r) => r.kind === 'main-run');
+    assert.equal(mr.merge, M, 'the record is keyed by the merge it judges');
+    assert.equal(mr.outcome, 'failed');
+  });
+
+  test('R7: a cancelled run with main still at the merge commit is waiting, never a pass', async () => {
+    const f = forge({ prs: [mergedPr(11, M), pr(12, 'renovate/patch-and-minor', sha('b'))], comments: [mergedRec()], checks: { [M]: MAIN_CANCELLED, [sha('b')]: GREEN }, mainHead: M });
+    await run(f);
+    assert.deepEqual(f.calls.merge, []);
+    assert.equal(records(f).filter((r) => r.kind === 'main-run').length, 0);
+  });
+
+  test('US8-AC6: a forged main-run outcome=passed from another author leaves the state stopped', async () => {
+    const forged = comment(mainRun('passed'), OWNER);
+    const f = forge({ prs: [mergedPr(11, M), pr(12, 'renovate/patch-and-minor', sha('b'))], comments: [mergedRec(), mainRun('failed'), forged], labels: [STOPPED], checks: { [M]: MAIN_RED, [sha('b')]: GREEN }, mainHead: M });
+    await run(f);
+    assert.equal(state(f), 'stopped');
+    assert.deepEqual(f.calls.merge, []);
+    assert.deepEqual(f.calls.removeLabel, []);
+  });
+
+  test('unreadable branch protection while a merge is unsettled: nothing judged, nothing merged, exit 1', async () => {
+    const f = forge({ prs: [mergedPr(11, M)], comments: [mergedRec()], checks: { [M]: MAIN_GREEN }, protection: 'unreadable' });
+    assert.equal(await run(f), 1);
+    assert.equal(records(f).filter((r) => r.kind === 'main-run').length, 0);
+  });
+});
+
+describe('missing record', () => {
+  test('a PR merged by the merging account with no merged record is back-filled once', async () => {
+    const f = forge({ prs: [mergedPr(11, M)], checks: { [M]: MAIN_GREEN } });
+    await run(f);
+    await run(f);
+    const merged = records(f).filter((r) => r.kind === 'merged');
+    assert.equal(merged.length, 1);
+    assert.equal(merged[0].pr, '11');
+    assert.equal(merged[0].merge, M);
+  });
+
+  test('a failed back-fill posts missing-record, merges nothing, and the pass exits 1', async () => {
+    const f = forge({ prs: [mergedPr(11, M), pr(12, 'renovate/patch-and-minor', sha('b'))], checks: { [M]: MAIN_GREEN, [sha('b')]: GREEN } });
+    f.failPost = (body) => /kind=merged /.test(body);
+    assert.equal(await run(f), 1);
+    assert.deepEqual(f.calls.merge, []);
+    const missing = records(f).filter((r) => r.kind === 'missing-record');
+    assert.equal(missing.length, 1);
+    assert.equal(missing[0].pr, '11');
+  });
+
+  test('the merge itself is never repeated: a back-filled PR is not merged again', async () => {
+    const f = forge({ prs: [mergedPr(11, M)], checks: { [M]: MAIN_GREEN } });
+    await run(f);
+    assert.deepEqual(f.calls.merge, []);
+  });
+
+  test('a dry run says what it would back-fill and writes nothing', async () => {
+    const f = forge({ prs: [mergedPr(11, M)], checks: { [M]: MAIN_GREEN } });
+    await run(f, { dryRun: true });
+    assert.equal(f.calls.writes, 0);
+    assert.ok(f.logs.some((l) => /would record merged/.test(l)), f.logs.join('\n'));
   });
 });
 
@@ -375,11 +556,11 @@ describe('makeControllerIo: the real forge, through a fetch double', () => {
         merged = JSON.parse(opts.body).head_commit_id === sha('a') && JSON.parse(opts.body).delete_branch_after_merge === true;
         return { status: 200, ok: true, text: async () => '' };
       }
-      if (url.endsWith('/pulls/11')) return { status: 200, ok: true, text: async () => JSON.stringify(merged ? { ...open, merged: true, merge_commit_sha: sha('m') } : open) };
+      if (url.endsWith('/pulls/11')) return { status: 200, ok: true, text: async () => JSON.stringify(merged ? { ...open, merged: true, merge_commit_sha: sha('9') } : open) };
       return f.impl(url, opts);
     };
     const x = am.makeControllerIo('tok', { env: ENV, log: () => {}, fetchImpl: impl });
-    assert.deepEqual(await x.merge({ pr: 11, expectHead: sha('a') }), { mergeCommit: sha('m') });
+    assert.deepEqual(await x.merge({ pr: 11, expectHead: sha('a') }), { mergeCommit: sha('9') });
     await assert.rejects(x.merge({ pr: 11, expectHead: sha('e') }), /already merged|expect-head/);
   });
 });

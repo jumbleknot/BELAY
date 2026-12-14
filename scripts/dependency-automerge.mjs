@@ -29,7 +29,7 @@ import { parseOrigin, readOrigin } from './lib/forge-credential.mjs';
 import { parseRequiredGlobs } from './ci-status.mjs';
 import { cmdMerge, forgeClient } from './forge-pr.mjs';
 import * as ledger from './lib/automerge-ledger.mjs';
-import { eligibility, loadPolicy, loadSchema, orderIndex, parseUnifiedDiff, policyProblems, preCheck } from './lib/automerge-policy.mjs';
+import { eligibility, loadPolicy, loadSchema, orderIndex, parseUnifiedDiff, parseUpdateRows, policyProblems, preCheck, updatesHash } from './lib/automerge-policy.mjs';
 import { mergeWhenGreen, verdictFor } from './dependency-batch.mjs';
 
 export const ACCEPTED_FLAGS = ['--apply', '--dry-run', '--selftest'];
@@ -54,10 +54,145 @@ export function resolveCommand(argv) {
 const short = (s) => String(s ?? '').slice(0, 12);
 const isLockFile = (j) => j.v.entry.updateTypes.includes('lockFileMaintenance');
 
-/** Hooks for steps 3–6. Each returns `{stop: true, code}` to end the pass, or nothing to go on. Filled by later stories. */
+// ── merging state (data-model.md "Merging state") ─────────────────────────────────────────────────────
+
+const CONCLUDED = new Set(['passed', 'failed']);
+
+/** The merges whose main run has not concluded yet, oldest first. A `cancelled` outcome is never recorded. */
+const unsettled = (records) => records.filter((r) => r.kind === 'merged' && r.merge && !records.some((m) => m.kind === 'main-run' && m.merge === r.merge && CONCLUDED.has(m.outcome)));
+
+/**
+ * The merging state, by precedence: off, paused, stopped, waiting, running. Labels on the ledger issue carry
+ * paused and stopped; waiting is derived from the trusted records (a merge whose main run has not concluded).
+ */
+export function deriveState({ issue, labels, records }) {
+  if (!issue || issue.state !== 'open') return 'off';
+  if (labels.has(ledger.PAUSED)) return 'paused';
+  if (labels.has(ledger.STOPPED)) return 'stopped';
+  if (unsettled(records).length) return 'waiting';
+  return 'running';
+}
+
+const STATE_REASON = {
+  paused: ['label', `the ledger issue carries ${ledger.PAUSED}; a person removes it to resume`],
+  stopped: ['main-failed', `main failed after an automatic merge (${ledger.STOPPED}); merging resumes when a run on main passes`],
+  waiting: ['main-run-pending', 'the run on main after the last automatic merge has not concluded'],
+  running: ['resumed', 'merging has resumed'],
+};
+
+/** Post one `skipped` record per change of state. Running is recorded only as a change back from another state. */
+async function recordState(ctx, state) {
+  const last = [...ctx.records].reverse().find((r) => r.kind === 'skipped');
+  if (state === 'running' && (!last || last.state === 'running')) return;
+  const [reason, why] = STATE_REASON[state];
+  await ctx.skipped(state, reason, `Automatic merging is ${state}: ${why}.`);
+}
+
+/** Branch protection's required set, read once per pass. Unreadable records one skip and ends the pass (R6). */
+async function requiredGlobsOnce(ctx) {
+  if (ctx.requiredGlobs) return ctx.requiredGlobs;
+  try {
+    ctx.requiredGlobs = await ctx.io.requiredGlobs();
+    return ctx.requiredGlobs;
+  } catch (err) {
+    ctx.log(`branch protection unreadable (${err.message}): nothing judged or merged. The built-in context list is never used for a merge decision.`);
+    await ctx.skipped('running', 'protection-unreadable', `Nothing merged: branch protection could not be read with the merging token (${err.message}).`);
+    return null;
+  }
+}
+
+/** The link to the guardrails push run on `sha`, or this pass's own run when none can be found. */
+async function guardrailsRunUrl(io, sha) {
+  try {
+    const runs = io.commitRuns ? await io.commitRuns(sha) : [];
+    const r = runs.find((x) => x.workflow_id === 'guardrails.yml' && (x.trigger_event ?? x.event) === 'push');
+    if (r?.html_url) return r.html_url;
+  } catch {
+    // a missing link never blocks a verdict
+  }
+  return io.runUrl ?? 'local';
+}
+
+/**
+ * Steps 3–6. Each returns `{stop: true, code}` to end the pass, or nothing to go on. Recovery and non-bot work are
+ * filled by later stories.
+ */
 export const STEPS = {
-  async backfill() {},
-  async settleMainRun() {},
+  /**
+   * Step 3 (FR-032, research R5): a PR the merging account merged with no `merged` record gets one, idempotently by
+   * (pr, head). If the back-fill fails, a `missing-record` is attempted and the pass merges nothing (exit 1). The merge
+   * itself is never repeated: the forge refuses a second merge, and the ledger's (pr, head) key is checked first.
+   */
+  async backfill(ctx) {
+    const { io, records, policy, log } = ctx;
+    if (!io.mergedPrs) return undefined;
+    const mine = (await io.mergedPrs()).filter((p) => p.merged && p.merged_by?.login === policy.accounts.automerge && p.merge_commit_sha);
+    for (const p of mine) {
+      if (ledger.hasRecord(records, 'merged', { pr: p.number, head: p.head?.sha })) continue;
+      const fields = { pr: p.number, branch: p.head?.ref ?? 'unknown', head: p.head?.sha, updates: updatesHash(parseUpdateRows(p.body) ?? []), merge: p.merge_commit_sha, run: io.runUrl ?? 'local' };
+      try {
+        await ctx.record('merged', fields, `Back-filled: #${p.number} was merged by ${policy.accounts.automerge} at ${short(p.merge_commit_sha)}, and its record had not been written.`);
+        log(`#${p.number}: back-filled its merged record`);
+      } catch (err) {
+        log(`#${p.number}: the merged record could not be back-filled (${err.message}); merging halts`);
+        try {
+          await ctx.record('missing-record', { pr: p.number, merge: p.merge_commit_sha });
+        } catch (err2) {
+          log(`the missing-record record could not be written either (${err2.message})`);
+        }
+        return { stop: true, code: 1 };
+      }
+    }
+    return undefined;
+  },
+
+  /**
+   * Step 4 (FR-008, FR-009, research R7): judge main's guardrails push run on each unsettled merge commit. Passed or
+   * failed is recorded as `main-run`; failed sets automerge/stopped and ends the pass (exit 1); pending waits. A
+   * cancelled run (a later push to main cancels it) is judged on main's current head, which descends from the merge.
+   * While stopped, a passing run on main's head clears the label.
+   */
+  async settleMainRun(ctx) {
+    const { io, records, labels, log } = ctx;
+    const todo = unsettled(records);
+    if (!todo.length && !labels.has(ledger.STOPPED)) return undefined;
+    const globs = await requiredGlobsOnce(ctx);
+    if (!globs) return { stop: true, code: 1 };
+    for (const m of todo) {
+      let judged = m.merge;
+      let v = await verdictFor(m.merge, 'push', globs, io);
+      if (v.code === 3 && v.cancelled.length) {
+        const head = await io.mainHead();
+        if (head && head !== m.merge) {
+          judged = head;
+          v = await verdictFor(head, 'push', globs, io);
+          log(`the run on ${short(m.merge)} was cancelled; judging main's head ${short(head)}, which descends from it`);
+        }
+      }
+      if (v.code === 3) {
+        log(`#${m.pr}: the run on main after its merge (${short(judged)}) has not concluded — waiting`);
+        return undefined;
+      }
+      const outcome = v.code === 0 ? 'passed' : 'failed';
+      await ctx.record('main-run', { merge: m.merge, outcome, run: await guardrailsRunUrl(io, judged) },
+        `The run on main after the automatic merge of #${m.pr} (${short(m.merge)}${judged !== m.merge ? `, judged on ${short(judged)}` : ''}) ${outcome}.`);
+      if (outcome === 'failed') {
+        if (!labels.has(ledger.STOPPED)) await ctx.label('add', ledger.STOPPED);
+        log(`main FAILED after the automatic merge of #${m.pr}: ${v.blocking.map((c) => c.context).join(', ')}. Set ${ledger.STOPPED}; no merge until a run on main passes.`);
+        return { stop: true, code: 1 };
+      }
+    }
+    if (labels.has(ledger.STOPPED)) {
+      const head = await io.mainHead();
+      const v = await verdictFor(head, 'push', globs, io);
+      if (v.code === 0) {
+        await ctx.label('remove', ledger.STOPPED);
+        log(`a run on main passed since (${short(head)}): cleared ${ledger.STOPPED}`);
+      }
+    }
+    return undefined;
+  },
+
   async reconcileNonBotWork() {},
   async recover() {},
 };
@@ -158,11 +293,22 @@ export async function pass({ dryRun = true } = {}, io) {
     },
   };
 
-  // 3–6. Later stories.
-  for (const step of [STEPS.backfill, STEPS.settleMainRun, STEPS.reconcileNonBotWork, STEPS.recover]) {
+  // 3. Back-fill, and 4. settle main's run and apply the stop rule: in every state but off.
+  for (const step of [STEPS.backfill, STEPS.settleMainRun]) {
     const r = await step(ctx);
     if (r?.stop) return r.code;
   }
+  const state = deriveState({ issue, labels, records });
+  await recordState(ctx, state);
+  log(`state: ${state}`);
+
+  // 5. Non-bot work labels: in every state but off. 6. Recovery: not while paused.
+  const nb = await STEPS.reconcileNonBotWork(ctx);
+  if (nb?.stop) return nb.code;
+  if (state === 'paused') return 0;
+  const rc = await STEPS.recover(ctx, state);
+  if (rc?.stop) return rc.code;
+  if (state !== 'running') return 0;
 
   // 7. Merge at most one.
   const { eligible } = await judge(policy, io, log);
@@ -170,14 +316,8 @@ export async function pass({ dryRun = true } = {}, io) {
     log('nothing eligible to merge this pass');
     return 0;
   }
-  let requiredGlobs;
-  try {
-    requiredGlobs = await io.requiredGlobs();
-  } catch (err) {
-    log(`branch protection unreadable (${err.message}): nothing merged. The built-in context list is never used for a merge decision.`);
-    await ctx.skipped('running', 'protection-unreadable', `Nothing merged: branch protection could not be read with the merging token (${err.message}).`);
-    return 1;
-  }
+  const requiredGlobs = await requiredGlobsOnce(ctx);
+  if (!requiredGlobs) return 1;
   for (const j of eligible) j.verdict = await verdictFor(j.p.head.sha, 'pull_request', requiredGlobs, io);
   const othersBusy = eligible.some((j) => !isLockFile(j) && (j.verdict.code === 0 || j.verdict.code === 3));
   for (const j of eligible) {
