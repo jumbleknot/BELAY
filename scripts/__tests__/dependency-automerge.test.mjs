@@ -36,7 +36,7 @@ function policy() {
     allowedPaths: ['package.json', 'pnpm-lock.yaml', '**/package.json', '**/pnpm-lock.yaml'],
     pinOnlyPaths: ['.forgejo/workflows/*.yml'],
     deletionOnlyPaths: ['security/images/allowlist.yaml'],
-    neverAutomerge: ['.forgejo/dependency-automerge-policy.json', 'scripts/schemas/**', 'renovate.json', '.forgejo/workflows/dependency-automerge.yml', 'scripts/dependency-automerge.mjs', 'scripts/lib/**', 'security/**'],
+    neverAutomerge: ['.forgejo/dependency-automerge-policy.json', 'scripts/schemas/**', 'renovate.json', 'scripts/dependency-automerge.mjs', 'scripts/lib/**', 'security/**'],
     neverPackages: ['github/spec-kit'],
   };
 }

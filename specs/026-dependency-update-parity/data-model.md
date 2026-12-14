@@ -31,6 +31,9 @@ in full in [contracts/](contracts/).
 - **Validation**: done by `policyProblems()`. Any problem means the controller exits 1 and merges nothing.
   - `order` names exactly the `eligible` ids, each once, and `lock-file-maintenance` is last.
   - The policy file, its schema, the controller, `renovate.json` and `scripts/lib/**` are in `neverAutomerge`.
+  - The controller's workflow, `.forgejo/workflows/dependency-automerge.yml`, is covered by `pinOnlyPaths` or
+    `neverAutomerge`. The delivered policy uses `pinOnlyPaths`, so the pin group can bump its action pins and any
+    other edit to it needs a person (owner's decision at the P1 checkpoint).
   - The account rules below hold.
   - Every glob compiles.
   - `updateTypes` is drawn from `patch`, `minor`, `digest`, `pinDigest`, `pin` and `lockFileMaintenance`, and never

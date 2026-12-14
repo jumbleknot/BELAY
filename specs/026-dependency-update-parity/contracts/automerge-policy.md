@@ -36,7 +36,7 @@ File: `.forgejo/dependency-automerge-policy.json`. Schema: `scripts/schemas/depe
   "allowedPaths": ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "**/package.json", "**/pnpm-lock.yaml", ".devcontainer/toolchain.Dockerfile", ".specify/init-options.json"],
   "pinOnlyPaths": [".forgejo/workflows/*.yml", "scripts/install-trivy.mjs", "scripts/install-pwsh.mjs", "scripts/sast-scan.mjs", "scripts/sast-prepare.mjs", ".devcontainer/*.Dockerfile"],
   "deletionOnlyPaths": ["security/images/allowlist.yaml"],
-  "neverAutomerge": [".forgejo/dependency-automerge-policy.json", "scripts/schemas/**", "renovate.json", ".forgejo/workflows/dependency-automerge.yml", "scripts/dependency-automerge.mjs", "scripts/dependency-batch.mjs", "scripts/ci-status.mjs", "scripts/forge-pr.mjs", "scripts/ci-failure-digest.mjs", "scripts/check-renovate-config.mjs", "scripts/security-heal.mjs", "scripts/lib/**", "security/**"],
+  "neverAutomerge": [".forgejo/dependency-automerge-policy.json", "scripts/schemas/**", "renovate.json", "scripts/dependency-automerge.mjs", "scripts/dependency-batch.mjs", "scripts/ci-status.mjs", "scripts/forge-pr.mjs", "scripts/ci-failure-digest.mjs", "scripts/check-renovate-config.mjs", "scripts/security-heal.mjs", "scripts/lib/**", "security/**"],
   "neverPackages": ["github/spec-kit"]
 }
 ```
@@ -78,6 +78,8 @@ controller does nothing until it is set.
   - the schema and `policyProblems()` are clean;
   - the account inequalities hold;
   - the self-exclusions are present;
+  - the controller's workflow is covered by `pinOnlyPaths` and is not in `neverAutomerge`, so action-pin PRs that
+    touch it stay eligible while any non-pin edit to it is refused;
   - `majors` is `"never"`;
   - `order` ends with `lock-file-maintenance`.
 - **The same guard** fails if any `renovate.json` rule sets `automerge: true`, which replaces the old C1 boundary

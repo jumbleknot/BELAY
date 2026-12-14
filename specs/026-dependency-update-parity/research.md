@@ -40,7 +40,10 @@ Baseline: MCM `main` after features 117 (dependency update reliability) and 118 
 - **Policy-changing PRs (FR-004)**:
   - Any PR touching a `neverAutomerge` path is ineligible: the policy, the schema, the controller and its libraries,
     `renovate.json`, `ci-status.mjs`, `forge-pr.mjs`, `ci-failure-digest.mjs`, `check-renovate-config.mjs`,
-    `scripts/lib/**`, the automerge workflow, and `security/**` (except the one deletion R9 allows).
+    `scripts/lib/**`, and `security/**` (except the one deletion R9 allows).
+  - The automerge workflow is pin-only instead: it carries action pins (checkout, setup-node), and in
+    `neverAutomerge` it would make nearly every pin-group PR ineligible. Pin-only still refuses any non-pin line, so
+    only a detector-recognised pin bump to it can merge. Changed during implementation, with the owner's agreement.
   - A file outside `allowedPaths` is also ineligible.
 - **BELAY-specific difficulty: pin lines inside guarded files.** Pins live in workflows and in scripts:
   - action SHAs and `node-version` sit in every workflow, including the controller's own;

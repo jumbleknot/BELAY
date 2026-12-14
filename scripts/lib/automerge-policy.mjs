@@ -27,10 +27,16 @@ export const SELF_EXCLUSIONS = Object.freeze([
   POLICY_PATH,
   SCHEMA_PATH,
   'renovate.json',
-  '.forgejo/workflows/dependency-automerge.yml',
   'scripts/dependency-automerge.mjs',
   'scripts/lib/automerge-policy.mjs',
 ]);
+
+/**
+ * The controller's own workflow carries action pins, so the pin-group must be able to bump them. It is covered by
+ * `pinOnlyPaths` (only detector pin lines may change) or by `neverAutomerge`; the delivered policy uses pin-only
+ * (owner's decision at the P1 checkpoint, research R2).
+ */
+export const PIN_ONLY_SELF_EXCLUSIONS = Object.freeze(['.forgejo/workflows/dependency-automerge.yml']);
 
 /** Pairs of account roles that must name different accounts (data-model.md "Account settings"). */
 const DISTINCT_ACCOUNTS = Object.freeze([
@@ -182,6 +188,11 @@ export function policyProblems(policy, schema = loadSchema()) {
   const unguarded = SELF_EXCLUSIONS.filter((path) => !never.some((g) => globMatch(String(g), path)));
   if (unguarded.length) {
     problems.push(`neverAutomerge must cover ${unguarded.join(', ')}: a PR that changes the policy or its enforcer needs a person (FR-004)`);
+  }
+  const pinOnly = policy.pinOnlyPaths ?? [];
+  const uncovered = PIN_ONLY_SELF_EXCLUSIONS.filter((path) => ![...never, ...pinOnly].some((g) => globMatch(String(g), path)));
+  if (uncovered.length) {
+    problems.push(`${uncovered.join(', ')} must be covered by neverAutomerge or pinOnlyPaths: only a pin bump to the controller's workflow may merge (FR-004)`);
   }
   return problems;
 }

@@ -490,6 +490,10 @@ trusted, with no other edit. The preflight fails on a wrong identity.
     gap here.
   - **Verify GREEN**: `node --test scripts/__tests__/automerge-policy.test.mjs` → 0 failures.
 
+> **Note (P1 checkpoint, owner's decision)**: `.forgejo/workflows/dependency-automerge.yml` moved from `neverAutomerge`
+> to `pinOnlyPaths` (via `PIN_ONLY_SELF_EXCLUSIONS`), so action-pin PRs that touch it stay eligible. The extra
+> `unmatched` reason (a bot branch no entry covers) stays.
+
 **Checkpoint (P1 complete)**: Stories 1–3 pass together. This is the MVP: safe automatic merging under a written
 policy. It may ship before P2/P3 only if the PR batching rule allows, and `renovate.json` (T028) and the controller
 (T025, T026) must land together.

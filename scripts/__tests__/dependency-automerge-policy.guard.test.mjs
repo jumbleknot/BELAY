@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { loadPolicy, loadSchema, validateAgainstSchema, policyProblems, globMatch, SELF_EXCLUSIONS, LAST_IN_ORDER } from '../lib/automerge-policy.mjs';
+import { loadPolicy, loadSchema, validateAgainstSchema, policyProblems, globMatch, SELF_EXCLUSIONS, PIN_ONLY_SELF_EXCLUSIONS, LAST_IN_ORDER } from '../lib/automerge-policy.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const policy = loadPolicy({ root: ROOT });
@@ -51,6 +51,13 @@ test('US3-AC5: the account inequalities hold', () => {
 test('US1-AC4: the self-exclusions are in neverAutomerge', () => {
   for (const path of SELF_EXCLUSIONS) {
     assert.ok(policy.neverAutomerge.some((g) => globMatch(g, path)), `${path} is not covered by neverAutomerge`);
+  }
+});
+
+test('the controller workflow is pin-only, never in neverAutomerge, so the pin-group can bump its action pins', () => {
+  for (const path of PIN_ONLY_SELF_EXCLUSIONS) {
+    assert.ok(!policy.neverAutomerge.some((g) => globMatch(g, path)), `${path} is in neverAutomerge: every action-pin PR would be refused`);
+    assert.ok(policy.pinOnlyPaths.some((g) => globMatch(g, path)), `${path} is not covered by pinOnlyPaths: a non-pin edit could merge`);
   }
 });
 
