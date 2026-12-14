@@ -562,7 +562,7 @@ break is reported. The live window count is checked in T094.
 > - `renovate` (its pin is in `scripts/check-renovate-config.mjs`, never-automerge) is excluded from the pin group, and
 >   C12 fails any never-automerge-file pin that resolves to an eligible group.
 > - Lock-file maintenance is `prPriority: -1`, below Renovate's default 0.
-> - The C8 row of the 011 contract gets its amendment note with T060.
+> - The C8 row of the 011 contract carries its amendment note (T060, done).
 
 **Checkpoint**: the US4 tests pass. Grouping counts are confirmed live in T094.
 
@@ -664,7 +664,7 @@ overrides fail, and checksum coverage matches. In this feature the spec's "repo-
 
 ### Tests for User Story 6
 
-- [ ] T056 [P] [US6] Test `scripts/__tests__/dependency-advisory-check.test.mjs`. It injects the scan and the
+- [X] T056 [P] [US6] Test `scripts/__tests__/dependency-advisory-check.test.mjs`. It injects the scan and the
   status-poster.
   - **Cases**:
     - findings give the status `failure` and `verdict=fail findings=n`;
@@ -675,7 +675,7 @@ overrides fail, and checksum coverage matches. In this feature the spec's "repo-
   - **Fields**: `data-model.md` Advisory check result (`state`).
   - **Scenarios covered**: US6-AC1, US6-AC6, edge case "advisory source unreachable".
   - **Verify RED**: `node --test scripts/__tests__/dependency-advisory-check.test.mjs` → `ERR_MODULE_NOT_FOUND`.
-- [ ] T057 [P] [US6] Amend `scripts/__tests__/renovate-workflow.guard.test.mjs`. It asserts:
+- [X] T057 [P] [US6] Amend `scripts/__tests__/renovate-workflow.guard.test.mjs`. It asserts:
   - the job `advisory-check` exists on the `belay` runner;
   - the `renovate` job has `needs: advisory-check` and `if: ${{ !cancelled() }}`;
   - the status is posted with `GITHUB_TOKEN`;
@@ -685,7 +685,7 @@ overrides fail, and checksum coverage matches. In this feature the spec's "repo-
   - **Scenarios covered**: US6-AC5, US6-AC6.
   - **Verify RED**: `node --test scripts/__tests__/renovate-workflow.guard.test.mjs` → fails, because there is no
     `advisory-check` job.
-- [ ] T058 [P] [US6] Amend `scripts/__tests__/security-heal.test.mjs`.
+- [X] T058 [P] [US6] Amend `scripts/__tests__/security-heal.test.mjs`.
   - **Cases**:
     - two unfixable advisories give two backlog items, each titled with its advisory id;
     - a later day with the same advisory creates nothing new;
@@ -695,7 +695,7 @@ overrides fail, and checksum coverage matches. In this feature the spec's "repo-
   - **Scenarios covered**: US6-AC2, US6-AC3, US6-AC4.
   - **Verify RED**: `node --test --test-name-pattern "advisory item|unable to check" scripts/__tests__/security-heal.test.mjs`
     → fails.
-- [ ] T059 [P] [US6] Amend `scripts/__tests__/check-override-consistency.test.mjs`.
+- [X] T059 [P] [US6] Amend `scripts/__tests__/check-override-consistency.test.mjs`.
   - **Cases**:
     - an uncapped value fails, naming the override, unless it is in `override-cap-exemptions.yaml` with a valid
       reason;
@@ -706,7 +706,7 @@ overrides fail, and checksum coverage matches. In this feature the spec's "repo-
   - **Scenarios covered**: US6-AC7, US6-AC8.
   - **Verify RED**: `node --test scripts/__tests__/check-override-consistency.test.mjs` → fails on the exemption
     cases.
-- [ ] T060 [P] [US6] Amend the C8 tests in `scripts/__tests__/check-renovate-config.test.mjs`.
+- [X] T060 [P] [US6] Amend the C8 tests in `scripts/__tests__/check-renovate-config.test.mjs`.
   - **Cases**:
     - a `*_SHA256` constant in a fixture script with no `CHECKSUM_PAIRS` entry fails, naming the tool;
     - a pair whose constant is missing fails;
@@ -718,25 +718,25 @@ overrides fail, and checksum coverage matches. In this feature the spec's "repo-
 
 ### Implementation for User Story 6
 
-- [ ] T061 [P] [US6] Create `scripts/dependency-advisory-check.mjs`. It runs `sast-scan.mjs --scope full --only` with
+- [X] T061 [P] [US6] Create `scripts/dependency-advisory-check.mjs`. It runs `sast-scan.mjs --scope full --only` with
   the SCA audit scanners the SAST config enables, then `check-sast-findings.mjs`, and posts `dependency-advisories`.
   The status takes only the values in `data-model.md` Advisory check result.`state` (`success`, `failure`, `error`).
   - **Verify GREEN**: the T056 command passes.
-- [ ] T062 [US6] Add the `advisory-check` job to `.forgejo/workflows/renovate.yml`, and `needs`/`if` to the `renovate`
+- [X] T062 [US6] Add the `advisory-check` job to `.forgejo/workflows/renovate.yml`, and `needs`/`if` to the `renovate`
   job, per [contracts/workflows.md](contracts/workflows.md). Update the header comment.
   - **Verify GREEN**: `node --test scripts/__tests__/renovate-workflow.guard.test.mjs
     scripts/__tests__/workflow-deps-installed.guard.test.mjs` → 0 failures.
-- [ ] T063 [US6] Change `reportHuman` in `scripts/security-heal.mjs` to file one backlog item per advisory id. Search
+- [X] T063 [US6] Change `reportHuman` in `scripts/security-heal.mjs` to file one backlog item per advisory id. Search
   the open items for the id; otherwise create the item through `backlog.mjs`'s create function, labelled `type/bug`
   and `priority/p1`, as `data-model.md` Per-advisory backlog item defines (title carries the id, dedupe among open
   items). Also make the verdict read `unable to check` when the scan throws. Remove `ISSUE_TITLE`.
   - **Verify GREEN**: `node --test scripts/__tests__/security-heal.test.mjs` → 0 failures.
-- [ ] T064 [P] [US6] Make an uncapped override a failure in `scripts/check-override-consistency.mjs`, honouring
+- [X] T064 [P] [US6] Make an uncapped override a failure in `scripts/check-override-consistency.mjs`, honouring
   exemptions. Each exemption is validated against `data-model.md` Override cap exemption.`key`, `.reason` (at least 20
   characters), `.reviewed` (YYYY-MM-DD) and `.owner`. Create `security/dependencies/override-cap-exemptions.yaml`, empty,
   with a header explaining each field.
   - **Verify GREEN**: the T059 command passes. `node scripts/check-override-consistency.mjs` exits 0.
-- [ ] T065 [P] [US6] Add the parity check to C8 in `scripts/check-renovate-config.mjs`.
+- [X] T065 [P] [US6] Add the parity check to C8 in `scripts/check-renovate-config.mjs`.
   - **Verify GREEN**: the T060 command passes. `node scripts/check-renovate-config.mjs` exits 0.
 
 **Checkpoint**: the US6 tests pass.

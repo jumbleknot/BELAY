@@ -227,7 +227,13 @@ function goodWorkflow() {
     ] } },
   };
 }
-const good = (over = {}) => ({ config: goodConfig(), workflow: goodWorkflow(), root: tree({ 'pnpm-lock.yaml': '' }), exclusions: [], policy: fixturePolicy(), ...over });
+// The four checksum-guarded tools' constants, so C8's parity half (feature 026, FR-026) finds each pair's sha256.
+const PAIR_TREE = {
+  'scripts/install-trivy.mjs': ['export const TRIVY_PIN = Object.freeze({', "  version: '0.76.2',", `  sha256: '${SHA64}',`, '});'].join('\n'),
+  'scripts/sast-prepare.mjs': [`export const RUSTUP_INIT_SHA256 = '${SHA64}';`, `export const CARGO_AUDIT_SHA256 = '${SHA64}';`].join('\n'),
+  'scripts/install-pwsh.mjs': ['export const PWSH_PIN = Object.freeze({', "  version: '7.6.5',", `  sha256: '${SHA64}',`, '});'].join('\n'),
+};
+const good = (over = {}) => ({ config: goodConfig(), workflow: goodWorkflow(), root: tree({ 'pnpm-lock.yaml': '', ...PAIR_TREE }), exclusions: [], policy: fixturePolicy(), ...over });
 const rulesOf = (v, id) => v.filter((x) => x.rule === id);
 const run = (id, mutate) => { const ctx = good(); mutate?.(ctx); return rulesOf(checkRules({ ...ctx, only: [id] }), id); };
 
@@ -448,6 +454,37 @@ test('C8 fails a command other than the refresh script', () => {
 test('C8 fails a command the workflow does not allow', () => {
   assert.equal(run('C8', (c) => { c.config.packageRules.push(...pairRules()); c.workflow.jobs.renovate.steps[1].env.RENOVATE_ALLOWED_COMMANDS = '["^node scripts/refresh-pin-checksum\\\\.mjs trivy$"]'; }).length, 3,
     'one violation for each pair the workflow does not allow: rustup-init, cargo-audit and pwsh');
+});
+
+// Feature 026 (T060, FR-026, US6-AC9): the checksum guard and the automatic refresh cover the same tools. Every
+// sha256 constant in the tree has a CHECKSUM_PAIRS entry, and every entry's constant is in the tree.
+test('C8 fails a sha256 constant that no CHECKSUM_PAIRS entry refreshes, naming the tool', () => {
+  const v = run('C8', (c) => {
+    c.config.packageRules.push(...pairRules());
+    c.root = tree({ 'pnpm-lock.yaml': '', ...PAIR_TREE, 'scripts/install-gitleaks.mjs': `export const GITLEAKS_SHA256 = '${SHA64}';` });
+  });
+  assert.equal(v.length, 1, JSON.stringify(v));
+  assert.match(v[0].detail, /gitleaks/, 'the violation names the tool');
+  assert.match(v[0].file, /^scripts\/install-gitleaks\.mjs:1$/);
+});
+test('C8 fails a frozen pin object whose sha256 field no pair refreshes', () => {
+  const v = run('C8', (c) => {
+    c.config.packageRules.push(...pairRules());
+    c.root = tree({ 'pnpm-lock.yaml': '', ...PAIR_TREE, 'scripts/install-grype.mjs': ['export const GRYPE_PIN = Object.freeze({', "  version: '1.0.0',", `  sha256: '${SHA64}',`, '});'].join('\n') });
+  });
+  assert.ok(v.some((x) => /grype/.test(x.detail)), JSON.stringify(v));
+});
+test('C8 fails a CHECKSUM_PAIRS entry whose constant is missing from its file, naming the tool', () => {
+  const v = run('C8', (c) => {
+    c.config.packageRules.push(...pairRules());
+    c.root = tree({ 'pnpm-lock.yaml': '', ...PAIR_TREE, 'scripts/sast-prepare.mjs': `export const RUSTUP_INIT_SHA256 = '${SHA64}';` });
+  });
+  assert.equal(v.length, 1, JSON.stringify(v));
+  assert.match(v[0].detail, /cargo-audit/);
+  assert.match(v[0].detail, /CARGO_AUDIT_SHA256/);
+});
+test('C8 passes the real tree: the guarded and the refreshed tool sets are identical', () => {
+  assert.deepEqual(rulesOf(checkRules({ ...loadTree(), only: ['C8'] }), 'C8'), []);
 });
 
 // ── C1, C7: automerge, holds and approvals ──────────────────────────────────────────────────────

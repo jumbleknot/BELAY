@@ -36,7 +36,7 @@ A push to a branch with an open PR runs once, through the `pull_request` event. 
      - `check-openwiki-okf.mjs`: the `openwiki/` bundle's front matter, links and `index.md` files, and V17, which fails a derived page whose source changed after its recorded `resource-sha256`. Fix with `node scripts/wiki-refresh.mjs --stale`, then `--diff` and `--record <page>`.
      - `check-no-inline-secrets.mjs`: no tracked compose file holds a literal credential, a password-bearing URL or an inline `${VAR:-default}` for a secret-shaped key. Use a pure `${VAR}` or a `*_FILE` secret file.
      - `check-no-argv-secrets.mjs`: no Maestro command line passes an environment argument (`--env` or `-e`) whose name contains KEY, PASSWORD, SECRET or TOKEN, because `ps` would expose its value. Pass secrets through Maestro's `MAESTRO_`-prefixed environment instead.
-     - `check-override-consistency.mjs`: every keyed `pnpm-workspace.yaml` override (`pkg@<X: '>=X <N'`) has its key bound equal to its value floor, and its cap does not widen past the declared major. Raise both halves together.
+     - `check-override-consistency.mjs`: every keyed `pnpm-workspace.yaml` override (`pkg@<X: '>=X <N'`) has its key bound equal to its value floor, and its cap does not widen past the declared major. Raise both halves together. Every override, keyed or plain, needs an upper bound (feature 026): one that cannot be capped is listed in `security/dependencies/override-cap-exemptions.yaml` with a reason, a reviewed date and an owner, and a stale exemption fails.
      - `check-resource-naming.mjs`: compose volumes are `<context>-<role>-<engine>-data` (or `-logs` / `-snapshots`), networks end `-network` and are listed in the gate's `APPROVED_NETWORKS`, no name carries a compose-project underscore, and `container_name` equals the service key. A context is a project directory under `backend/`, `frontend/`, `agents/` or `mcp-servers/`, or an entry in the gate's `INFRASTRUCTURE_CONTEXTS`. Vendor bundles, retired keys and approved networks are lists in the gate. The approved-networks list is enforced even while empty, so the first named network fails until a one-line edit approves it; a network with no `name:` needs no entry.
 
      The last four guard surfaces BELAY does not have yet: compose files, Maestro and overrides. Each prints how many files or entries it examined, so a scan of nothing shows as 0, not as a silent pass.
@@ -300,10 +300,10 @@ registry. It is not a merge check.
   - `belay-devcontainer`: the newest 4, or anything younger than 21 days, plus every digest under
     `protect:`.
   - `belay-ci-failures`: failure bundles, plus a durations-only version for every green job (feature 008).
-    At least 275 versions and 45 days, the floor `ci-status durations` needs. The
-    floor is 25 runs × 11 bundle-publishing jobs (guardrails, sast, devcontainer-image,
-    registry-retention, image-scan, renovate, renovate-health, branch-reaper, feature-merged, pdlc-release,
-    security-heal), so a new job that publishes a bundle makes the config fail until the number is raised.
+    At least 325 versions and 45 days, the floor `ci-status durations` needs. The
+    floor is 25 runs × 13 bundle-publishing jobs (guardrails, sast, devcontainer-image,
+    registry-retention, image-scan, renovate, advisory-check, renovate-health, branch-reaper, feature-merged,
+    pdlc-release, security-heal, dependency-automerge), so a new job that publishes a bundle makes the config fail until the number is raised.
   - A package the file does not list (another repository's, under the same owner) is reported and
     never deleted.
 - **Deleting takes two keys.** `--apply` reaches the script only on a dispatch with `apply: true`, and

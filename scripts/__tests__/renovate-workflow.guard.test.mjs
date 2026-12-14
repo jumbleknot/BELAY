@@ -120,3 +120,55 @@ test('freshness: the health-report watchdog runs before the verdict, always(), a
   assert.equal(steps()[w].env.GITHUB_TOKEN, '${{ github.token }}');
   assert.match(steps()[v].run, /--health-freshness health-freshness\.txt/);
 });
+
+// ── Feature 026 (T057, research R13, contracts/workflows.md): the advisory check runs before every bot run ────────
+import { REQUIRED_CONTEXT_GLOBS } from '../ci-status.mjs';
+
+const advisoryJob = () => wf().jobs['advisory-check'];
+
+test('the advisory-check job exists on the belay runner, never belay-host', () => {
+  assert.ok(advisoryJob(), 'renovate.yml has no advisory-check job');
+  assert.equal(advisoryJob()['runs-on'], 'belay');
+});
+
+test('the renovate job needs advisory-check, and runs anyway unless the run was cancelled (FR-024)', () => {
+  assert.deepEqual([].concat(job().needs ?? []), ['advisory-check']);
+  assert.equal(job().if, '${{ !cancelled() }}');
+});
+
+test('the advisory status is posted with the run token, never CI_DIGEST_TOKEN (MCM run 9280: a 403)', () => {
+  const step = advisoryJob().steps.find((s) => /dependency-advisory-check\.mjs/.test(s.run ?? ''));
+  assert.ok(step, 'no step runs dependency-advisory-check.mjs');
+  assert.equal(step.env?.GITHUB_TOKEN, '${{ github.token }}');
+  assert.doesNotMatch(JSON.stringify(step), /CI_DIGEST_TOKEN/, 'the status step carries the run token only');
+});
+
+test('the advisory job publishes a failure digest, the one step that carries CI_DIGEST_TOKEN', () => {
+  const steps = advisoryJob().steps;
+  const digest = steps.find((s) => /ci-failure-digest\.mjs/.test(s.run ?? ''));
+  assert.ok(digest, 'check-ci-digest-coverage.mjs requires a failure-digest step in every job');
+  assert.equal(digest.if, 'always()');
+  assert.equal(digest['continue-on-error'], true);
+  assert.equal(steps.at(-1), digest, 'the digest step is last');
+  assert.deepEqual(steps.filter((s) => /CI_DIGEST_TOKEN/.test(JSON.stringify(s))), [digest]);
+});
+
+test('the advisory scan runs as the step advisory-check, the name the failure-cause signature matches', () => {
+  const step = advisoryJob().steps.find((s) => /dependency-advisory-check\.mjs/.test(s.run ?? ''));
+  assert.match(step.run, /ci-log-step\.sh advisory-check node scripts\/dependency-advisory-check\.mjs/);
+});
+
+test('the advisory job installs dependencies before the check (it imports sast-scan.mjs, which imports yaml)', () => {
+  const runs = advisoryJob().steps.map((s) => s.run ?? '');
+  const install = runs.findIndex((r) => /pnpm install --frozen-lockfile/.test(r));
+  const check = runs.findIndex((r) => /dependency-advisory-check\.mjs/.test(r));
+  assert.ok(install !== -1 && install < check, 'pnpm install must come before the check');
+});
+
+test('dependency-advisories is never a required context (data-model.md Advisory check result)', () => {
+  const globRe = (g) => new RegExp(`^${g.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`);
+  for (const g of REQUIRED_CONTEXT_GLOBS) assert.doesNotMatch('dependency-advisories', globRe(g), g);
+  const documented = readFileSync(join(ROOT, 'docs', 'runbooks', 'ci.md'), 'utf8').match(/`[a-z-]+ \/ [a-z-]+ \(pull_request\)`/g) ?? [];
+  assert.ok(documented.length > 0, 'the runbook names the required contexts');
+  for (const c of documented) assert.notEqual(c.slice(1, -1), 'dependency-advisories');
+});

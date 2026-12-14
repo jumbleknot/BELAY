@@ -488,7 +488,7 @@ the script. Where the source has no test file, write one. Every gate follows one
 | `scripts/check-toolchain-consistency.mjs` | One Node major across every pin, each at or above `engines.node`; every Node-running workflow job pins Node with `setup-node`; pnpm named only by root `packageManager`; `nx`, `@nx/*` and `@playwright/test` exact |
 | `scripts/check-no-inline-secrets.mjs` | No literal credential, password-bearing URL or inline `${VAR:-default}` in a compose file |
 | `scripts/check-no-argv-secrets.mjs` | No secret-named `--env`/`-e` argument on a Maestro command line |
-| `scripts/check-override-consistency.mjs` | Each keyed `pnpm-workspace.yaml` override has its key bound equal to its value floor, and its cap does not widen past the declared major |
+| `scripts/check-override-consistency.mjs` | Each keyed `pnpm-workspace.yaml` override has its key bound equal to its value floor, and its cap does not widen past the declared major; every override has an upper bound or a reviewed exemption |
 | `scripts/check-resource-naming.mjs` | Compose volume, network and container names follow `<context>-<role>-<engine>`, `container_name` equals the service key, and every named network is in `APPROVED_NETWORKS`. A context is a project directory under `backend/`, `frontend/`, `agents/` or `mcp-servers/` |
 | `scripts/check-openwiki-okf.mjs` | The `openwiki/` bundle: front matter, links, an `index.md` per directory, no orphans, and **V17**: a derived page's `resource-sha256` matches its source |
 | `scripts/check-openwiki-governance.mjs` | `AGENTS.md` is an index within its size budget, `CLAUDE.md` is only the shim, and every concept is derived or listed in `protected.yaml` |

@@ -77,9 +77,9 @@
       "datasourceTemplate": "crate"
     },
     {
-      "description": "uv: the dev-container image and the guardrails SAST job install the same pinned release (group 'uv').",
+      "description": "uv: the dev-container image, the guardrails SAST job and the renovate advisory check install the same pinned release (group 'uv').",
       "customType": "regex",
-      "managerFilePatterns": ["/^\\.devcontainer\\/toolchain\\.Dockerfile$/", "/^\\.forgejo\\/workflows\\/guardrails\\.yml$/"],
+      "managerFilePatterns": ["/^\\.devcontainer\\/toolchain\\.Dockerfile$/", "/^\\.forgejo\\/workflows\\/guardrails\\.yml$/", "/^\\.forgejo\\/workflows\\/renovate\\.yml$/"],
       "matchStrings": ["astral\\.sh/uv/(?<currentValue>\\d+\\.\\d+\\.\\d+)/install\\.sh"],
       "depNameTemplate": "astral-sh/uv",
       "datasourceTemplate": "github-releases"

@@ -23,7 +23,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { parse } from 'yaml';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -78,9 +79,10 @@ test('(c2) a compound vulnerable range compares only its exclusive upper bound',
 });
 
 test('(d) legitimate plain pins are out of scope, not violations', () => {
-  // A guard that fails on correct input is worse than no guard. These have no key half at all.
+  // A guard that fails on correct input is worse than no guard. These have no key half at all. Since
+  // feature 026 each still needs an upper bound (FR-025), so postcss carries one.
   const { status, out } = runAgainst(
-    ['  react-dom: 19.2.3', "  postcss: '>=8.5.18'", "  '@scope/plain-pin': ^56.0.5"].join('\n'),
+    ['  react-dom: 19.2.3', "  postcss: '>=8.5.18 <9'", "  '@scope/plain-pin': ^56.0.5"].join('\n'),
   );
   assert.equal(status, 0, `plain pins carry no vulnerable-range key and must pass\n${out}`);
   assert.match(out, /examined 0 keyed override/, `plain pins are not counted as keyed floors\n${out}`);
@@ -200,16 +202,18 @@ test('(cap) a cap tighter than the major passes', () => {
   assert.equal(status, 0, `a cap below the next major admits no other major\n${out}`);
 });
 
-test("(cap) a plain pin is out of the cap rule's scope too", () => {
-  const { status, out } = runAgainst(['  react-dom: 19.2.3', "  postcss: '>=8.5.18'"].join('\n'));
+test("(cap) a bounded plain pin is out of the cap rule's scope too", () => {
+  const { status, out } = runAgainst(['  react-dom: 19.2.3', "  '@scope/plain-pin': '^56.0.5'"].join('\n'));
   assert.equal(status, 0, `plain pins have no key major to cap against\n${out}`);
 });
 
-test('(cap) an UNCAPPED keyed floor is out of scope but NAMED, not silently passed', () => {
+test('(cap) an UNCAPPED keyed floor FAILS, naming the override (feature 026, FR-025)', () => {
+  // The premise changed with feature 026: an uncapped value used to be named on the pass line. It now
+  // fails the gate unless override-cap-exemptions.yaml carries a reviewed reason for it.
   const { status, out } = runAgainst("  form-data@<4.0.6: '>=4.0.6'");
-  assert.equal(status, 0, `an uncapped floor is outside the cap rule and must not fail it\n${out}`);
-  assert.match(out, /uncapped/i, 'the pass line must report the uncapped floor');
-  assert.ok(out.includes('form-data@<4.0.6'), `the pass line must NAME the uncapped floor\n${out}`);
+  assert.equal(status, 1, `an uncapped floor admits every major and must fail\n${out}`);
+  assert.match(out, /override-uncapped: /, 'the finding names the uncapped rule');
+  assert.ok(out.includes('form-data@<4.0.6'), `the failure must NAME the uncapped override\n${out}`);
 });
 
 for (const value of ['>=6.27.0 <=8.0.0', '>=6.27.0 <7 || >=8.0.0']) {
@@ -219,3 +223,105 @@ for (const value of ['>=6.27.0 <=8.0.0', '>=6.27.0 <7 || >=8.0.0']) {
     assert.match(out, /undici/);
   });
 }
+
+// ── Upper bounds and their exemptions (feature 026, FR-025, US6-AC7/AC8) ──────────────────────────
+//
+// Every override needs an upper bound: a keyed floor's `<` cap, or a plain pin that is exact or
+// caret/tilde-bounded. An override that genuinely cannot be capped is listed in
+// security/dependencies/override-cap-exemptions.yaml with a key, a reason of at least 20 characters, a
+// reviewed date and an owner. An exemption that no longer matches an uncapped override is stale and fails.
+
+const EXEMPTIONS = 'security/dependencies/override-cap-exemptions.yaml';
+
+/** Run the gate against a throwaway root holding the overrides and, when given, an exemptions file. */
+function runWithExemptions(overridesYaml, exemptionsYaml) {
+  const root = mkdtempSync(join(tmpdir(), 'overrides-'));
+  try {
+    writeFileSync(join(root, 'pnpm-workspace.yaml'), `packages:\n  - 'packages/*'\n\noverrides:\n${overridesYaml}\n`);
+    if (exemptionsYaml !== undefined) {
+      mkdirSync(join(root, 'security', 'dependencies'), { recursive: true });
+      writeFileSync(join(root, EXEMPTIONS), exemptionsYaml);
+    }
+    return run('--dir', root);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+const exemption = ({ key = 'form-data@<4.0.6', reason = 'form-data 5 drops the API our only consumer calls; capped when it moves.', reviewed = '2026-12-14', owner = 'maintainer' } = {}) =>
+  `- key: '${key}'\n  reason: '${reason}'\n  reviewed: '${reviewed}'\n  owner: '${owner}'\n`;
+
+test('(bound) an uncapped plain override fails, naming it', () => {
+  const { status, out } = runAgainst("  postcss: '>=8.5.18'");
+  assert.equal(status, 1, out);
+  assert.match(out, /override-uncapped: postcss/, out);
+});
+
+for (const value of ['*', 'latest', '>8.0.0', '>=8.0.0 || 7.1.0']) {
+  test(`(bound) a plain override '${value}' with no upper bound fails`, () => {
+    const { status, out } = runAgainst(`  postcss: '${value}'`);
+    assert.equal(status, 1, out);
+    assert.match(out, /override-uncapped: postcss/, out);
+  });
+}
+
+for (const value of ['4.6.7', '^56.0.5', '~1.2.3', '>=8.5.18 <9']) {
+  test(`(bound) an exact or bounded plain override '${value}' passes`, () => {
+    const { status, out } = runAgainst(`  '@anthropic-ai/mcpb>zod': '${value}'`);
+    assert.equal(status, 0, out);
+  });
+}
+
+test('(bound) an uncapped override with a valid exemption passes, and the pass line names it as exempt', () => {
+  const { status, out } = runWithExemptions("  form-data@<4.0.6: '>=4.0.6'", exemption());
+  assert.equal(status, 0, out);
+  assert.match(out, /1 exempt/, out);
+  assert.ok(out.includes('form-data@<4.0.6'), out);
+});
+
+for (const [label, fields, pattern] of [
+  ['a reason under 20 characters', { reason: 'too short' }, /reason/],
+  ['a reviewed date not in YYYY-MM-DD', { reviewed: '14/12/2026' }, /reviewed/],
+  ['a reviewed date that is not a real day', { reviewed: '2026-02-30' }, /reviewed/],
+  ['an empty owner', { owner: '' }, /owner/],
+]) {
+  test(`(bound) an exemption with ${label} is refused, and does not exempt`, () => {
+    const { status, out } = runWithExemptions("  form-data@<4.0.6: '>=4.0.6'", exemption(fields));
+    assert.equal(status, 1, out);
+    assert.match(out, /override-exemption: /, out);
+    assert.match(out, pattern, out);
+    assert.match(out, /override-uncapped: form-data/, 'an invalid exemption exempts nothing');
+  });
+}
+
+test('(bound) a stale exemption (its key matches no override) fails', () => {
+  const { status, out } = runWithExemptions("  tmp@<0.2.6: '>=0.2.6 <1'", exemption({ key: 'gone@<1.0.0' }));
+  assert.equal(status, 1, out);
+  assert.match(out, /override-exemption: gone@<1\.0\.0: stale/, out);
+});
+
+test('(bound) an exemption for an override that now has a cap is stale too', () => {
+  const { status, out } = runWithExemptions("  form-data@<4.0.6: '>=4.0.6 <5'", exemption());
+  assert.equal(status, 1, out);
+  assert.match(out, /override-exemption: form-data@<4\.0\.6: stale/, out);
+});
+
+test('(bound) an exemptions file that is not a list of entries exits 2', () => {
+  const { status, out } = runWithExemptions("  tmp@<0.2.6: '>=0.2.6 <1'", 'key: nope\n');
+  assert.equal(status, 2, out);
+  assert.match(out, /override-cap-exemptions\.yaml/, out);
+});
+
+test('(bound) an empty exemptions file is no exemptions', () => {
+  const { status, out } = runWithExemptions("  tmp@<0.2.6: '>=0.2.6 <1'", '# none\n');
+  assert.equal(status, 0, out);
+});
+
+test('(bound) the three real overrides are bounded, and the real exemptions file is empty', () => {
+  const { status, out } = run();
+  assert.equal(status, 0, out);
+  assert.match(out, /examined 2 keyed override/, out);
+  assert.match(out, /0 exempt/, out);
+  const real = readFileSync(resolve(HERE, '..', '..', EXEMPTIONS), 'utf8');
+  assert.equal(parse(real) ?? null, null, 'the exemptions file ships with no entries');
+});

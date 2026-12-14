@@ -27,7 +27,7 @@
 //   SECURITY_HEAL_TOKEN  the dependency bot's token (Actions secret RENOVATE_TOKEN, ADR-0007): pushes
 //                        the branch and opens the PR. A PAT, so the PR's CI runs. It asks for no merge:
 //                        the controller merges (feature 026).
-//   CI_DIGEST_TOKEN      write:issue: the "needs a human" issue.
+//   CI_DIGEST_TOKEN      write:issue: one backlog item per advisory it cannot fix (feature 026).
 //   GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_NUMBER (set by Actions).
 //
 // Exit codes: 0 main is clean, or a fix PR is open · 1 an advisory needs a human, or a step failed ·
@@ -45,6 +45,7 @@ import { applyAllowlist, compareVersions, suggestOverrideFloor } from './check-d
 import { loadAllowlist } from './check-sast-findings.mjs';
 import { inclusiveLowerBound, parseOverrideKey } from './check-override-consistency.mjs';
 import { pnpmAdvisoryId, pnpmFindingLocation } from './sast-scan.mjs';
+import { resolveNames } from './backlog.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const NATIVE = resolve(REPO_ROOT, 'security/sast/reports/pnpm-audit-native.json');
@@ -52,7 +53,10 @@ const ALLOWLIST = resolve(REPO_ROOT, 'security/sast/allowlist.yaml');
 const WORKSPACE_YAML = 'pnpm-workspace.yaml';
 const ROOT_LOCK = 'pnpm-lock.yaml';
 export const HEAL_BRANCH = 'security-heal/sca';
-export const ISSUE_TITLE = 'security-heal: main carries an advisory it cannot fix';
+/** One backlog item per advisory the heal cannot fix (feature 026, FR-023): the title carries the advisory id. */
+export const advisoryItemTitle = (id) => `security-heal: ${id} has no automatic fix`;
+/** The labels each per-advisory item carries (data-model.md Per-advisory backlog item). */
+const ADVISORY_LABELS = ['type/bug', 'priority/p1'];
 /** The account that pushes and commits the heal: `accounts.securityHeal` in the merging policy (feature 026, US3-AC3). */
 const healAccount = () => loadPolicy().accounts.securityHeal;
 /** The trailer that ends the PR body: the controller's footer for the security-heal entry (feature 026). */
@@ -197,7 +201,14 @@ export async function heal(deps) {
   const today = (deps.now ?? new Date()).toISOString().slice(0, 10);
   const audit = () => openAdvisories(deps.scan(), deps.allowlist, today);
 
-  const found = audit();
+  let found;
+  try {
+    found = audit();
+  } catch (e) {
+    // Feature 026: a scan that could not run checked nothing, so it is neither clean nor a finding.
+    error(`${TAG} ✗ the scan failed: ${e.message}`);
+    return { code: 1, verdict: `${TAG} ❌ unable to check: ${String(e.message).split('\n')[0].slice(0, 160)}` };
+  }
   if (!found.length) {
     if (apply) await deps.closeStale?.();
     return { code: 0, verdict: `${TAG} ✅ main is clean: no un-allowlisted advisory` };
@@ -263,7 +274,7 @@ function scan() {
   return JSON.parse(readFileSync(NATIVE, 'utf8'));
 }
 
-/** The forge, as the bot (writes) and as the digest token (the issue). Never prints a token. */
+/** The forge, as the bot (writes) and as the digest token (the per-advisory items). Never prints a token. */
 export function forge(env, doFetch = fetch) {
   const base = `${env.GITHUB_SERVER_URL}/api/v1/repos/${env.GITHUB_REPOSITORY}`;
   const call = async (method, path, body, token) => {
@@ -287,10 +298,9 @@ export function forge(env, doFetch = fetch) {
       .find((p) => p.head?.ref === HEAL_BRANCH) ?? null,
     createPr: (title, body) => must('POST', '/pulls', { base: 'main', head: HEAL_BRANCH, title, body }, bot),
     updatePr: (n, patch) => must('PATCH', `/pulls/${n}`, patch, bot),
-    findIssue: async () => (await listAll(`/issues?state=open&type=issues&q=${encodeURIComponent('security-heal')}`, { fetch: doFetch, token: issues, base }))
-      .find((i) => i.title === ISSUE_TITLE) ?? null,
-    createIssue: (body) => must('POST', '/issues', { title: ISSUE_TITLE, body }, issues),
-    comment: (n, body) => must('POST', `/issues/${n}/comments`, { body }, issues),
+    openIssues: () => listAll(`/issues?state=open&type=issues&q=${encodeURIComponent('security-heal')}`, { fetch: doFetch, token: issues, base }),
+    labels: () => listAll('/labels', { fetch: doFetch, token: issues, base }),
+    createIssue: (title, body, labels) => must('POST', '/issues', { title, body, labels }, issues),
   };
 }
 
@@ -319,18 +329,34 @@ export async function publish({ title, body }, { env = process.env, api = forge(
   return { pr };
 }
 
+/** Whether an open item's title names `id` as a whole token (so GHSA-…-abc is not GHSA-…-abcd). */
+const namesAdvisory = (title, id) => new RegExp(`(^|[^A-Za-z0-9-])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^A-Za-z0-9-]|$)`).test(String(title ?? ''));
+
+/**
+ * One backlog item per advisory id the heal could not fix (feature 026, FR-023; data-model.md Per-advisory backlog
+ * item), labelled type/bug and priority/p1 (resolved through backlog.mjs's label resolution, which refuses an unknown
+ * label). Deduplicated by the id among open items: a later day's finding for an open item creates and comments nothing.
+ */
 export async function reportHuman(rows, { env = process.env, api = forge(env), log = console.log } = {}) {
-  if (!env.CI_DIGEST_TOKEN) throw new Error('CI_DIGEST_TOKEN is not set: the needs-a-human issue cannot be posted');
+  if (!env.CI_DIGEST_TOKEN) throw new Error('CI_DIGEST_TOKEN is not set: the per-advisory backlog items cannot be filed');
   const run = env.GITHUB_RUN_NUMBER ? `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_NUMBER}` : '';
-  const body = [
-    `The scheduled \`security-heal\` run could not fix ${rows.length} advisory finding(s) on \`main\`:`, '',
-    ...rows.map((r) => `- \`${r.location}\` ${r.id} (${r.severity}; vulnerable ${r.range}${r.patched ? `; fixed ${r.patched}` : ''}): ${r.reason}`),
-    '', 'Upgrade the parent that pins it, or record an operator-approved allowlist entry (docs/runbooks/sast.md).',
-    run && `Run: ${run}`,
-  ].filter((l) => l !== '').join('\n');
-  const existing = await api.findIssue();
-  if (existing) { await api.comment(existing.number, body); log(`${TAG} commented on #${existing.number}`); }
-  else { const i = await api.createIssue(body); log(`${TAG} opened #${i.number}`); }
+  const byId = new Map();
+  for (const r of rows) byId.set(r.id, [...(byId.get(r.id) ?? []), r]);
+  const open = await api.openIssues();
+  let labelIds;
+  for (const [id, found] of byId) {
+    const existing = open.find((i) => namesAdvisory(i.title, id));
+    if (existing) { log(`${TAG} ${id}: item #${existing.number} is already open`); continue; }
+    labelIds ??= resolveNames(ADVISORY_LABELS, await api.labels(), 'label').map((l) => l.id);
+    const body = [
+      `The scheduled \`security-heal\` run could not fix the advisory ${id} on \`main\`:`, '',
+      ...found.map((r) => `- \`${r.location}\` (${r.severity}; vulnerable ${r.range}${r.patched ? `; fixed ${r.patched}` : ''}): ${r.reason}`),
+      '', 'Upgrade the parent that pins it, or record an operator-approved allowlist entry (docs/runbooks/sast.md). Close this item when main no longer carries it.',
+      run && `Run: ${run}`,
+    ].filter((l) => l !== '').join('\n');
+    const item = await api.createIssue(advisoryItemTitle(id), body, labelIds);
+    log(`${TAG} ${id}: opened item #${item.number}`);
+  }
 }
 
 /** An open heal PR on a clean main was overtaken (main got the fix another way): close it. */

@@ -22,7 +22,7 @@
 // Exit codes: 0 pass · 1 a violation, a failed run or a broken selftest · 2 bad arguments or unreadable input.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -570,8 +570,10 @@ const RULES = {
     return v;
   },
 
-  // C8 — each version-and-checksum pair moves together, through an allowed post-upgrade task (FR-009).
-  C8({ config, workflow }) {
+  // C8 — each version-and-checksum pair moves together, through an allowed post-upgrade task (FR-009). And the two
+  // tool sets are one (feature 026, FR-026): every sha256 constant in the tree is a CHECKSUM_PAIRS entry, so the bot
+  // refreshes it, and every entry's constant is in its file, so the refresh guards something.
+  C8({ config, workflow, root }) {
     const v = [];
     const allowed = allowedCommands(workflow);
     const isRefresh = (c) => /^node scripts\/refresh-pin-checksum\.mjs [a-z-]+$/.test(c);
@@ -583,6 +585,17 @@ const RULES = {
       const rule = rules(config).find((r) => JSON.stringify(r.postUpgradeTasks?.commands) === JSON.stringify([cmd]) && (r.postUpgradeTasks?.fileFilters ?? []).includes(pair.file));
       if (!rule) { v.push({ file: 'renovate.json', detail: `the ${pair.pin} pair has no post-upgrade task "${cmd}" with fileFilters ["${pair.file}"]` }); continue; }
       if (!allowed.some((re) => re.test(cmd))) v.push({ file: '.forgejo/workflows/renovate.yml', detail: `"${cmd}" (the ${pair.pin} pair) is not allowed by RENOVATE_ALLOWED_COMMANDS` });
+    }
+    const sums = detectPins(root).filter((p) => p.checksumOf);
+    for (const p of sums) {
+      if (!CHECKSUM_PAIRS.some((c) => c.shaName === p.name && c.file === p.file)) {
+        v.push({ file: `${p.file}:${p.line}`, detail: `${p.name} guards ${p.checksumOf} with a sha256, but no CHECKSUM_PAIRS entry (scripts/refresh-pin-checksum.mjs) refreshes it: a version bump would leave the checksum behind` });
+      }
+    }
+    for (const pair of CHECKSUM_PAIRS) {
+      if (!sums.some((p) => p.name === pair.shaName && p.file === pair.file)) {
+        v.push({ file: pair.file, detail: `the ${pair.pin} pair refreshes ${pair.shaName}, but ${pair.file} has no such sha256 constant: the refresh guards nothing` });
+      }
     }
     return v;
   },
@@ -783,6 +796,15 @@ function selftestFixture() {
   const put = (p, t) => { mkdirSync(dirname(join(root, p)), { recursive: true }); writeFileSync(join(root, p), t); };
   put('pnpm-lock.yaml', '');
   put('scripts/tool.mjs', "export const SEMGREP_PIN = '1.185.0';\n");
+  // The checksum-guarded tools' constants, so C8's parity half has each pair's sha256 to find (feature 026).
+  for (const pair of CHECKSUM_PAIRS) {
+    const sha = 'b'.repeat(64);
+    const text = pair.shaName.includes('.')
+      ? `export const ${pair.shaName.split('.')[0]} = Object.freeze({\n  sha256: '${sha}',\n});\n`
+      : `export const ${pair.shaName} = '${sha}';\n`;
+    const path = join(root, pair.file);
+    put(pair.file, (existsSync(path) ? readFileSync(path, 'utf8') : '') + text);
+  }
   put('openwiki/x.md', '---\nresource: docs/runbooks/x.md\n---\n');
   const config = {
     timezone: 'UTC', schedule: [window], prHourlyLimit: 5, prConcurrentLimit: 6, osvVulnerabilityAlerts: true,
@@ -820,7 +842,10 @@ function selftestFixture() {
     allowedPaths: ['pnpm-lock.yaml'], pinOnlyPaths: ['.forgejo/workflows/*.yml'], deletionOnlyPaths: [],
     neverAutomerge: ['renovate.json', 'scripts/check-renovate-config.mjs', 'scripts/lib/**'], neverPackages: ['github/spec-kit'],
   };
-  return { config, workflow, root, exclusions: [], policy };
+  // The pair constants carry no version here, so they are excluded rather than managed: C6 then judges the rest.
+  const exclusions = CHECKSUM_PAIRS.map((pair) => ({ file: pair.file, match: 'sha256|SHA256', reason: 'a selftest fixture constant for C8 parity', addedBy: 'selftest' }))
+    .filter((e, i, all) => all.findIndex((x) => x.file === e.file) === i);
+  return { config, workflow, root, exclusions, policy };
 }
 
 const labelled = (label, fn) => Object.assign(fn, { label });
@@ -851,7 +876,11 @@ const BREAKS = {
     (c) => { c.config.packageRules = c.config.packageRules.filter((r) => JSON.stringify(r.matchUpdateTypes) !== '["major"]'); },
     labelled('neverPackages-approval', (c) => { delete c.config.packageRules[ruleOf(c, (r) => r.groupName === 'spec kit')].dependencyDashboardApproval; }),
   ],
-  C8: (c) => { c.config.packageRules = c.config.packageRules.filter((r) => !r.postUpgradeTasks); },
+  C8: [
+    (c) => { c.config.packageRules = c.config.packageRules.filter((r) => !r.postUpgradeTasks); },
+    labelled('guarded-not-refreshed', (c) => { writeFileSync(join(c.root, 'scripts/install-extra.mjs'), `export const EXTRA_SHA256 = '${'b'.repeat(64)}';\n`); }),
+    labelled('refreshed-not-guarded', (c) => { rmSync(join(c.root, CHECKSUM_PAIRS[0].file)); }),
+  ],
   C9: (c) => { c.config.dependencyDashboard.labels = ['renovate']; },
   C10: [
     (c) => { c.config.packageRules = c.config.packageRules.filter((r) => r.groupName !== 'nx'); },
