@@ -2,13 +2,13 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": [
     "BELAY's dependency bot (feature 011, ADR-0004, ADR-0007, ADR-0009). CI judges every PR. No rule here sets automerge: the dependency auto-merge controller (scripts/dependency-automerge.mjs) is the only automatic merger, under the written policy .forgejo/dependency-automerge-policy.json (feature 026). rebaseWhen behind-base-branch keeps bot PRs mergeable under main's up-to-date rule.",
-    "scripts/check-renovate-config.mjs holds this file to contracts C1-C11 (specs/011-renovate-dependency-bot/contracts/renovate-config.md).",
+    "scripts/check-renovate-config.mjs holds this file to contracts C1-C12 (specs/011-renovate-dependency-bot/contracts/renovate-config.md).",
     "Rule ORDER in packageRules is load-bearing: a later rule overrides an earlier one. Read docs/runbooks/renovate.md before editing."
   ],
   "extends": ["config:recommended", "docker:pinDigests", ":semanticCommits"],
   "timezone": "UTC",
   "schedule": ["* 5-6 * * 3"],
-  "prHourlyLimit": 4,
+  "prHourlyLimit": 5,
   "prConcurrentLimit": 6,
   "labels": ["dependencies"],
   "rebaseWhen": "behind-base-branch",
@@ -127,18 +127,28 @@
       "minimumReleaseAge": "3 days"
     },
     {
-      "description": "Slot order: lock files first. Set here, because inside the lockFileMaintenance block prPriority is ignored (research R3).",
+      "description": "Slot order (feature 026, research R8): prPriority follows the policy's order (.forgejo/dependency-automerge-policy.json), so the window creates PRs in the order the controller merges them, and lock-file maintenance is lowest, below Renovate's default 0. Set here, because inside the lockFileMaintenance block prPriority is ignored (research R3).",
       "matchUpdateTypes": ["lockFileMaintenance"],
-      "prPriority": 5
+      "prPriority": -1
     },
     {
-      "description": "Base images second.",
-      "matchDatasources": ["docker"],
-      "groupName": "docker base images",
-      "prPriority": 3
+      "description": "The pin group (policy entry pin-group): every action update and every custom tool pin, version or digest, except majors and the lockstep members, which keep their own groups. renovate is left out: its pin lives in scripts/check-renovate-config.mjs, which the policy never merges automatically, so it would make every pin-group PR ineligible (C12). Group rules sit before every hold and approval, so a later hold still wins.",
+      "matchManagers": ["github-actions", "custom.regex"],
+      "matchUpdateTypes": ["patch", "minor", "digest", "pinDigest", "pin"],
+      "matchDepNames": ["*", "!node", "!nx", "!/^@nx\\//", "!rust", "!astral-sh/uv", "!github/spec-kit", "!renovate"],
+      "groupName": "pin group",
+      "prPriority": 4
     },
     {
-      "description": "Lockstep: the FROM node: image and every setup-node node-version move as one (toolchain-consistency rule 4).",
+      "description": "The patch-and-minor group (policy entry patch-and-minor): npm patch and minor updates outside the nx lockstep.",
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["patch", "minor"],
+      "matchPackageNames": ["*", "!nx", "!/^@nx\\//"],
+      "groupName": "patch and minor",
+      "prPriority": 2
+    },
+    {
+      "description": "Lockstep: the FROM node: image and every setup-node node-version move as one (toolchain-consistency rule 4). The image's digest moves in the pin group (the digest rule below).",
       "matchDepNames": ["node"],
       "groupName": "node toolchain",
       "prPriority": 3
@@ -148,33 +158,32 @@
       "matchManagers": ["npm", "custom.regex"],
       "matchPackageNames": ["nx", "/^@nx\\//"],
       "groupName": "nx",
-      "prPriority": 0
+      "prPriority": 3
     },
     {
       "description": "Lockstep: the Rust toolchain in sast-prepare.mjs and the dev-container image.",
       "matchDepNames": ["rust"],
       "groupName": "rust toolchain",
-      "prPriority": 0
+      "prPriority": 3
     },
     {
       "description": "Lockstep: uv in the dev-container image and the guardrails SAST job.",
       "matchDepNames": ["astral-sh/uv"],
       "groupName": "uv",
-      "prPriority": 0
+      "prPriority": 3
     },
     {
-      "description": "Why: a Spec Kit bump must run `specify integration upgrade`, or the checked-in scripts fall behind the CLI (docs/runbooks/spec-kit.md). Re-check: never; this is the procedure, approve on the dashboard and run the upgrade in the PR.",
+      "description": "Why: a Spec Kit bump must run `specify integration upgrade`, or the checked-in scripts fall behind the CLI (docs/runbooks/spec-kit.md). Re-check: never; this is the procedure, approve on the dashboard and run the upgrade in the PR. Never eligible for automatic merging (the policy's neverPackages).",
       "matchDepNames": ["github/spec-kit"],
       "groupName": "spec kit",
-      "prPriority": 0,
+      "prPriority": 1,
       "dependencyDashboardApproval": true
     },
     {
-      "description": "Digest pins third. After the docker groups on purpose, so a digest update is not swallowed by a version group (MCM's pinDigest collision).",
-      "matchDatasources": ["docker"],
-      "matchUpdateTypes": ["pinDigest", "digest"],
-      "groupName": "docker digest pins",
-      "prPriority": 2
+      "description": "Every digest update joins the pin group. After the lockstep groups on purpose, so the node image's digest is not swallowed by its version group (MCM's pinDigest de-duplication trap).",
+      "matchUpdateTypes": ["digest", "pinDigest"],
+      "groupName": "pin group",
+      "prPriority": 4
     },
     {
       "description": "A digest update is aged against a timestamp it often cannot have; without this it stays pending for ever (research R5).",

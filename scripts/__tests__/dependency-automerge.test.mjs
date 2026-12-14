@@ -564,3 +564,45 @@ describe('makeControllerIo: the real forge, through a fetch double', () => {
     await assert.rejects(x.merge({ pr: 11, expectHead: sha('e') }), /already merged|expect-head/);
   });
 });
+
+// ── T044 (US4-AC7): successive passes merge in the policy's order, read from order[] ─────────────────────────────
+describe('merge order (US4)', () => {
+  const PIN_FILES = [{ path: '.forgejo/workflows/ci.yml', added: [`  - uses: actions/setup-node@${sha('8')} # v7`], removed: [`  - uses: actions/setup-node@${sha('6')} # v7`] }];
+  /** Three green PRs numbered against the order (lock file lowest), each merge on its own commit, main green after each. */
+  function threeGreen(pol = policy()) {
+    const f = forge({
+      pol,
+      prs: [
+        pr(10, 'renovate/lock-file-maintenance', sha('c'), { body: LFM_BODY }),
+        pr(11, 'renovate/patch-and-minor', sha('a')),
+        pr(12, 'renovate/pin-group', sha('b'), { body: digestBody(), files: PIN_FILES }),
+      ],
+      checks: { [sha('a')]: GREEN, [sha('b')]: GREEN, [sha('c')]: GREEN },
+    });
+    const merge = f.io.merge;
+    f.io.merge = async (args) => {
+      const r = await merge(args);
+      const m = `${args.pr}`.padStart(40, 'd');
+      Object.assign(f.prs.find((p) => p.number === args.pr), { merge_commit_sha: m });
+      f.checks[m] = MAIN_GREEN;
+      f.mainHead = m;
+      return { ...r, mergeCommit: m };
+    };
+    return f;
+  }
+  const passes = async (f, n) => { for (let i = 0; i < n; i++) assert.equal(await run(f), 0, f.logs.join('\n')); };
+
+  test('pin-group, then patch-and-minor, then lock-file-maintenance, one per pass', async () => {
+    const f = threeGreen();
+    await passes(f, 3);
+    assert.deepEqual(f.calls.merge.map((m) => m.pr), [12, 11, 10]);
+  });
+
+  test('the order comes from order[]: swapping two entries swaps the merges', async () => {
+    const pol = policy();
+    pol.order = ['security', 'security-heal', 'patch-and-minor', 'pin-group', 'lock-file-maintenance'];
+    const f = threeGreen(pol);
+    await passes(f, 3);
+    assert.deepEqual(f.calls.merge.map((m) => m.pr), [11, 12, 10]);
+  });
+});

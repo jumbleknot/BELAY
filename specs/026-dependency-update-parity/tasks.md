@@ -510,7 +510,7 @@ break is reported. The live window count is checked in T094.
 
 ### Tests for User Story 4
 
-- [ ] T043 [P] [US4] Amend the C4 and C10 tests, and add C12, in `scripts/__tests__/check-renovate-config.test.mjs`,
+- [X] T043 [P] [US4] Amend the C4 and C10 tests, and add C12, in `scripts/__tests__/check-renovate-config.test.mjs`,
   per [contracts/renovate-config-rules.md](contracts/renovate-config-rules.md).
   - **C4**: `prHourlyLimit` equals `routineCap`; `prPriority` follows `order`, with `lockFileMaintenance` lowest; the
     group rules come before every hold and approval rule.
@@ -525,7 +525,7 @@ break is reported. The live window count is checked in T094.
   - **Scenarios covered**: US4-AC1, US4-AC2, US4-AC3, US4-AC4, US4-AC5 (holding back a member), US4-AC6, US4-AC7.
   - **Verify RED**: `node --test --test-name-pattern "C4|C10|C12" scripts/__tests__/check-renovate-config.test.mjs`
     → fails on today's `renovate.json` (`prHourlyLimit 4`, lock files first, no `pin group`).
-- [ ] T044 [P] [US4] Test the merge order in `scripts/__tests__/dependency-automerge.test.mjs`. With PRs green for
+- [X] T044 [P] [US4] Test the merge order in `scripts/__tests__/dependency-automerge.test.mjs`. With PRs green for
   `patch-and-minor`, `pin-group` and `lock-file-maintenance`, successive passes merge them in exactly the order
   `pin-group`, `patch-and-minor`, `lock-file-maintenance`. The order is read from `order[]`, never hard-coded.
   - **Scenarios covered**: US4-AC7.
@@ -533,7 +533,7 @@ break is reported. The live window count is checked in T094.
 
 ### Implementation for User Story 4
 
-- [ ] T045 [US4] Restructure `renovate.json`'s `packageRules` (R8):
+- [X] T045 [US4] Restructure `renovate.json`'s `packageRules` (R8):
   - add the `pin group` and `patch and minor` group rules before every hold and approval rule;
   - remove the `docker base images` and `docker digest pins` groups;
   - keep the lockstep groups;
@@ -544,16 +544,25 @@ break is reported. The live window count is checked in T094.
   Update rule descriptions so none claims "lock files first".
   - **Prerequisite**: T043 RED.
   - **Verify GREEN**: once T046 is done, the T043 command passes.
-- [ ] T046 [US4] Implement the C4, C10 and C12 changes in `scripts/check-renovate-config.mjs`, reading the policy
+- [X] T046 [US4] Implement the C4, C10 and C12 changes in `scripts/check-renovate-config.mjs`, reading the policy
   through `loadPolicy()`. `prHourlyLimit` must equal `data-model.md` Auto-merge policy.`routineCap`, and `prPriority`
   must follow Auto-merge policy.`order`. Update `specs/011-renovate-dependency-bot/contracts/renovate-config.md`'s rule table with an
   "amended 2026-12, feature 026" note on C1, C4, C7, C8, C10 and C12.
   - **Verify GREEN**: `node --test scripts/__tests__/check-renovate-config.test.mjs` → 0 failures.
     `node scripts/check-renovate-config.mjs` exits 0. `--selftest` reports every break.
-- [ ] T047 [US4] Verify GREEN for T044, with `scripts/dependency-automerge.mjs` as T025 left it. T025 already sorts
+- [X] T047 [US4] Verify GREEN for T044, with `scripts/dependency-automerge.mjs` as T025 left it. T025 already sorts
   by `orderIndex` and holds lock-file maintenance back (T017's case).
   - **Expected**: no code change. If T044 fails, fix the sort in T025's code and record the gap here.
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge.test.mjs` → 0 failures.
+
+> **Notes (implementation)**:
+> - C10 and C12 judge what an update *resolves* to (`resolveDep()`: rules in order, last match wins), not rule shapes.
+> - The pin group is two rules: versions (lockstep members negated) before the lockstep groups, digests after them, so
+>   the node image's digest lands in the pin group (R8 trap).
+> - `renovate` (its pin is in `scripts/check-renovate-config.mjs`, never-automerge) is excluded from the pin group, and
+>   C12 fails any never-automerge-file pin that resolves to an eligible group.
+> - Lock-file maintenance is `prPriority: -1`, below Renovate's default 0.
+> - The C8 row of the 011 contract gets its amendment note with T060.
 
 **Checkpoint**: the US4 tests pass. Grouping counts are confirmed live in T094.
 
