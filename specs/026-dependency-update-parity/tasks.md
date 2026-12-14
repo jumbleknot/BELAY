@@ -854,7 +854,7 @@ are listed.
 
 ### Tests for User Story 9
 
-- [ ] T075 [P] [US9] Test `scripts/__tests__/dependency-batch.test.mjs`, per
+- [X] T075 [P] [US9] Test `scripts/__tests__/dependency-batch.test.mjs`, per
   [contracts/dependency-batch-cli.md](contracts/dependency-batch-cli.md).
   - **Cases for each of `select-waiting`, `merge-when-green` and `wait-for-main`**: success (0), failure (1), usage
     (2) and timeout (3).
@@ -870,15 +870,25 @@ are listed.
 
 ### Implementation for User Story 9
 
-- [ ] T076 [US9] Add `selectWaiting()`, using `renovate-dashboard.mjs`, and `waitForMain()`, using `checkSha` push
+- [X] T076 [US9] Add `selectWaiting()`, using `renovate-dashboard.mjs`, and `waitForMain()`, using `checkSha` push
   and the cancelled-run follow from R7, to `scripts/dependency-batch.mjs`.
   - **Verify GREEN**: the function cases of the T075 command pass.
-- [ ] T077 [US9] Make the controller import `selectWaiting`, `mergeWhenGreen` and `waitForMain` from
+- [X] T077 [US9] Make the controller import `selectWaiting`, `mergeWhenGreen` and `waitForMain` from
   `dependency-batch.mjs`, so there is one implementation (FR-034). Remove any duplicates.
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge.test.mjs` → 0 failures.
-- [ ] T078 [US9] Add the CLI to `scripts/dependency-batch.mjs`: argv via `argv-contract.mjs`, the exit codes, the last
+- [X] T078 [US9] Add the CLI to `scripts/dependency-batch.mjs`: argv via `argv-contract.mjs`, the exit codes, the last
   line, and `--help`.
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-batch.test.mjs` → 0 failures.
+
+> **Implementation notes (Phase 11)**:
+> - `select-waiting` never waits, so it has no timeout row: `--timeout` is refused for it as a usage error (exit 2), and
+>   that test stands in for the row. A dry run writes nothing and exits 1 (`failed`, "dry run: nothing ticked"), as
+>   `merge-when-green --dry-run` does, so a dry run never reads as achieved.
+> - The controller imports `mergeWhenGreen` and `waitForMain` (single-shot, `timeoutSeconds: 0`, for the stop rule). It
+>   does not import `selectWaiting`, because it never ticks a waiting box. Its own ticks are rebase ticks, made through
+>   `tickCheckbox` in `lib/renovate-dashboard.mjs`, which is the same function `selectWaiting` uses. So each behaviour
+>   still has one implementation (FR-034).
+> - The CLI's io is the controller's `makeControllerIo`, loaded lazily, so the two paths read the forge the same way.
 
 **Checkpoint**: the US9 tests pass.
 

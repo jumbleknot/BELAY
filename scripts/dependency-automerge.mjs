@@ -30,7 +30,7 @@ import { parseRequiredGlobs } from './ci-status.mjs';
 import { cmdDispatch, cmdMerge, forgeClient } from './forge-pr.mjs';
 import * as ledger from './lib/automerge-ledger.mjs';
 import { eligibility, loadPolicy, loadSchema, orderIndex, parseUnifiedDiff, parseUpdateRows, policyProblems, preCheck, updatesHash } from './lib/automerge-policy.mjs';
-import { mergeWhenGreen, verdictFor } from './dependency-batch.mjs';
+import { mergeWhenGreen, verdictFor, waitForMain } from './dependency-batch.mjs';
 import { recover } from './lib/automerge-recovery.mjs';
 import { reconcileLabel } from './lib/non-bot-work.mjs';
 
@@ -172,21 +172,16 @@ export const STEPS = {
     const globs = await requiredGlobsOnce(ctx);
     if (!globs) return { stop: true, code: 1 };
     for (const m of todo) {
-      let judged = m.merge;
-      let v = await verdictFor(m.merge, 'push', globs, io);
-      if (v.code === 3 && v.cancelled.length) {
-        const head = await io.mainHead();
-        if (head && head !== m.merge) {
-          judged = head;
-          v = await verdictFor(head, 'push', globs, io);
-          log(`the run on ${short(m.merge)} was cancelled; judging main's head ${short(head)}, which descends from it`);
-        }
-      }
-      if (v.code === 3) {
+      // One judgement, no waiting: the batch helper's wait-for-main, so the stop rule and the CLI agree (FR-034).
+      const w = await waitForMain({ sha: m.merge, requiredGlobs: globs, timeoutSeconds: 0 }, io);
+      const judged = w.judged;
+      const v = w.verdict;
+      if (judged !== m.merge) log(`the run on ${short(m.merge)} was cancelled; judging main's head ${short(judged)}, which descends from it`);
+      if (w.outcome === 'timeout') {
         log(`#${m.pr}: the run on main after its merge (${short(judged)}) has not concluded — waiting`);
         return undefined;
       }
-      const outcome = v.code === 0 ? 'passed' : 'failed';
+      const outcome = w.outcome;
       await ctx.record('main-run', { merge: m.merge, outcome, run: await guardrailsRunUrl(io, judged) },
         `The run on main after the automatic merge of #${m.pr} (${short(m.merge)}${judged !== m.merge ? `, judged on ${short(judged)}` : ''}) ${outcome}.`);
       if (outcome === 'failed') {
