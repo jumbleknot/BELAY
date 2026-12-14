@@ -1110,12 +1110,15 @@ state, the cap, the ignored records and the non-bot work. A healthy week stays a
   - zero hand merges, zero dashboard ticks and zero hand-started bot runs;
   - the 08:30 report.
   - **Done when**: SC-001 to SC-018 are checked in the completion checklist, with evidence links.
-- [ ] T095 Note for the Product Owner, in the PR description: proposal #86 and spec 015 are to be revised to cover
+- [X] T095 Note for the Product Owner, in the PR description: proposal #86 and spec 015 are to be revised to cover
   only what 026 leaves (research R18).
   - **Done when**: the note is in the PR body.
-- [ ] T096 **Record the test count** (feature 016, FR-040), after the last code commit and immediately before opening
+  - **Done (2026-12-14)**: the PR body carries the note.
+- [X] T096 **Record the test count** (feature 016, FR-040), after the last code commit and immediately before opening
   the PR: `node scripts/backlog.mjs record-tests --spec specs/026-dependency-update-parity --point close-out`. Record
   the count, the delta since the merge base, and the exit code here.
+  - **Done (2026-12-14)**: 2597 test declarations at 2cba9af; 2211 at the merge base 34866ff (+386); posted on
+    proposal #147; exit 0.
 - [ ] T097 **Open the PR** from a real branch (`docs/runbooks/ci.md`):
   1. `git push origin HEAD:026-dependency-update-parity`
   2. `node scripts/forge-pr.mjs open --head 026-dependency-update-parity --title "feat(026): dependency update parity" --body-file <file>`
