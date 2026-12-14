@@ -3,7 +3,7 @@
 The CLI is for people and agents. The controller imports the same functions (`selectWaiting`, `mergeWhenGreen` and
 `waitForMain`), so both paths share one implementation (FR-034).
 
-Arguments are parsed by `scripts/lib/argv-contract.mjs`, extended with value-taking flags. An unknown or mistyped flag
+Arguments are parsed by `scripts/lib/argv-contract.mjs` (`partitionArgsWithValues`), extended with declared repeatable flags. An unknown or mistyped flag
 exits 2 and does nothing.
 
 ## Commands

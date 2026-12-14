@@ -152,7 +152,7 @@ scripts/
 │   ├── failure-cause.mjs                     # NEW: measured signatures, trusted digests
 │   ├── renovate-dashboard.mjs                # NEW: live-body checkbox ticks
 │   ├── non-bot-work.mjs                      # NEW: commit authorship, label reconcile
-│   └── argv-contract.mjs                     # value-taking flags
+│   └── argv-contract.mjs                     # repeatable value flags
 ├── check-renovate-config.mjs                 # C1/C4/C7/C8/C10 amended, C12 new, pinLineDetectors exported, identity preflight
 ├── check-override-consistency.mjs            # uncapped fails unless exempted (FR-025)
 ├── security-heal.mjs                         # accounts from policy, footer, non-bot guard, item per advisory, "unable to check"

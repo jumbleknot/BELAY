@@ -315,7 +315,7 @@ Baseline: MCM `main` after features 117 (dependency update reliability) and 118 
 - **Decision**: `scripts/dependency-batch.mjs`, ported from MCM ([contract](contracts/dependency-batch-cli.md)):
   - `select-waiting`, `merge-when-green <pr>`, and `wait-for-main (--sha|--pr)`. The last replaces MCM's
     `wait-for-deploy`: BELAY waits for `main`'s run.
-  - Arguments go through `scripts/lib/argv-contract.mjs`, extended for value-taking flags as its header requires.
+  - Arguments go through `scripts/lib/argv-contract.mjs` (`partitionArgsWithValues`), extended with declared repeatable flags; today a repeat silently keeps the last value.
   - The controller imports the same functions.
 - **Exit codes**: `0` achieved, `1` failed, `2` usage or authentication, `3` timed out, still waiting.
   - **This deviates from MCM**, which uses 3 for auth and 4 for timeout. BELAY keeps `ci-status.mjs`'s convention,
