@@ -28,8 +28,8 @@ Merged #152 (pin group: 4 updates) at 1a2b3c4 after guardrails and sast passed.
 | `merged` | pr, branch, head, updates, merge, run | after a merge returns success |
 | `main-run` | merge, outcome (`passed`, `failed` or `cancelled`), run | when the push run on `main` covering `merge` concludes |
 | `retried` | pr, branch, updates, cause, run | after the retry tick and dispatch |
-| `rebased` | pr, head | after a rebase tick for an eligible PR that is behind |
-| `shared-failure` | cause, prs (comma-joined) | once, when detected |
+| `rebased` | pr, head (also branch, updates, which the 3-per-update-set cap counts) | after a rebase tick for the next eligible PR in order that is behind or conflicts |
+| `shared-failure` | cause, prs (comma-joined); also `state`, the `dependency-advisories` state at detection, so "failure → success" can be judged | once per episode, when detected |
 | `re-requested` | cause, branch, updates | for each tick after the cause passed on `main` |
 | `skipped` | state, reason | on each change of merging state or of the skip reason |
 | `missing-record` | pr, merge | when a back-fill of `merged` failed; merging halts |

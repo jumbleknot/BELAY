@@ -47,8 +47,8 @@ const digestBody = () => `| Package | Type | Update | Change |\n|---|---|---|---
 const LFM_BODY = `| Update | Change |\n|---|---|\n| lockFileMaintenance | All locks refreshed |${FOOTER}`;
 const LOCK = [{ path: 'pnpm-lock.yaml', added: ['  a@1.0.1:'], removed: ['  a@1.0.0:'] }];
 
-function pr(number, branch, head, { body = npmBody([['lodash', '4.17.20', '4.17.21']]), author = BOT, files = LOCK, draft = false, mergeable = true, commits, labels = [] } = {}) {
-  return { number, state: 'open', merged: false, draft, mergeable, user: { login: author }, head: { ref: branch, sha: head }, body, files, commits, labels: labels.map((name) => ({ name })) };
+function pr(number, branch, head, { body = npmBody([['lodash', '4.17.20', '4.17.21']]), author = BOT, files = LOCK, draft = false, mergeable = true, commits, labels = [], mergeBase } = {}) {
+  return { number, state: 'open', merged: false, draft, mergeable, user: { login: author }, head: { ref: branch, sha: head }, body, files, commits, labels: labels.map((name) => ({ name })), ...(mergeBase ? { merge_base: mergeBase } : {}) };
 }
 
 /** Commit statuses for one sha: every required context in `state` for `event`. */
@@ -74,14 +74,15 @@ const comment = (c, login = MERGER) => {
  * - `protection` is the required globs, or 'unreadable' to make the protection read throw.
  * - `liveHead` maps a PR number to the head a fresh GET returns (a push landing mid-pass).
  */
-function forge({ prs = [], checks = {}, protection = REQUIRED, labels = [], state = 'open', ledger = true, comments = [], mainHead = MAIN, pol = policy(), liveHead = {} } = {}) {
+function forge({ prs = [], checks = {}, protection = REQUIRED, labels = [], state = 'open', ledger = true, comments = [], mainHead = MAIN, pol = policy(), liveHead = {}, dashboard = '', prComments = {} } = {}) {
   const f = {
     prs: prs.map((p) => ({ ...p })),
     issue: ledger ? { state, labels: [...labels] } : null,
     comments: comments.map((c) => comment(c)),
     checks: { [MAIN]: MAIN_GREEN, ...checks },
     mainHead,
-    calls: { merge: [], post: [], addLabel: [], removeLabel: [], prLabel: [], writes: 0 },
+    calls: { merge: [], post: [], addLabel: [], removeLabel: [], prLabel: [], dashboard: [], dispatch: 0, writes: 0 },
+    dashboard,
     logs: [],
   };
   const findPr = (n) => f.prs.find((p) => p.number === n);
@@ -110,6 +111,10 @@ function forge({ prs = [], checks = {}, protection = REQUIRED, labels = [], stat
       return liveHead[n] ? { ...p, head: { ...p.head, sha: liveHead[n] } } : { ...p, head: { ...p.head } };
     },
     commitStatuses: async (s) => f.checks[s] ?? [],
+    readBody: async () => f.dashboard,
+    writeBody: async (b) => { f.calls.dashboard.push(b); f.calls.writes += 1; f.dashboard = b; },
+    dispatchRenovate: async () => { f.calls.dispatch += 1; f.calls.writes += 1; },
+    prComments: async (n) => (prComments[n] ?? []).map((c) => ({ ...c })),
     requiredGlobs: async () => {
       if (protection === 'unreadable') throw new Error('GET /branch_protections answered 403');
       return protection;
@@ -502,6 +507,48 @@ describe('makeControllerIo: the real forge, through a fetch double', () => {
     return { io: am.makeControllerIo('tok', { env: ENV, log: () => {}, fetchImpl: f.impl }), calls: f.calls };
   };
 
+  test('the dashboard body is read live and written back whole (T055)', async () => {
+    const sent = [];
+    const impl = async (url, opts = {}) => {
+      if ((opts.method ?? 'GET') === 'PATCH') sent.push(JSON.parse(opts.body));
+      return { status: 200, ok: true, text: async () => JSON.stringify({ body: ' - [ ] <!-- rebase-branch=renovate/nx -->' }) };
+    };
+    const x = am.makeControllerIo('tok', { env: ENV, log: () => {}, fetchImpl: impl });
+    assert.equal(await x.readBody(29), ' - [ ] <!-- rebase-branch=renovate/nx -->');
+    await x.writeBody('new body', 29);
+    assert.deepEqual(sent, [{ body: 'new body' }]);
+  });
+
+  test('dispatchRenovate dispatches renovate.yml on main, live (dryRun false), after checking for a pending run', async () => {
+    const posted = [];
+    const impl = async (url, opts = {}) => {
+      const method = opts.method ?? 'GET';
+      if (method === 'POST') { posted.push([url.replace('https://forge.example/api/v1/repos/o/r', ''), JSON.parse(opts.body)]); return { status: 204, ok: true, text: async () => '' }; }
+      return { status: 200, ok: true, text: async () => JSON.stringify({ workflow_runs: [] }) };
+    };
+    await am.makeControllerIo('tok', { env: ENV, log: () => {}, fetchImpl: impl }).dispatchRenovate();
+    assert.deepEqual(posted, [['/actions/workflows/renovate.yml/dispatches', { ref: 'main', inputs: { dryRun: 'false' } }]]);
+  });
+
+  test('dispatchRenovate: a renovate run already queued picks the ticks up, so nothing is posted and nothing throws', async () => {
+    let posts = 0;
+    const impl = async (url, opts = {}) => {
+      if ((opts.method ?? 'GET') === 'POST') { posts += 1; return { status: 204, ok: true, text: async () => '' }; }
+      const status = new URL(url).searchParams.get('status');
+      const runs = status === 'waiting' ? [{ id: 5, workflow_id: 'renovate.yml', prettyref: 'main', status: 'waiting', event: 'schedule', commit_sha: 'abc', created: 'now' }] : [];
+      return { status: 200, ok: true, text: async () => JSON.stringify({ workflow_runs: runs }) };
+    };
+    await am.makeControllerIo('tok', { env: ENV, log: () => {}, fetchImpl: impl }).dispatchRenovate();
+    assert.equal(posts, 0);
+  });
+
+  test('dispatchRenovate: a refused dispatch throws, so the pass reports it', async () => {
+    const impl = async (url, opts = {}) => ((opts.method ?? 'GET') === 'POST'
+      ? { status: 403, ok: false, text: async () => JSON.stringify({ message: 'forbidden' }) }
+      : { status: 200, ok: true, text: async () => JSON.stringify({ workflow_runs: [] }) });
+    await assert.rejects(am.makeControllerIo('tok', { env: ENV, log: () => {}, fetchImpl: impl }).dispatchRenovate(), /403/);
+  });
+
   test('the run link is built from the workflow environment', () => {
     assert.equal(io({}).io.runUrl, 'https://forge.example/o/r/actions/runs/42');
   });
@@ -605,4 +652,128 @@ describe('merge order (US4)', () => {
     await passes(f, 3);
     assert.deepEqual(f.calls.merge.map((m) => m.pr), [11, 12, 10]);
   });
+});
+
+// ── T051 (US5-AC1, US5-AC2): step 6, recovery ───────────────────────────────────────────────────────────────────
+describe('recovery', () => {
+  const TRANSPORT = '[osv-scanner] TRANSPORT/SERVICE ERROR — the advisory service could not be reached, so this is NOT a security finding';
+  const digestFor = (job, head, { step = 'sast-static-scan', tail = TRANSPORT, by = DIGESTER } = {}) => ({
+    body: `<!-- ci-digest:job=${job} -->\n### ❌ CI failure — \`guardrails\` / \`${job}\`\n\n| | |\n|---|---|\n| **Commit** | \`${head.slice(0, 8)}\` |\n| **Failing step** | ${step} |\n\n\`\`\`\n${tail}\n\`\`\``,
+    user: { login: by }, html_url: `https://forge.example/pulls/1#issuecomment-${job}`, created_at: '2026-12-14T10:00:00Z',
+  });
+  const DASH = (...branches) => `## Open\n${branches.map((b) => ` - [ ] <!-- rebase-branch=${b} -->${b}`).join('\n')}\n`;
+  const ticked = (f, branch) => new RegExp(`\\[x\\] <!-- rebase-branch=${branch.replace('/', '\\/')} -->`).test(f.dashboard);
+  const updatesOf = (p) => am.updatesFor(p);
+  const transportRed = (n, head) => ({ [n]: [digestFor('guardrails', head), digestFor('sast', head)] });
+
+  test('US5-AC1: a measured transient failure gets one rebase-branch tick and one live dispatch, recorded as retried', async () => {
+    const p = pr(11, 'renovate/patch-and-minor', sha('a'));
+    const f = forge({ prs: [p], checks: { [sha('a')]: RED }, dashboard: DASH('renovate/patch-and-minor'), prComments: transportRed(11, sha('a')) });
+    assert.equal(await run(f), 0, f.logs.join('\n'));
+    assert.ok(ticked(f, 'renovate/patch-and-minor'));
+    assert.equal(f.calls.dispatch, 1);
+    const [r] = records(f).filter((x) => x.kind === 'retried');
+    assert.deepEqual({ pr: r.pr, branch: r.branch, updates: r.updates, cause: r.cause }, { pr: '11', branch: 'renovate/patch-and-minor', updates: updatesOf(p), cause: 'advisory-source-unreachable' });
+    assert.deepEqual(f.calls.merge, []);
+  });
+
+  test('two retries in one pass still dispatch renovate.yml only once', async () => {
+    const f = forge({
+      prs: [pr(11, 'renovate/patch-and-minor', sha('a')), pr(12, 'renovate/pin-group', sha('b'), { body: digestBody(), files: [{ path: '.forgejo/workflows/ci.yml', added: [`  - uses: actions/setup-node@${sha('8')} # v7`], removed: [`  - uses: actions/setup-node@${sha('6')} # v7`] }] })],
+      checks: { [sha('a')]: RED, [sha('b')]: RED },
+      dashboard: DASH('renovate/patch-and-minor', 'renovate/pin-group'),
+      prComments: { ...transportRed(11, sha('a')), ...transportRed(12, sha('b')) },
+    });
+    await run(f);
+    assert.equal(records(f).filter((x) => x.kind === 'retried').length, 2);
+    assert.equal(f.calls.dispatch, 1);
+  });
+
+  test('US5-AC2: a second failure for the same update set and cause is reported, not retried', async () => {
+    const p = pr(11, 'renovate/patch-and-minor', sha('e'));
+    const prior = formatRecord('retried', { pr: 11, branch: 'renovate/patch-and-minor', updates: updatesOf(p), cause: 'advisory-source-unreachable', run: 'r' });
+    const f = forge({ prs: [p], checks: { [sha('e')]: RED }, comments: [prior], dashboard: DASH('renovate/patch-and-minor'), prComments: transportRed(11, sha('e')) });
+    await run(f);
+    assert.equal(ticked(f, 'renovate/patch-and-minor'), false);
+    assert.equal(f.calls.dispatch, 0);
+    assert.ok(f.logs.some((l) => /already retried/.test(l)), f.logs.join('\n'));
+  });
+
+  test('an unclassified failure earns no retry', async () => {
+    const f = forge({ prs: [pr(11, 'renovate/patch-and-minor', sha('a'))], checks: { [sha('a')]: RED }, dashboard: DASH('renovate/patch-and-minor'),
+      prComments: { 11: [digestFor('guardrails', sha('a'), { step: 'guardrails-test', tail: 'AssertionError' }), digestFor('sast', sha('a'))] } });
+    await run(f);
+    assert.equal(f.calls.dispatch, 0);
+    assert.equal(records(f).filter((x) => x.kind === 'retried').length, 0);
+  });
+
+  test('a matching digest posted by another account earns no retry (US8-AC3)', async () => {
+    const f = forge({ prs: [pr(11, 'renovate/patch-and-minor', sha('a'))], checks: { [sha('a')]: RED }, dashboard: DASH('renovate/patch-and-minor'),
+      prComments: { 11: [digestFor('guardrails', sha('a'), { by: OWNER }), digestFor('sast', sha('a'), { by: OWNER })] } });
+    await run(f);
+    assert.equal(f.calls.dispatch, 0);
+  });
+
+  test('the next eligible PR in order that is behind main gets a rebased tick and is not merged; the lock file waits for it', async () => {
+    const f = forge({
+      prs: [pr(11, 'renovate/patch-and-minor', sha('a'), { mergeBase: sha('0') }), pr(10, 'renovate/lock-file-maintenance', sha('c'), { body: LFM_BODY, mergeBase: MAIN })],
+      checks: { [sha('a')]: GREEN, [sha('c')]: GREEN },
+      dashboard: DASH('renovate/patch-and-minor', 'renovate/lock-file-maintenance'),
+    });
+    assert.equal(await run(f), 0, f.logs.join('\n'));
+    assert.deepEqual(f.calls.merge, [], 'a behind PR cannot merge (block on outdated branch), and the lock file waits for it');
+    assert.ok(ticked(f, 'renovate/patch-and-minor'));
+    assert.equal(ticked(f, 'renovate/lock-file-maintenance'), false, 'only the next PR in order is rebased');
+    const [r] = records(f).filter((x) => x.kind === 'rebased');
+    assert.equal(r.pr, '11');
+    assert.equal(r.head, sha('a'));
+    assert.equal(f.calls.dispatch, 1);
+  });
+
+  test('a rebase is requested once per head, and at most 3 times per (pr, updates)', async () => {
+    const p = pr(11, 'renovate/patch-and-minor', sha('a'), { mergeBase: sha('0') });
+    const reb = (head) => formatRecord('rebased', { pr: 11, head, branch: 'renovate/patch-and-minor', updates: updatesOf(p) });
+    const once = forge({ prs: [p], checks: { [sha('a')]: GREEN }, comments: [reb(sha('a'))], dashboard: DASH('renovate/patch-and-minor') });
+    await run(once);
+    assert.equal(ticked(once, 'renovate/patch-and-minor'), false, 'already rebased at this head');
+    const capped = forge({ prs: [p], checks: { [sha('a')]: GREEN }, comments: [reb(sha('1')), reb(sha('2')), reb(sha('3'))], dashboard: DASH('renovate/patch-and-minor') });
+    await run(capped);
+    assert.equal(ticked(capped, 'renovate/patch-and-minor'), false);
+    assert.ok(capped.logs.some((l) => /3 rebases/.test(l)), capped.logs.join('\n'));
+  });
+
+  test('a PR carrying non-bot work is never ticked, however behind or red', async () => {
+    const f = forge({ prs: [pr(11, 'renovate/patch-and-minor', sha('a'), { mergeBase: sha('0'), labels: ['automerge/non-bot-work'] })], checks: { [sha('a')]: GREEN }, dashboard: DASH('renovate/patch-and-minor') });
+    await run(f);
+    assert.equal(ticked(f, 'renovate/patch-and-minor'), false);
+    assert.equal(f.calls.dispatch, 0);
+  });
+
+  test('nothing is recovered while stopped or paused', async () => {
+    for (const label of [STOPPED, PAUSED]) {
+      const f = forge({ labels: [label], prs: [pr(11, 'renovate/patch-and-minor', sha('a'))], checks: { [sha('a')]: RED, [MAIN]: statuses('failure', 'push', 'Failure') },
+        dashboard: DASH('renovate/patch-and-minor'), prComments: transportRed(11, sha('a')) });
+      await run(f);
+      assert.equal(f.calls.dispatch, 0, label);
+      assert.equal(f.calls.dashboard.length, 0, label);
+    }
+  });
+
+  test('a dry run ticks, records and dispatches nothing', async () => {
+    const f = forge({ prs: [pr(11, 'renovate/patch-and-minor', sha('a'))], checks: { [sha('a')]: RED }, dashboard: DASH('renovate/patch-and-minor'), prComments: transportRed(11, sha('a')) });
+    await run(f, { dryRun: true });
+    assert.equal(f.calls.writes, 0);
+    assert.ok(f.logs.some((l) => /\[dry-run\] would tick/.test(l)), f.logs.join('\n'));
+  });
+});
+
+test('recovery that fails (a dashboard write refused) exits 1 and merges nothing', async () => {
+  const f = forge({ prs: [pr(11, 'renovate/patch-and-minor', sha('a'), { mergeBase: sha('0') }), pr(12, 'renovate/pin-group', sha('b'), { body: digestBody(), files: [{ path: '.forgejo/workflows/ci.yml', added: [`  - uses: actions/setup-node@${sha('8')} # v7`], removed: [`  - uses: actions/setup-node@${sha('6')} # v7`] }], mergeBase: MAIN })],
+    checks: { [sha('a')]: GREEN, [sha('b')]: GREEN }, dashboard: ' - [ ] <!-- rebase-branch=renovate/patch-and-minor -->x\n' });
+  f.io.writeBody = async () => { throw new Error('PATCH issues/29 answered 500'); };
+  // pin-group (#12) is first in order and up to date; patch-and-minor (#11) is behind, so step 6 ticks it and fails.
+  f.prs.reverse();
+  assert.equal(await run(f), 1);
+  assert.deepEqual(f.calls.merge, []);
+  assert.ok(f.logs.some((l) => /recovery failed: PATCH issues\/29 answered 500/.test(l)), f.logs.join('\n'));
 });

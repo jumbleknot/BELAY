@@ -583,7 +583,7 @@ Judgement stays with a person.
 
 ### Tests for User Story 5
 
-- [ ] T048 [P] [US5] Test `scripts/__tests__/failure-cause.test.mjs`.
+- [X] T048 [P] [US5] Test `scripts/__tests__/failure-cause.test.mjs`.
   - **Cases**:
     - the signature table's only entry is `advisory-source-unreachable`, matched on the `scanner-retry.mjs` message
       and step;
@@ -593,7 +593,7 @@ Judgement stays with a person.
   - **Fields**: `data-model.md` Failure cause (`id`, `step`, `logTail`, `measured`, `caused`).
   - **Scenarios covered**: US5-AC1, US5-AC3, US8-AC3.
   - **Verify RED**: `node --test scripts/__tests__/failure-cause.test.mjs` → `ERR_MODULE_NOT_FOUND`.
-- [ ] T049 [P] [US5] Test `scripts/__tests__/renovate-dashboard.test.mjs` (`tickCheckbox`).
+- [X] T049 [P] [US5] Test `scripts/__tests__/renovate-dashboard.test.mjs` (`tickCheckbox`).
   - **Cases**:
     - it re-reads the live body;
     - it refuses when the box occurs 0 or 2 times;
@@ -601,7 +601,7 @@ Judgement stays with a person.
     - the new body differs by exactly one character.
   - **Scenarios covered**: US5-AC4, US9-AC4.
   - **Verify RED**: `node --test scripts/__tests__/renovate-dashboard.test.mjs` → `ERR_MODULE_NOT_FOUND`.
-- [ ] T050 [P] [US5] Test `scripts/__tests__/automerge-recovery.test.mjs` (`sharedFailures`, `reRequest`).
+- [X] T050 [P] [US5] Test `scripts/__tests__/automerge-recovery.test.mjs` (`sharedFailures`, `reRequest`).
   - **Cases**:
     - 2 of 3 PRs failing one context is shared, and 1 of 3 is not;
     - recorded once;
@@ -612,7 +612,7 @@ Judgement stays with a person.
   - **Fields**: `data-model.md` Shared failure (`context`, `prs`, `since`).
   - **Scenarios covered**: US5-AC4, US5-AC5.
   - **Verify RED**: `node --test scripts/__tests__/automerge-recovery.test.mjs` → `ERR_MODULE_NOT_FOUND`.
-- [ ] T051 [P] [US5] Test retry in `scripts/__tests__/dependency-automerge.test.mjs`, with `describe('recovery')`.
+- [X] T051 [P] [US5] Test retry in `scripts/__tests__/dependency-automerge.test.mjs`, with `describe('recovery')`.
   - **Cases**:
     - one `rebase-branch=` tick plus one live `renovate.yml` dispatch, at most one dispatch per pass;
     - a `retried` record keyed `(pr, branch, updates, cause)`;
@@ -624,19 +624,30 @@ Judgement stays with a person.
 
 ### Implementation for User Story 5
 
-- [ ] T052 [P] [US5] Create `scripts/lib/failure-cause.mjs` (port of MCM; R11), with `usableDigests()` enforcing
+- [X] T052 [P] [US5] Create `scripts/lib/failure-cause.mjs` (port of MCM; R11), with `usableDigests()` enforcing
   `accounts.ciDigest`. Signatures carry `data-model.md` Failure cause.`id`, `.step`, `.logTail` and `.measured`, and the
   verdict carries Failure cause.`caused` (`change` or `not-change`). The `measured` field links the BELAY run where the signature was seen, or cites
   `scanner-retry.mjs`'s message source.
   - **Verify GREEN**: the T048 command passes.
-- [ ] T053 [P] [US5] Create `scripts/lib/renovate-dashboard.mjs` (`tickCheckbox`, `findBoxes`).
+- [X] T053 [P] [US5] Create `scripts/lib/renovate-dashboard.mjs` (`tickCheckbox`, `findBoxes`).
   - **Verify GREEN**: the T049 command passes.
-- [ ] T054 [P] [US5] Create `scripts/lib/automerge-recovery.mjs` (port of MCM; R12). It returns `data-model.md` Shared
+- [X] T054 [P] [US5] Create `scripts/lib/automerge-recovery.mjs` (port of MCM; R12). It returns `data-model.md` Shared
   failure.`context`, `.prs` and `.since`, with the threshold the data model states.
   - **Verify GREEN**: the T050 command passes.
-- [ ] T055 [US5] Wire controller step 6 (recovery) in `scripts/dependency-automerge.mjs`. The dispatch goes through
+- [X] T055 [US5] Wire controller step 6 (recovery) in `scripts/dependency-automerge.mjs`. The dispatch goes through
   `forge-pr.mjs`'s dispatch function with `dryRun=false`, under `DEP_AUTOMERGE_TOKEN`.
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge.test.mjs` → 0 failures.
+
+> **Notes (implementation)**:
+> - Live protection on `main` has `block_on_outdated_branch: true` (read 2026-12-14). So a PR is **behind** when its
+>   `merge_base` is not main's head: step 7 never merges it, the lock file waits for it, and step 6 rebases the next
+>   such PR in order (once per head, at most 3 per update set).
+> - Recovery runs while running or waiting, not while paused or stopped (main itself is broken then).
+> - The signature's steps are `sast-static-scan` (guardrails) and `advisory-check`: Phase 8's advisory job must wrap its
+>   scan as `ci-log-step.sh advisory-check`, or a transport failure there is never classified.
+> - `shared-failure` records carry the advisory state at detection (`state`); `rebased` carries `branch` and `updates`.
+> - The live dispatch sends `inputs: {dryRun: 'false'}` as MCM did; T094 confirms the run's `renovate/mode` reads LIVE.
+> - A recovery error (a refused tick or dispatch) exits 1 having merged nothing.
 
 **Checkpoint**: the US5 tests pass.
 

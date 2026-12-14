@@ -27,10 +27,11 @@ import { ArgvError, partitionArgs, wantsHelp } from './lib/argv-contract.mjs';
 import { isMain } from './lib/is-main.mjs';
 import { parseOrigin, readOrigin } from './lib/forge-credential.mjs';
 import { parseRequiredGlobs } from './ci-status.mjs';
-import { cmdMerge, forgeClient } from './forge-pr.mjs';
+import { cmdDispatch, cmdMerge, forgeClient } from './forge-pr.mjs';
 import * as ledger from './lib/automerge-ledger.mjs';
 import { eligibility, loadPolicy, loadSchema, orderIndex, parseUnifiedDiff, parseUpdateRows, policyProblems, preCheck, updatesHash } from './lib/automerge-policy.mjs';
 import { mergeWhenGreen, verdictFor } from './dependency-batch.mjs';
+import { recover } from './lib/automerge-recovery.mjs';
 
 export const ACCEPTED_FLAGS = ['--apply', '--dry-run', '--selftest'];
 export const USAGE = `Usage:
@@ -53,6 +54,17 @@ export function resolveCommand(argv) {
 
 const short = (s) => String(s ?? '').slice(0, 12);
 const isLockFile = (j) => j.v.entry.updateTypes.includes('lockFileMaintenance');
+
+/** A PR's update set, as the ledger keys it: the hash of its update table's rows. */
+export const updatesFor = (p) => updatesHash(parseUpdateRows(p.body) ?? []);
+
+/** The non-required advisory status on a commit (research R13): its latest state, or null when none is posted. */
+const ADVISORY_CONTEXT = 'dependency-advisories';
+async function advisoryState(io, sha) {
+  const all = (await io.commitStatuses(sha)).filter((x) => x.context === ADVISORY_CONTEXT);
+  all.sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')));
+  return all[0]?.status ?? all[0]?.state ?? null;
+}
 
 // ── merging state (data-model.md "Merging state") ─────────────────────────────────────────────────────
 
@@ -129,7 +141,7 @@ export const STEPS = {
     const mine = (await io.mergedPrs()).filter((p) => p.merged && p.merged_by?.login === policy.accounts.automerge && p.merge_commit_sha);
     for (const p of mine) {
       if (ledger.hasRecord(records, 'merged', { pr: p.number, head: p.head?.sha })) continue;
-      const fields = { pr: p.number, branch: p.head?.ref ?? 'unknown', head: p.head?.sha, updates: updatesHash(parseUpdateRows(p.body) ?? []), merge: p.merge_commit_sha, run: io.runUrl ?? 'local' };
+      const fields = { pr: p.number, branch: p.head?.ref ?? 'unknown', head: p.head?.sha, updates: updatesFor(p), merge: p.merge_commit_sha, run: io.runUrl ?? 'local' };
       try {
         await ctx.record('merged', fields, `Back-filled: #${p.number} was merged by ${policy.accounts.automerge} at ${short(p.merge_commit_sha)}, and its record had not been written.`);
         log(`#${p.number}: back-filled its merged record`);
@@ -194,7 +206,35 @@ export const STEPS = {
   },
 
   async reconcileNonBotWork() {},
-  async recover() {},
+
+  /**
+   * Step 6 (research R11, R12): retry a measured failure the change did not cause, rebase the next eligible PR in order
+   * that is behind main or conflicts, and re-request after a shared failure is fixed on main. Runs only while running
+   * or waiting: while paused nothing acts, and while stopped main itself is broken, so a tick would only churn.
+   * `judged` is every open bot PR with its verdict, eligible ones first in policy order.
+   */
+  async recover(ctx, judged, mainHead) {
+    const { io, policy } = ctx;
+    const globs = await requiredGlobsOnce(ctx);
+    if (!globs) return { stop: true, code: 1 };
+    const mainVerdict = await verdictFor(mainHead, 'push', globs, io);
+    const main = { code: mainVerdict.code, failed: mainVerdict.blocking.map((c) => c.context), advisories: await advisoryState(io, mainHead) };
+    const prs = judged.map((j) => ({
+      p: j.p,
+      v: j.v,
+      check: { pr: j.p.number, code: j.verdict.code, failed: j.verdict.blocking.map((c) => c.context) },
+      updates: j.v.updates ?? updatesFor(j.p),
+      nonBotWork: (j.p.labels ?? []).some((l) => (l?.name ?? l) === ledger.NON_BOT_WORK),
+      behind: j.behind,
+    }));
+    const rio = {
+      ...io,
+      readBody: () => io.readBody(policy.dashboardItem),
+      writeBody: (body) => io.writeBody(body, policy.dashboardItem),
+    };
+    await recover({ ...ctx, io: rio }, prs, main);
+    return undefined;
+  },
 };
 
 /**
@@ -302,32 +342,54 @@ export async function pass({ dryRun = true } = {}, io) {
   await recordState(ctx, state);
   log(`state: ${state}`);
 
-  // 5. Non-bot work labels: in every state but off. 6. Recovery: not while paused.
+  // 5. Non-bot work labels: in every state but off.
   const nb = await STEPS.reconcileNonBotWork(ctx);
   if (nb?.stop) return nb.code;
-  if (state === 'paused') return 0;
-  const rc = await STEPS.recover(ctx, state);
-  if (rc?.stop) return rc.code;
-  if (state !== 'running') return 0;
+  if (state === 'paused' || state === 'stopped') return 0;
 
-  // 7. Merge at most one.
-  const { eligible } = await judge(policy, io, log);
-  if (!eligible.length) {
-    log('nothing eligible to merge this pass');
+  // Judge every open bot PR once, for recovery and the merge: eligibility, the verdict on its head, and whether it is
+  // behind main (main blocks merging an outdated branch, so a behind PR is rebased first, never merged).
+  const { all, eligible } = await judge(policy, io, log);
+  if (!all.length) {
+    log('no open bot PR this pass');
     return 0;
   }
   const requiredGlobs = await requiredGlobsOnce(ctx);
   if (!requiredGlobs) return 1;
-  for (const j of eligible) j.verdict = await verdictFor(j.p.head.sha, 'pull_request', requiredGlobs, io);
-  const othersBusy = eligible.some((j) => !isLockFile(j) && (j.verdict.code === 0 || j.verdict.code === 3));
+  const mainHead = await io.mainHead();
+  for (const j of all) {
+    j.verdict = await verdictFor(j.p.head.sha, 'pull_request', requiredGlobs, io);
+    j.behind = Boolean(j.p.merge_base && mainHead && j.p.merge_base !== mainHead);
+  }
+
+  // 6. Recovery: in running and waiting.
+  try {
+    const rc = await STEPS.recover(ctx, [...eligible, ...all.filter((j) => !j.v.eligible)], mainHead);
+    if (rc?.stop) return rc.code;
+  } catch (err) {
+    log(`recovery failed: ${err.message} — nothing merged this pass`);
+    return 1;
+  }
+  if (state !== 'running') return 0;
+
+  // 7. Merge at most one.
+  if (!eligible.length) {
+    log('nothing eligible to merge this pass');
+    return 0;
+  }
+  const othersBusy = eligible.some((j) => !isLockFile(j) && (j.verdict.code === 0 || j.verdict.code === 3 || (j.behind && j.verdict.code !== 1)));
   for (const j of eligible) {
     const { p } = j;
     if (isLockFile(j) && othersBusy) {
-      log(`#${p.number}: lock-file maintenance waits while another eligible PR is green or pending`);
+      log(`#${p.number}: lock-file maintenance waits while another eligible PR is green, pending or waiting for a rebase`);
       continue;
     }
     if (j.verdict.code !== 0) {
       log(`#${p.number}: required checks ${j.verdict.code === 1 ? 'failed' : 'pending, skipped or missing'} on ${short(p.head.sha)}`);
+      continue;
+    }
+    if (j.behind) {
+      log(`#${p.number}: behind main (merge base ${short(p.merge_base)}, main ${short(mainHead)}); main blocks an outdated branch, so it waits for a rebase`);
       continue;
     }
     if (p.mergeable === false) {
@@ -439,6 +501,27 @@ export function makeControllerIo(token, { env = process.env, log = console.log, 
       if (!globs) throw new Error('branch protection has no status-check rule for main');
       return globs;
     },
+    prComments: (n) => pages(`${R}/issues/${n}/comments`, `GET issues/${n}/comments`),
+    /** The Dependency Dashboard's live body (the policy's dashboardItem). */
+    readBody: async (n) => String(ok(await forge.request('GET', `${R}/issues/${n}`), `GET issues/${n}`)?.body ?? ''),
+    async writeBody(body, n) {
+      ok(await forge.request('PATCH', `${R}/issues/${n}`, { body }), `PATCH issues/${n}`, [200, 201]);
+    },
+    /**
+     * One live renovate.yml run on main (research R11), through forge-pr.mjs's dispatch. A run already queued or running
+     * picks the ticks up itself, so that is not a failure; anything else is.
+     */
+    async dispatchRenovate() {
+      try {
+        await cmdDispatch({ workflow: 'renovate.yml', ref: 'main', inputs: { dryRun: 'false' } }, { forge, repoPath: R, log });
+      } catch (err) {
+        if (/already has/.test(err.message)) {
+          log(`renovate.yml is already queued or running on main; it picks the ticks up (${err.message.split('. ')[0]})`);
+          return;
+        }
+        throw err;
+      }
+    },
     /** Through forge-pr.mjs's merge checks. The verdict was judged just before, by checkSha, on this same head. */
     merge: ({ pr, expectHead }) => cmdMerge({ pr, expectHead }, { forge, repoPath: R, ciStatus: () => 0, log }),
   };
@@ -476,6 +559,11 @@ export async function selftest({ log = console.log } = {}) {
     getPr: async (n) => prs.find((p) => p.number === n),
     commitStatuses: async () => green,
     requiredGlobs: async () => ['guardrails / guardrails (pull_request)'],
+    mainHead: async () => sha('d'),
+    prComments: async () => [],
+    readBody: async () => '',
+    writeBody: async () => {},
+    dispatchRenovate: async () => {},
     merge: async ({ pr }) => { merged.push(pr); const p = prs.find((x) => x.number === pr); p.state = 'closed'; p.merged = true; return { mergeCommit: sha('m') }; },
   };
   const failures = [];
