@@ -14,7 +14,7 @@ export const STOPPED = 'automerge/stopped';
 export const NON_BOT_WORK = 'automerge/non-bot-work';
 
 /** Trailer fields, in the order they are written. */
-export const FIELDS = Object.freeze(['pr', 'branch', 'head', 'updates', 'cause', 'prs', 'merge', 'outcome', 'run', 'state', 'reason']);
+export const FIELDS = Object.freeze(['pr', 'branch', 'head', 'updates', 'cause', 'prs', 'merge', 'outcome', 'combined', 'run', 'state', 'reason']);
 
 /** Each kind's required fields (contracts/automerge-ledger.md, "Record format"). */
 export const KINDS = Object.freeze({
@@ -29,6 +29,13 @@ export const KINDS = Object.freeze({
 });
 
 export const OUTCOMES = Object.freeze(['passed', 'failed', 'cancelled']);
+
+/**
+ * A main-run record's optional `combined`: the state of EVERY context on the judged commit, required or not — what the
+ * forge's red/green mark shows. `outcome` reads only the required checks (it drives the stop rule); `combined` is the
+ * record's answer to "is main green", so a reader never takes "passed" for green (2026-12-18). Absent on older records.
+ */
+export const COMBINED = Object.freeze(['success', 'failure', 'pending']);
 
 /** Idempotency keys (data-model.md). `skipped` is keyed by change, not by presence: see hasRecord. */
 const KEYS = Object.freeze({
@@ -81,6 +88,9 @@ export function formatRecord(kind, fields = {}, sentence = sentenceFor(kind, fie
   if (missing.length) throw new Error(`a ${kind} record requires ${missing.join(', ')}`);
   if (present(fields.outcome) && !OUTCOMES.includes(String(fields.outcome))) {
     throw new Error(`outcome must be one of ${OUTCOMES.join(', ')} (got ${JSON.stringify(fields.outcome)})`);
+  }
+  if (present(fields.combined) && !COMBINED.includes(String(fields.combined))) {
+    throw new Error(`combined must be one of ${COMBINED.join(', ')} (got ${JSON.stringify(fields.combined)})`);
   }
   const parts = FIELDS.filter((f) => present(fields[f])).map((f) => `${f}=${encode(fields[f])}`);
   const oneLine = String(sentence).replace(/\s+/g, ' ').trim();

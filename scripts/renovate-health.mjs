@@ -138,7 +138,11 @@ export function buildReport(facts, now) {
   }
   const merges = facts.merges ?? [];
   const failedMerges = merges.filter((m) => m.mainRun === 'failed');
-  const mergeLines = merges.map((m) => `merged #${m.pr} ${m.id} → main run ${m.mainRun}`);
+  // "Passed" is the required checks only; `combined` (absent on older records) is whether main was green (2026-12-18).
+  const greenNote = (m) => (m.mainRun !== 'passed' || !m.combined ? ''
+    : m.combined === 'failure' ? ', but main is not green (an optional check failed)'
+      : m.combined === 'pending' ? ', optional checks still running' : ', main green');
+  const mergeLines = merges.map((m) => `merged #${m.pr} ${m.id} → main run ${m.mainRun}${greenNote(m)}`);
   const routine = facts.routine ?? { n: 0, cap: '?', branches: [] };
   const over = typeof routine.cap === 'number' && routine.n > routine.cap;
   const routineLine = `routine ${routine.n}/${routine.cap}${over ? ` · exceeded: ${routine.n - routine.cap} more than the cap; open: ${routine.branches.join(', ')}` : ''}`;
@@ -169,7 +173,9 @@ export function buildReport(facts, now) {
     const n = (facts.branches ?? []).length;
     const passed = merges.filter((m) => m.mainRun === 'passed').length;
     const pending = merges.length - passed;
-    const mergeNote = merges.length ? (pending ? ` (${passed} passed, ${pending} pending)` : ' (all main runs passed)') : '';
+    const red = merges.filter((m) => m.mainRun === 'passed' && m.combined === 'failure').length;
+    const redNote = red ? `; ${red} left main not green` : '';
+    const mergeNote = merges.length ? (pending ? ` (${passed} passed, ${pending} pending${redNote})` : ` (all main runs passed${redNote})`) : '';
     const head = `${MARKER} ✅ ${date} healthy: dashboard 0 problems · ${n} bot branches active · ${budget}, none blocked · lock file ${lockText}` +
       ` · merging ${merging.state}, ${merges.length} merged${mergeNote} · routine ${routine.n}/${routine.cap} · waiting ${waiting} (${prev ? trendOf(waiting, prev.value) : 'no previous report'})`;
     return { healthy: true, body: [head, ignoredLine, nonBotLine, trailer].join('\n') };
@@ -299,6 +305,12 @@ async function mergingState(f, policy, records) {
 }
 
 /** The policy entry a merged branch merged under, by branch or branch pattern; the branch itself when none matches. */
+/** A merge's main-run outcome (required checks) and combined state (every check; null on older records). */
+function mainRunOf(records, merge) {
+  const r = records.find((x) => x.kind === 'main-run' && x.merge === merge);
+  return { mainRun: r?.outcome ?? 'pending', combined: r?.combined ?? null };
+}
+
 function entryIdFor(policy, branch) {
   const e = (policy.eligible ?? []).find((x) => x.branch === branch || (x.branchPattern && new RegExp(x.branchPattern).test(branch ?? '')));
   return e?.id ?? branch ?? 'unknown';
@@ -356,7 +368,7 @@ async function readFacts(f, git, config, policy, now) {
       advisory: await advisoryOnMain(f),
       merging: await mergingState(f, policy, records),
       merges: records.filter((r) => r.kind === 'merged' && thisWeek(r.at)).map((m) => ({
-        pr: Number(m.pr), id: entryIdFor(policy, m.branch), mainRun: records.find((r) => r.kind === 'main-run' && r.merge === m.merge)?.outcome ?? 'pending',
+        pr: Number(m.pr), id: entryIdFor(policy, m.branch), ...mainRunOf(records, m.merge),
       })),
       routine: routineCount(policy, botPrs),
       nonBotWork: botPrs.filter((p) => (p.labels ?? []).some((l) => (l?.name ?? l) === NON_BOT_WORK)).map((p) => p.number),

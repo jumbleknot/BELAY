@@ -67,6 +67,20 @@ async function advisoryState(io, sha) {
   return all[0]?.status ?? all[0]?.state ?? null;
 }
 
+/**
+ * "Mergeable" is not "green". The stop rule reads only the required checks; the forge's red/green mark is every
+ * context on the commit. A main-run record states both, so "passed" is never read as "main is green" while an optional
+ * context (the dev container build, the image sweep) is red on the same commit. An optional failure never stops
+ * merging: it is reported, not acted on.
+ */
+function combinedOf(outcome, v) {
+  const names = (list) => (list ?? []).map((c) => c.context).join(', ');
+  if (outcome === 'failed') return { combined: 'failure', note: `a required check failed (${names(v?.blocking)}), so main is not green` };
+  if (v?.advisory?.length) return { combined: 'failure', note: `required checks passed, but main is not green — optional checks failed: ${names(v.advisory)}` };
+  if (v?.advisoryWaiting?.length) return { combined: 'pending', note: `required checks passed; main is not green yet — optional checks still running: ${names(v.advisoryWaiting)}` };
+  return { combined: 'success', note: 'required checks passed and main is green' };
+}
+
 // ── merging state (data-model.md "Merging state") ─────────────────────────────────────────────────────
 
 const CONCLUDED = new Set(['passed', 'failed']);
@@ -182,8 +196,9 @@ export const STEPS = {
         return undefined;
       }
       const outcome = w.outcome;
-      await ctx.record('main-run', { merge: m.merge, outcome, run: await guardrailsRunUrl(io, judged) },
-        `The run on main after the automatic merge of #${m.pr} (${short(m.merge)}${judged !== m.merge ? `, judged on ${short(judged)}` : ''}) ${outcome}.`);
+      const { combined, note } = combinedOf(outcome, v);
+      await ctx.record('main-run', { merge: m.merge, outcome, combined, run: await guardrailsRunUrl(io, judged) },
+        `The run on main after the automatic merge of #${m.pr} (${short(m.merge)}${judged !== m.merge ? `, judged on ${short(judged)}` : ''}) ${outcome}: ${note}.`);
       if (outcome === 'failed') {
         if (!labels.has(ledger.STOPPED)) await ctx.label('add', ledger.STOPPED);
         log(`main FAILED after the automatic merge of #${m.pr}: ${v.blocking.map((c) => c.context).join(', ')}. Set ${ledger.STOPPED}; no merge until a run on main passes.`);

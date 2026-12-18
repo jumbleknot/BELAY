@@ -126,7 +126,10 @@ merges. A PR from any other author is never eligible, however much it looks like
 
 Every decision that changes something is a comment on the ledger issue, ending in a machine-readable trailer
 (`scripts/lib/automerge-ledger.mjs`): `merged`, `main-run`, `skipped`, `retried`, `rebased`, `shared-failure`,
-`re-requested` and `missing-record`. **Only comments by `accounts.automerge` count**; anything else that looks like a
+`re-requested` and `missing-record`. A `main-run` record states two things: `outcome`, the required checks (which
+decide whether merging stops), and `combined`, every check on the commit (what the forge's red/green mark shows). "The
+run on main … passed" alone is **not** "main is green": the sentence says whether main is green and names any optional
+check that failed, and an optional failure never stops merging. **Only comments by `accounts.automerge` count**; anything else that looks like a
 record, a person quoting one included, is ignored and listed in the weekly report. Never edit or delete a ledger
 comment.
 

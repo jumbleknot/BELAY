@@ -25,6 +25,8 @@ The header comes first, then the findings in this order:
    It is never shown as a pass when it is absent.
 4. **Merging state**: `merging <running|paused|stopped|off> for <duration> (<reason>)` (FR-039).
 5. **Automatic merges**: one line each, `merged #<pr> <id> → main run <passed|failed|cancelled|pending>` (FR-039).
+   When the record carries `combined`, a passed run adds `, main green`, `, optional checks still running` or
+   `, but main is not green (an optional check failed)`; the healthy line's merge note adds `; <n> left main not green`.
 6. **Routine PRs against the cap**: `routine <n>/<cap>`, with `exceeded: <why>` when over (edge case).
 7. The existing findings: dashboard problems, `empty`, `stale`, `blocked`, and `lock file <state>`, which still
    includes `starved` (FR-017).
