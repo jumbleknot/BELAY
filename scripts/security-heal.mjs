@@ -306,6 +306,13 @@ export function forge(env, doFetch = fetch) {
     prCommits: async (n) => (await listAll(`/pulls/${n}/commits`, { fetch: doFetch, token: bot, base }))
       .map((c) => ({ sha: c.sha, author: c.author?.login ?? null, committer: c.committer?.login ?? null })),
     createPr: (title, body) => must('POST', '/pulls', { base: 'main', head: HEAL_BRANCH, title, body }, bot),
+    /** The heal token's own account: `{login, email}` (GET /user, as Renovate reads its git author with the same token). */
+    self: async () => {
+      const res = await doFetch(`${env.GITHUB_SERVER_URL}/api/v1/user`, { headers: { Authorization: `token ${bot}` } });
+      if (!res.ok) throw new Error(`GET /user: HTTP ${res.status}`);
+      const u = await res.json();
+      return { login: u?.login ?? null, email: u?.email ?? null };
+    },
     updatePr: (n, patch) => must('PATCH', `/pulls/${n}`, patch, bot),
     openIssues: () => listAll(`/issues?state=open&type=issues&q=${encodeURIComponent('security-heal')}`, { fetch: doFetch, token: issues, base }),
     labels: () => listAll('/labels', { fetch: doFetch, token: issues, base }),
@@ -333,9 +340,16 @@ export async function publish({ title, body }, { env = process.env, api = forge(
     log(`${TAG} PR #${open.number} carries a commit not by ${who}: left alone, nothing pushed over it`);
     return { pr: open.number, leftAlone: true };
   }
+  // The commit carries the email the forge holds for the heal account, so the forge links it to that login. An address
+  // no account owns (the old `@noreply.invalid`) leaves a null login, which the controller and the check above both read
+  // as a person's commit (first live window, 2026-12-16: PR #152 was left alone for ever).
+  const me = await api.self();
+  if (me?.login !== who || !me?.email) {
+    throw new Error(`commit identity: SECURITY_HEAL_TOKEN belongs to ${me?.login ?? 'nobody'}${me?.login === who ? ', which has no email' : `, not ${who}`}; nothing committed`);
+  }
   git('git', ['checkout', '-B', HEAL_BRANCH]);
   git('git', ['add', '-u']);
-  git('git', ['-c', `user.name=${who}`, '-c', `user.email=${who}@noreply.invalid`, 'commit', '-m', `${title}\n\n${body}`]);
+  git('git', ['-c', `user.name=${who}`, '-c', `user.email=${me.email}`, 'commit', '-m', `${title}\n\n${body}`]);
   push(env.SECURITY_HEAL_TOKEN);
   const pr = open ? open.number : (await api.createPr(title, body)).number;
   if (open) await api.updatePr(pr, { title, body });

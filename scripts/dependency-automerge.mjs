@@ -440,6 +440,10 @@ function repoEndpoint(env) {
 export function makeControllerIo(token, { env = process.env, log = console.log, fetchImpl = fetch } = {}) {
   const { apiBase, repoPath: R } = repoEndpoint(env);
   const forge = forgeClient({ apiBase, token, fetchImpl });
+  // Forgejo answers 403 on /branch_protections to anyone but a repository admin, and the merging account is a restricted
+  // Write collaborator (first live window, 2026-12-16). The owner's CI_DIGEST_TOKEN reads it, as for renovate-health
+  // and branch-reaper; unset, the merging token is tried and the pass fails closed on its 403 (research R6).
+  const protections = env.CI_DIGEST_TOKEN ? forgeClient({ apiBase, token: env.CI_DIGEST_TOKEN, fetchImpl }) : forge;
   const ok = (res, what, accept = [200]) => {
     if (!accept.includes(res.status)) throw new Error(`${what} answered ${res.status}${res.data?.message ? ` ${String(res.data.message).slice(0, 200)}` : ''}`);
     return res.data;
@@ -506,9 +510,9 @@ export function makeControllerIo(token, { env = process.env, log = console.log, 
     mainHead: async () => ok(await forge.request('GET', `${R}/branches/main`), 'GET branches/main').commit.id,
     commitStatuses: async (sha) => ok(await forge.request('GET', `${R}/commits/${sha}/status`), `GET commits/${short(sha)}/status`)?.statuses ?? [],
     commitRuns: async (sha) => ok(await forge.request('GET', `${R}/actions/runs?head_sha=${sha}`), `GET actions/runs`)?.workflow_runs ?? [],
-    /** Branch protection's required set for main. Unreadable, or no status-check rule, throws: fail closed (R6). */
+    /** Branch protection's required set for main, read with CI_DIGEST_TOKEN. Unreadable, or no status-check rule, throws: fail closed (R6). */
     async requiredGlobs() {
-      const globs = parseRequiredGlobs(ok(await forge.request('GET', `${R}/branch_protections`), 'GET /branch_protections'), 'main');
+      const globs = parseRequiredGlobs(ok(await protections.request('GET', `${R}/branch_protections`), 'GET /branch_protections'), 'main');
       if (!globs) throw new Error('branch protection has no status-check rule for main');
       return globs;
     },

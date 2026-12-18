@@ -12,7 +12,7 @@ are never deleted (FR-041).
 | Concurrency | `group: dependency-automerge`, `cancel-in-progress: false` |
 | Steps | checkout `main` with `persist-credentials: false`; set up Node at the pinned version; run `node scripts/dependency-automerge.mjs [--apply]`; publish the failure digest last |
 | Install | Node built-ins only, with no `pnpm install` (MCM measured 12–17 s per pass) |
-| Tokens | `DEP_AUTOMERGE_TOKEN`, only in the controller step; `GITHUB_TOKEN` for reads |
+| Tokens | `DEP_AUTOMERGE_TOKEN`, only in the controller step; `CI_DIGEST_TOKEN` in the same step, for the `/branch_protections` read only (admin-only endpoint) |
 | `--apply` | on `schedule`, or on a dispatch with `dryRun=false`. A dry run prints the decisions and writes nothing. |
 
 **A pass runs in this order**, and any read failure exits 1 having merged nothing:

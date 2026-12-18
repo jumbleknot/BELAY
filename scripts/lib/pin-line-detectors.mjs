@@ -10,6 +10,8 @@ import { basename } from 'node:path';
 
 export const COMMENT = /^\s*(#|\/\/|\*|<!--)/;
 export const VERSIONISH = /^(v?\d+(\.\d+)+([-+][\w.]+)?|[0-9a-f]{64})$/;
+/** A dotted version inside a file name such as `trivy_0.76.2_Linux-64bit.tar.gz` or `powershell-7.7.1-linux-x64.tar.gz`. */
+export const ASSET_VERSION = /(?<![A-Za-z0-9.])\d+(?:\.\d+){2,}(?![\d.]*\d)/;
 export const WORKFLOW = /^\.forgejo\/workflows\/[^/]+\.ya?ml$/;
 export const DOCKERFILE = (f) => /Dockerfile/.test(basename(f));
 
@@ -22,7 +24,15 @@ export const DETECTORS = Object.freeze([
   { kind: 'action-sha', scope: (f) => WORKFLOW.test(f), find: (raw) => [...raw.matchAll(/\buses:\s*([\w.-]+\/[\w./-]+)@([0-9a-f]{40})\b/g)].map((m) => [m[1], m[2]]) },
   { kind: 'node-version', scope: (f) => WORKFLOW.test(f), find: (raw) => [...raw.matchAll(/\bnode-version:\s*['"]?(\d+\.\d+\.\d+)['"]?/g)].map((m) => ['node', m[1]]) },
   { kind: 'image-digest', scope: () => true, find: (raw) => [...raw.matchAll(/([\w./:-]+@sha256:[0-9a-f]{64})/g)].map((d) => [d[1].split('@')[0], d[1]]) },
-  { kind: 'script-frozen-field', frozenField: true, scope: (f) => /\.(m?js|cjs)$/.test(f), find: (raw) => { const m = raw.match(/^\s*(version|sha256):\s*['"]([^'"]+)['"]/); return m && VERSIONISH.test(m[2]) ? [[m[1], m[2]]] : []; } },
+  // `asset` is the release file name, which carries the version (renovate.json's customManagers capture it there, so
+  // the version, asset and sha256 lines move together); its pin value is that version.
+  { kind: 'script-frozen-field', frozenField: true, scope: (f) => /\.(m?js|cjs)$/.test(f), find: (raw) => {
+    const m = raw.match(/^\s*(version|sha256|asset):\s*['"]([^'"]+)['"]/);
+    if (!m) return [];
+    if (m[1] !== 'asset') return VERSIONISH.test(m[2]) ? [[m[1], m[2]]] : [];
+    const v = m[2].match(ASSET_VERSION);
+    return v ? [[m[1], v[0]]] : [];
+  } },
   { kind: 'script-constant', scope: (f) => /\.(m?js|cjs)$/.test(f), find: (raw) => { const m = raw.match(/^\s*(?:export\s+)?const\s+([A-Z][A-Z0-9_]*?(?:_PIN|_VERSION|_TOOLCHAIN|_SHA256))\s*=\s*['"]([^'"]+)['"]/); return m && VERSIONISH.test(m[2]) ? [[m[1], m[2]]] : []; } },
   { kind: 'dockerfile-arg', scope: (f) => DOCKERFILE(f), find: (raw) => { const m = raw.match(/^\s*ARG\s+([A-Z0-9_]*VERSION)=(\S+)/); return m ? [[m[1], m[2]]] : []; } },
   { kind: 'installer-url', scope: () => true, find: (raw) => [...raw.matchAll(/https?:\/\/[^\s'"`]*?\/v?(\d+\.\d+\.\d+)\/[^\s'"`]*/g)].map((u) => [u[0], u[1]]) },

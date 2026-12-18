@@ -4,8 +4,8 @@ title: CI guardrails, the failure digest, and the PR loop
 description: The single guardrails Forgejo Actions workflow required on main — what it runs and how to reproduce it locally, how a failure is read back from the redacted digest and its package bundle with ci-status.mjs, the dedicated repository runner and the one exception to it (the dev-container image job, which never runs pull-request code), the sast job beside guardrails, the report-only registry-retention job, branch protection, the terminal PR loop through forge-pr.mjs, and the rule every new job must follow.
 tags: [ci, forgejo, pull-requests, runbook]
 resource: docs/runbooks/ci.md
-resource-sha256: 306f0099148279f7036883925236eaf7824882fd250cdb0c8df719e837ebf56b
-timestamp: 2026-12-14T03:45:05.557Z
+resource-sha256: 90b96c9ed0e95551f7485de8d64889e6ce108449685a1660dabbcf02c9411eba
+timestamp: 2026-12-18T00:00:16.662Z
 ---
 
 # CI guardrails, the failure digest, and the PR loop
@@ -131,7 +131,8 @@ node scripts/forge-pr.mjs merge <n> --expect-head "$(git rev-parse HEAD)"
   `security-heal/verdict` on `main`'s commit; a dispatch is a dry run
   ([ADR-0009](../decisions/adr-0009-dependency-updates-merge-under-a-written-policy.md)).
 - **`dependency-automerge.yml` runs the auto-merge controller every 30 minutes** with `DEP_AUTOMERGE_TOKEN`, which
-  no pull-request workflow may reference. It merges at most one policy-eligible, green bot PR a pass, and stops
+  no pull-request workflow may reference. Branch protection is read with `CI_DIGEST_TOKEN`: only a repository admin
+  may read `/branch_protections`. It merges at most one policy-eligible, green bot PR a pass, and stops
   itself when `main` fails after an automatic merge. A dispatch is a dry run; it is not a merge check.
 - **The `renovate` workflow's `advisory-check` job** audits the whole repository before every bot run and posts
   `dependency-advisories` on `main`'s head. It is never a required check.
