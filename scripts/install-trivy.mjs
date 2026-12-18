@@ -20,9 +20,9 @@ import { join } from 'node:path';
 import { isMain } from './lib/is-main.mjs';
 
 export const TRIVY_PIN = Object.freeze({
-  version: '0.76.2',
-  asset: 'trivy_0.76.2_Linux-64bit.tar.gz',
-  sha256: 'bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf',
+  version: '0.77.0',
+  asset: 'trivy_0.77.0_Linux-64bit.tar.gz',
+  sha256: 'c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6',
 });
 
 const RELEASES = 'https://github.com/aquasecurity/trivy/releases/download';
