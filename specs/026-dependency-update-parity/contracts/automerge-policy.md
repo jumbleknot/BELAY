@@ -62,6 +62,11 @@ controller does nothing until it is set.
 3. **A file matching `deletionOnlyPaths`**: every changed line must be a removal. Otherwise `deletion-only`.
 4. **Any other file** must match `allowedPaths`. Otherwise `path`.
 
+**Extra checks for some paths** (`extraRequiredContexts`, amendment 2026-12-18): each rule is `{paths, contexts}`. A PR
+touching any of a rule's `paths` must also pass its `contexts`, which are added to branch protection's set for that
+PR's verdict and merge (`requiredGlobsFor`). The delivered rule makes `image-scan / sweep (pull_request)` required for
+`security/images/allowlist.yaml`, and `policyProblems()` refuses a policy that lets that file change without it.
+
 ## Eligibility order
 
 `preCheck()` runs first:

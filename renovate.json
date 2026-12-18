@@ -198,6 +198,11 @@
       "minimumReleaseAgeBehaviour": "timestamp-optional"
     },
     {
+      "description": "Feature 026 amendment (2026-12-18): every Docker update deletes the image-allowlist entries its re-pin strands (scripts/discharge-allowlist.mjs), so check-allowlist-pins passes without a person. The controller merges such a PR only when image-scan's sweep passed on it (policy extraRequiredContexts). Rule C8.",
+      "matchDatasources": ["docker"],
+      "postUpgradeTasks": { "commands": ["node scripts/discharge-allowlist.mjs"], "fileFilters": ["security/images/allowlist.yaml"], "executionMode": "update" }
+    },
+    {
       "description": "ghcr.io and quay.io publish no tag timestamps the docker datasource can read.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["/^ghcr\\.io\\//", "/^quay\\.io\\//"],

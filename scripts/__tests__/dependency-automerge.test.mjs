@@ -38,6 +38,7 @@ function policy() {
     deletionOnlyPaths: ['security/images/allowlist.yaml'],
     neverAutomerge: ['.forgejo/dependency-automerge-policy.json', 'scripts/schemas/**', 'renovate.json', 'scripts/dependency-automerge.mjs', 'scripts/lib/**', 'security/**'],
     neverPackages: ['github/spec-kit'],
+    extraRequiredContexts: [{ paths: ['security/images/allowlist.yaml'], contexts: ['image-scan / sweep (pull_request)'] }],
   };
 }
 
@@ -899,5 +900,47 @@ describe('non-bot work', () => {
     await run(f, { dryRun: true });
     assert.deepEqual(f.calls.prLabel, []);
     assert.ok(f.logs.some((l) => /\[dry-run\] would add automerge\/non-bot-work to #11/.test(l)), f.logs.join('\n'));
+  });
+});
+
+// Feature 026 amendment (2026-12-18): a base-image re-pin carries discharge-allowlist's deletion of the entry keyed to the
+// old pin. It merges only when image-scan's sweep passed on its head (policy extraRequiredContexts): pending waits, failed
+// is left for a person, exactly as for a required check.
+describe('a re-pin that deletes an image-allowlist entry', () => {
+  const OLD = 'a'.repeat(40);
+  const NEW = 'b'.repeat(40);
+  const REPIN = [
+    { path: '.forgejo/workflows/guardrails.yml', added: [`      - uses: actions/setup-node@${NEW} # v7`], removed: [`      - uses: actions/setup-node@${OLD} # v7`] },
+    { path: 'security/images/allowlist.yaml', added: [], removed: ["- image: 'node:26-bookworm@sha256:x'", "  id: 'CVE-2026-139281'"] },
+  ];
+  const sweep = (state) => ({ context: 'image-scan / sweep (pull_request)', status: state, description: '', created_at: '2026-12-14T10:00:00Z' });
+  const repin = () => pr(31, 'renovate/pin-group', sha('e'), { body: digestBody(), files: REPIN, mergeBase: MAIN });
+
+  test('the sweep passed on its head: it merges', async () => {
+    const f = forge({ prs: [repin()], checks: { [sha('e')]: [...GREEN, sweep('success')] } });
+    assert.equal(await run(f), 0, f.logs.join('\n'));
+    assert.deepEqual(f.calls.merge.map((m) => m.pr), [31], f.logs.join('\n'));
+  });
+
+  test('the sweep failed on its head: nothing merges, though every protected check is green', async () => {
+    const f = forge({ prs: [repin()], checks: { [sha('e')]: [...GREEN, sweep('failure')] } });
+    await run(f);
+    assert.deepEqual(f.calls.merge, [], f.logs.join('\n'));
+    assert.ok(f.logs.some((l) => /#31: required checks failed/.test(l)), f.logs.join('\n'));
+  });
+
+  test('the sweep is pending or has not posted: it waits', async () => {
+    for (const checks of [[...GREEN, sweep('pending')], GREEN]) {
+      const f = forge({ prs: [repin()], checks: { [sha('e')]: checks } });
+      await run(f);
+      assert.deepEqual(f.calls.merge, [], f.logs.join('\n'));
+      assert.ok(f.logs.some((l) => /#31: required checks pending, skipped or missing/.test(l)), f.logs.join('\n'));
+    }
+  });
+
+  test('a PR that does not touch the allowlist still needs only protection\'s checks', async () => {
+    const f = forge({ prs: [pr(32, 'renovate/patch-and-minor', sha('f'), { mergeBase: MAIN })], checks: { [sha('f')]: GREEN } });
+    assert.equal(await run(f), 0, f.logs.join('\n'));
+    assert.deepEqual(f.calls.merge.map((m) => m.pr), [32]);
   });
 });

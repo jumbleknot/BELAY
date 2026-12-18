@@ -223,7 +223,7 @@ function goodWorkflow() {
     on: { schedule: [{ cron: '17 1,7,13,19 * * *' }, { cron: '0 5 * * 3' }] },
     jobs: { renovate: { steps: [
       { run: 'bash scripts/ci-log-step.sh renovate-install-pnpm bash scripts/install-pnpm.sh' },
-      { env: { RENOVATE_ALLOWED_COMMANDS: '["^node scripts/refresh-pin-checksum\\\\.mjs (trivy|rustup-init|cargo-audit|pwsh)$"]' }, run: 'x' },
+      { env: { RENOVATE_ALLOWED_COMMANDS: '["^node scripts/refresh-pin-checksum\\\\.mjs (trivy|rustup-init|cargo-audit|pwsh)$", "^node scripts/discharge-allowlist\\\\.mjs$"]' }, run: 'x' },
     ] } },
   };
 }
@@ -437,30 +437,52 @@ const pairRules = () => ['trivy', 'rustup-init', 'cargo-audit', 'pwsh'].map((pin
   matchDepNames: [pin], postUpgradeTasks: { commands: [`node scripts/refresh-pin-checksum.mjs ${pin}`],
     fileFilters: [PAIR_FILE[pin]], executionMode: 'update' },
 }));
-test('C8 passes when each pair has its post-upgrade task, allowed by the workflow', () => {
-  assert.deepEqual(run('C8', (c) => c.config.packageRules.push(...pairRules())), []);
+// Feature 026 amendment (2026-12-18): a base-image re-pin strands its allowlist entry, and check-allowlist-pins then
+// fails the PR until a person deletes it. Every Docker update runs scripts/discharge-allowlist.mjs, which deletes the
+// stranded entries, so the re-pin heals without a person; the controller merges it only when image-scan's sweep passed.
+const DISCHARGE = 'node scripts/discharge-allowlist.mjs';
+const dischargeRule = () => ({ matchDatasources: ['docker'], postUpgradeTasks: { commands: [DISCHARGE], fileFilters: ['security/images/allowlist.yaml'], executionMode: 'update' } });
+const c8Rules = () => [...pairRules(), dischargeRule()];
+test('C8 passes when each pair has its post-upgrade task, and Docker updates discharge the allowlist, all allowed by the workflow', () => {
+  assert.deepEqual(run('C8', (c) => c.config.packageRules.push(...c8Rules())), []);
+});
+test('C8 fails when no Docker rule runs the allowlist discharge, naming it', () => {
+  const v = run('C8', (c) => c.config.packageRules.push(...pairRules()));
+  assert.equal(v.length, 1, JSON.stringify(v));
+  assert.match(v[0].detail, /discharge-allowlist/);
+});
+test('C8 fails a discharge rule narrowed to some images, or one that cannot write the allowlist', () => {
+  const narrowed = run('C8', (c) => { const d = dischargeRule(); d.matchDepNames = ['node']; c.config.packageRules.push(...pairRules(), d); });
+  assert.ok(narrowed.some((x) => /discharge-allowlist/.test(x.detail)), JSON.stringify(narrowed));
+  const noFilter = run('C8', (c) => { const d = dischargeRule(); d.postUpgradeTasks.fileFilters = []; c.config.packageRules.push(...pairRules(), d); });
+  assert.ok(noFilter.some((x) => /discharge-allowlist/.test(x.detail)), JSON.stringify(noFilter));
+});
+test('C8 fails the discharge when the workflow does not allow it', () => {
+  const v = run('C8', (c) => { c.config.packageRules.push(...c8Rules()); c.workflow.jobs.renovate.steps[1].env.RENOVATE_ALLOWED_COMMANDS = '["^node scripts/refresh-pin-checksum\\\\.mjs (trivy|rustup-init|cargo-audit|pwsh)$"]'; });
+  assert.equal(v.length, 1, JSON.stringify(v));
+  assert.match(v[0].detail, /discharge-allowlist.*RENOVATE_ALLOWED_COMMANDS/);
 });
 test('C8 fails when the pwsh pair (feature 016) has no post-upgrade task', () => {
-  const v = run('C8', (c) => c.config.packageRules.push(...pairRules().filter((r) => r.matchDepNames[0] !== 'pwsh')));
+  const v = run('C8', (c) => c.config.packageRules.push(...pairRules().filter((r) => r.matchDepNames[0] !== 'pwsh'), dischargeRule()));
   assert.ok(v.some((x) => /pwsh/.test(x.detail)), JSON.stringify(v));
 });
 test('C8 fails a pair with no post-upgrade task', () => {
-  assert.equal(run('C8', (c) => c.config.packageRules.push(...pairRules().slice(1))).length, 1);
+  assert.equal(run('C8', (c) => c.config.packageRules.push(...pairRules().slice(1), dischargeRule())).length, 1);
 });
 test('C8 fails a command other than the refresh script', () => {
-  const v = run('C8', (c) => { const r = pairRules(); r[0].postUpgradeTasks.commands = ['sh -c evil']; c.config.packageRules.push(...r); });
+  const v = run('C8', (c) => { const r = c8Rules(); r[0].postUpgradeTasks.commands = ['sh -c evil']; c.config.packageRules.push(...r); });
   assert.ok(v.some((x) => /trivy/.test(x.detail)));
 });
 test('C8 fails a command the workflow does not allow', () => {
-  assert.equal(run('C8', (c) => { c.config.packageRules.push(...pairRules()); c.workflow.jobs.renovate.steps[1].env.RENOVATE_ALLOWED_COMMANDS = '["^node scripts/refresh-pin-checksum\\\\.mjs trivy$"]'; }).length, 3,
-    'one violation for each pair the workflow does not allow: rustup-init, cargo-audit and pwsh');
+  assert.equal(run('C8', (c) => { c.config.packageRules.push(...c8Rules()); c.workflow.jobs.renovate.steps[1].env.RENOVATE_ALLOWED_COMMANDS = '["^node scripts/refresh-pin-checksum\\\\.mjs trivy$"]'; }).length, 4,
+    'one violation for each task the workflow does not allow: rustup-init, cargo-audit, pwsh and the allowlist discharge');
 });
 
 // Feature 026 (T060, FR-026, US6-AC9): the checksum guard and the automatic refresh cover the same tools. Every
 // sha256 constant in the tree has a CHECKSUM_PAIRS entry, and every entry's constant is in the tree.
 test('C8 fails a sha256 constant that no CHECKSUM_PAIRS entry refreshes, naming the tool', () => {
   const v = run('C8', (c) => {
-    c.config.packageRules.push(...pairRules());
+    c.config.packageRules.push(...c8Rules());
     c.root = tree({ 'pnpm-lock.yaml': '', ...PAIR_TREE, 'scripts/install-gitleaks.mjs': `export const GITLEAKS_SHA256 = '${SHA64}';` });
   });
   assert.equal(v.length, 1, JSON.stringify(v));
@@ -469,14 +491,14 @@ test('C8 fails a sha256 constant that no CHECKSUM_PAIRS entry refreshes, naming 
 });
 test('C8 fails a frozen pin object whose sha256 field no pair refreshes', () => {
   const v = run('C8', (c) => {
-    c.config.packageRules.push(...pairRules());
+    c.config.packageRules.push(...c8Rules());
     c.root = tree({ 'pnpm-lock.yaml': '', ...PAIR_TREE, 'scripts/install-grype.mjs': ['export const GRYPE_PIN = Object.freeze({', "  version: '1.0.0',", `  sha256: '${SHA64}',`, '});'].join('\n') });
   });
   assert.ok(v.some((x) => /grype/.test(x.detail)), JSON.stringify(v));
 });
 test('C8 fails a CHECKSUM_PAIRS entry whose constant is missing from its file, naming the tool', () => {
   const v = run('C8', (c) => {
-    c.config.packageRules.push(...pairRules());
+    c.config.packageRules.push(...c8Rules());
     c.root = tree({ 'pnpm-lock.yaml': '', ...PAIR_TREE, 'scripts/sast-prepare.mjs': `export const RUSTUP_INIT_SHA256 = '${SHA64}';` });
   });
   assert.equal(v.length, 1, JSON.stringify(v));

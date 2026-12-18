@@ -47,6 +47,13 @@ const DISTINCT_ACCOUNTS = Object.freeze([
 
 export const LAST_IN_ORDER = 'lock-file-maintenance';
 
+/**
+ * Paths whose change must pass an extra check, and that check (feature 026 amendment, 2026-12-18). Deleting an
+ * image-allowlist entry is safe only if the image now pinned is clean, which is what image-scan's sweep on the PR's head
+ * proves. A policy that lets such a path change must list the context for it in `extraRequiredContexts`.
+ */
+export const SCAN_GUARDED = Object.freeze([{ path: 'security/images/allowlist.yaml', context: /^image-scan \/ sweep\b/ }]);
+
 export function loadSchema({ root = ROOT } = {}) {
   return JSON.parse(readFileSync(resolve(root, SCHEMA_PATH), 'utf8'));
 }
@@ -194,7 +201,26 @@ export function policyProblems(policy, schema = loadSchema()) {
   if (uncovered.length) {
     problems.push(`${uncovered.join(', ')} must be covered by neverAutomerge or pinOnlyPaths: only a pin bump to the controller's workflow may merge (FR-004)`);
   }
+  const changeable = [...(policy.allowedPaths ?? []), ...(policy.pinOnlyPaths ?? []), ...(policy.deletionOnlyPaths ?? [])];
+  for (const { path, context } of SCAN_GUARDED) {
+    if (!changeable.some((g) => globMatch(String(g), path))) continue;
+    const covered = (policy.extraRequiredContexts ?? []).some((r) => (r?.paths ?? []).some((g) => globMatch(String(g), path)) && (r?.contexts ?? []).some((c) => context.test(String(c))));
+    if (!covered) problems.push(`${path} may change, so extraRequiredContexts must require ${context.source.replace(/\\/g, '')} for it: deleting an allowlist entry is safe only when the image now pinned scans clean`);
+  }
   return problems;
+}
+
+/**
+ * The checks one PR must pass: branch protection's `globs`, plus the contexts of every `extraRequiredContexts` rule
+ * whose paths the PR's `files` touch. Without its files (null), protection's set alone.
+ */
+export function requiredGlobsFor(policy, files, globs) {
+  const out = [...globs];
+  for (const r of policy?.extraRequiredContexts ?? []) {
+    if (!(files ?? []).some((f) => r.paths.some((g) => globMatch(g, f.path)))) continue;
+    for (const c of r.contexts) if (!out.includes(c)) out.push(c);
+  }
+  return out;
 }
 
 /** An eligible id's position in the merge order; an id outside `order` sorts after every listed one. */

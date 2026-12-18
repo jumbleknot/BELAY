@@ -29,7 +29,7 @@ import { parseOrigin, readOrigin } from './lib/forge-credential.mjs';
 import { parseRequiredGlobs } from './ci-status.mjs';
 import { cmdDispatch, cmdMerge, forgeClient } from './forge-pr.mjs';
 import * as ledger from './lib/automerge-ledger.mjs';
-import { eligibility, loadPolicy, loadSchema, orderIndex, parseUnifiedDiff, parseUpdateRows, policyProblems, preCheck, updatesHash } from './lib/automerge-policy.mjs';
+import { eligibility, loadPolicy, loadSchema, orderIndex, parseUnifiedDiff, parseUpdateRows, policyProblems, preCheck, requiredGlobsFor, updatesHash } from './lib/automerge-policy.mjs';
 import { mergeWhenGreen, verdictFor, waitForMain } from './dependency-batch.mjs';
 import { recover } from './lib/automerge-recovery.mjs';
 import { reconcileLabel } from './lib/non-bot-work.mjs';
@@ -265,9 +265,10 @@ async function judge(policy, io, log) {
       if (/^(renovate\/|security-heal\/)/.test(p.head?.ref ?? '')) log(`#${p.number} ${p.head?.ref}: ineligible — author: ${pre.detail}`);
       continue;
     }
-    const v = pre ?? eligibility(p, await io.prFiles(p.number), policy);
+    const files = pre ? null : await io.prFiles(p.number);
+    const v = pre ?? eligibility(p, files, policy);
     log(`#${p.number} ${p.head?.ref}: ${v.eligible ? `eligible (${v.id})` : `ineligible — ${v.reason}: ${v.detail}`}`);
-    all.push({ p, v });
+    all.push({ p, v, files });
   }
   const eligible = all.filter((j) => j.v.eligible).sort((a, b) => orderIndex(policy, a.v.id) - orderIndex(policy, b.v.id) || a.p.number - b.p.number);
   return { all, eligible };
@@ -369,7 +370,9 @@ export async function pass({ dryRun = true } = {}, io) {
   if (!requiredGlobs) return 1;
   const mainHead = await io.mainHead();
   for (const j of all) {
-    j.verdict = await verdictFor(j.p.head.sha, 'pull_request', requiredGlobs, io);
+    // Protection's set, plus any check the policy adds for a path this PR touches (extraRequiredContexts).
+    j.globs = requiredGlobsFor(policy, j.files, requiredGlobs);
+    j.verdict = await verdictFor(j.p.head.sha, 'pull_request', j.globs, io);
     j.behind = Boolean(j.p.merge_base && mainHead && j.p.merge_base !== mainHead);
   }
 
@@ -415,7 +418,7 @@ export async function pass({ dryRun = true } = {}, io) {
       log(`[dry-run] would merge #${p.number} (${p.head.ref}) at ${short(p.head.sha)}`);
       return 0;
     }
-    const r = await mergeWhenGreen({ pr: p.number, expectHead: p.head.sha, requiredGlobs }, io);
+    const r = await mergeWhenGreen({ pr: p.number, expectHead: p.head.sha, requiredGlobs: j.globs }, io);
     log(`#${p.number}: ${r.outcome} — ${r.reason}`);
     if (r.outcome !== 'merged' && r.outcome !== 'already-merged') return 1;
     await ctx.record('merged', { pr: p.number, branch: p.head.ref, head: p.head.sha, updates: j.v.updates, merge: r.mergeCommit, run: io.runUrl ?? 'local' },

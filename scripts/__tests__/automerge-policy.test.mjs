@@ -5,7 +5,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { loadPolicy, loadSchema, policyProblems, orderIndex, preCheck, eligibility, parseUnifiedDiff, entryFor, updatesHash, RENOVATE_FOOTER } from '../lib/automerge-policy.mjs';
+import { loadPolicy, loadSchema, policyProblems, orderIndex, preCheck, eligibility, parseUnifiedDiff, entryFor, updatesHash, requiredGlobsFor, RENOVATE_FOOTER } from '../lib/automerge-policy.mjs';
 
 /** A valid policy: the contract's file with its placeholders filled in. Each test breaks one field of a copy. */
 function validPolicy() {
@@ -40,6 +40,7 @@ function validPolicy() {
       'security/**',
     ],
     neverPackages: ['github/spec-kit'],
+    extraRequiredContexts: [{ paths: ['security/images/allowlist.yaml'], contexts: ['image-scan / sweep (pull_request)'] }],
   };
 }
 
@@ -518,5 +519,47 @@ describe('parseUnifiedDiff', () => {
   test('a deleted file is named by its old path; a new file by its new path', () => {
     const diff = 'diff --git a/old.txt b/old.txt\ndeleted file mode 100644\n--- a/old.txt\n+++ /dev/null\n@@ -1 +0,0 @@\n-gone\ndiff --git a/new.txt b/new.txt\nnew file mode 100644\n--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1 @@\n+here\n';
     assert.deepEqual(parseUnifiedDiff(diff).map((f) => f.path), ['old.txt', 'new.txt']);
+  });
+});
+
+// Feature 026 amendment (2026-12-18): a PR that deletes an image-allowlist entry (a base-image re-pin carrying
+// discharge-allowlist's cleanup) merges only when image-scan's sweep passed on its head: the new image is clean. That is
+// the judgement a person made by hand before, so the policy may not let the allowlist change without it.
+describe('extraRequiredContexts', () => {
+  const REQ = ['guardrails / guardrails (pull_request)', 'guardrails / sast (pull_request)'];
+  const SWEEP = 'image-scan / sweep (pull_request)';
+  const f = (path) => ({ path, added: [], removed: ['x'] });
+
+  test('a PR touching a listed path must also pass its contexts; any other PR keeps protection\'s set', () => {
+    const p = validPolicy();
+    assert.deepEqual(requiredGlobsFor(p, [f('pnpm-lock.yaml'), f('security/images/allowlist.yaml')], REQ), [...REQ, SWEEP]);
+    assert.deepEqual(requiredGlobsFor(p, [f('pnpm-lock.yaml')], REQ), REQ);
+    assert.deepEqual(requiredGlobsFor(p, null, REQ), REQ, 'a PR judged without its files keeps protection\'s set');
+    assert.deepEqual(requiredGlobsFor({ ...p, extraRequiredContexts: undefined }, [f('security/images/allowlist.yaml')], REQ), REQ);
+  });
+
+  test('a context already required is not listed twice', () => {
+    assert.deepEqual(requiredGlobsFor(validPolicy(), [f('security/images/allowlist.yaml')], [...REQ, SWEEP]), [...REQ, SWEEP]);
+  });
+
+  test('the policy is refused when the allowlist may change without the image-scan sweep', () => {
+    assert.deepEqual(problemsOf(() => {}), []);
+    for (const mutate of [
+      (p) => { delete p.extraRequiredContexts; },
+      (p) => { p.extraRequiredContexts = [{ paths: ['security/images/allowlist.yaml'], contexts: ['guardrails / sast (pull_request)'] }]; },
+      (p) => { p.extraRequiredContexts = [{ paths: ['security/other.yaml'], contexts: [SWEEP] }]; },
+    ]) {
+      assert.ok(problemsOf(mutate).some((x) => /allowlist\.yaml.*image-scan/.test(x)), JSON.stringify(problemsOf(mutate)));
+    }
+  });
+
+  test('a policy that never lets the allowlist change needs no sweep rule', () => {
+    assert.deepEqual(problemsOf((p) => { delete p.extraRequiredContexts; p.deletionOnlyPaths = []; }), []);
+  });
+
+  test('the schema refuses a rule with no paths or no contexts', () => {
+    for (const bad of [{ paths: [], contexts: [SWEEP] }, { paths: ['a'], contexts: [] }, { paths: ['a'] }]) {
+      assert.ok(problemsOf((p) => { p.extraRequiredContexts = [bad]; }).length > 0, JSON.stringify(bad));
+    }
   });
 });

@@ -69,7 +69,7 @@ and supersedes the merge mechanism and the patch-only boundary of ADR-0007.
 | R6 | "Green" means `ci-status` code 0 on the head's `pull_request` contexts against branch protection, read with `CI_DIGEST_TOKEN` (admin-only endpoint; amended 2026-12-17). Unreadable protection fails closed. |
 | R7 | The stop rule judges the `guardrails` push run on the merge commit. A cancelled run is followed to the next descendant. |
 | R8 | Routine groups are the `pin group`, `patch and minor`, the lockstep groups and the lock file. `prHourlyLimit` is 5. The order lives in the policy, with the lock file last. |
-| R9 | A new lint rule fails any image-allowlist entry that matches no pinned image, which blocks the re-pin PR until a person deletes or re-keys the entry. The allowlist is `deletionOnlyPaths`. |
+| R9 | A new lint rule fails any image-allowlist entry that matches no pinned image, which blocks the re-pin PR until the entry is deleted or re-keyed. The allowlist is `deletionOnlyPaths`. *Amended 2026-12-18*: a bot re-pin deletes the entry itself (`discharge-allowlist.mjs`) and merges only when `image-scan / sweep` passed. |
 | R10 | Non-bot work is any commit with an author or committer other than the bot. It gets a label, every tick is withheld, and `security-heal` must not force-push over it. |
 | R11 | Retry happens once, only when every failing job matches a measured signature (starting with `advisory-source-unreachable`). Digests are trusted only from `ciDigest`. |
 | R12 | A shared failure (at least 2 PRs and more than half fail one context) is re-requested by ticks once the context passes on `main`. |

@@ -118,9 +118,9 @@ export function scanImage(ref, { imageSrc, spawn = spawnSync, env = process.env,
  */
 export const BUILT_IMAGES = Object.freeze(['belay-devcontainer']);
 
-const DOCKERFILE = /(?:^|\/)[^/]*Dockerfile[^/]*$/;
-const COMPOSE = /^infrastructure-as-code\/.+\.ya?ml$/;
-const WORKFLOW = /^\.forgejo\/workflows\/[^/]+\.ya?ml$/;
+export const DOCKERFILE = /(?:^|\/)[^/]*Dockerfile[^/]*$/;
+export const COMPOSE = /^infrastructure-as-code\/.+\.ya?ml$/;
+export const WORKFLOW = /^\.forgejo\/workflows\/[^/]+\.ya?ml$/;
 const FROM_LINE = /^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?/i;
 const ARG_LINE = /^\s*ARG\s+([A-Za-z_][A-Za-z0-9_]*)(?:=(?:"([^"]*)"|'([^']*)'|(\S*)))?/i;
 const IMAGE_KEY = /^\s*image:\s*["']?((?:\$\{[^}]*\}|[^"'#\s])+)["']?/;
