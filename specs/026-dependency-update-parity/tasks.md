@@ -1122,6 +1122,16 @@ state, the cap, the ignored records and the non-bot work. A healthy week stays a
   - zero hand merges, zero dashboard ticks and zero hand-started bot runs;
   - the 08:30 report.
   - **Done when**: SC-001 to SC-018 are checked in the completion checklist, with evidence links.
+  - **First window, 2026-12-16 — not done; it merged nothing.** Renovate opened its 5 routine PRs on time, and
+    `security-heal` opened #152. Three defects stopped the window, fixed in branch `fix/automerge-window`:
+    1. Every controller pass exited 1 on `GET /branch_protections` → 403. That endpoint is admin-only, and the merging
+       account is a restricted Write collaborator (R6 amended: read with `CI_DIGEST_TOKEN`).
+    2. The heal committed as `@noreply.invalid`, so its commit had no login. The controller labelled #152
+       non-bot work, and the heal then left its own PR alone. It now commits with the email from `GET /user`.
+    3. The pin group (#153) was ineligible: its `asset:` lines were not pin lines, and `\b` missed the version
+       in `trivy_0.76.2_`.
+    #152 was also red: a guard pinned the real file's keyed-override count at 2, and the heal adds one by design.
+    The guard now derives the count from the file. Re-run this task on the next window.
 - [X] T095 Note for the Product Owner, in the PR description: proposal #86 and spec 015 are to be revised to cover
   only what 026 leaves (research R18).
   - **Done when**: the note is in the PR body.

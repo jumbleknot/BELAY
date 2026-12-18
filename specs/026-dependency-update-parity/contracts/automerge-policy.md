@@ -57,7 +57,8 @@ controller does nothing until it is set.
    detectors exported from `check-renovate-config.mjs` and shared with rule C6. A detector matches a pin-shaped
    substring, so that alone is not enough (security review of PR #149): the added and removed lines must also pair
    one for one, and each added line must equal its removed partner once 40- and 64-hex hashes and dotted versions
-   are masked. Only a pin's value changes. Otherwise `pin-only`.
+   are masked (a version is masked after an underscore too, as in `trivy_0.76.2_`). Only a pin's value changes.
+   A `*_PIN` block's `asset` line is a pin line when its file name carries a dotted version. Otherwise `pin-only`.
 3. **A file matching `deletionOnlyPaths`**: every changed line must be a removal. Otherwise `deletion-only`.
 4. **Any other file** must match `allowedPaths`. Otherwise `path`.
 

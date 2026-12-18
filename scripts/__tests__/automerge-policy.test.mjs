@@ -357,6 +357,40 @@ describe('eligibility: path rules (contracts/automerge-policy.md, in order)', ()
     assert.equal(v.eligible, true, v.detail);
   });
 
+  // First live window (2026-12-16): the pin group's installer bumps move a *_PIN block's version, asset name and sha256
+  // together, as renovate.json's customManagers capture them. The asset line was not a pin line, and the version in
+  // `trivy_0.76.2_` sat after an underscore, where `\b` never matched, so the whole pin group was refused.
+  const PIN_TABLE = () => pr('renovate/pin-group', typedTable([['aquasecurity/trivy', 'regex', 'patch', '0.76.2', '0.76.3']]));
+  const SHA256A = 'a'.repeat(64);
+  const SHA256B = 'b'.repeat(64);
+  test('pin-only: a trivy bump moving version, asset name and sha256 together is a pin change', () => {
+    const files = [file('scripts/install-trivy.mjs',
+      ["  version: '0.76.3',", "  asset: 'trivy_0.76.3_Linux-64bit.tar.gz',", `  sha256: '${SHA256B}',`],
+      ["  version: '0.76.2',", "  asset: 'trivy_0.76.2_Linux-64bit.tar.gz',", `  sha256: '${SHA256A}',`])];
+    const v = verdict(PIN_TABLE(), files);
+    assert.equal(v.eligible, true, v.detail);
+  });
+
+  test('pin-only: a pwsh-shaped asset name (version between dashes) moving with its version is a pin change', () => {
+    const files = [file('scripts/install-trivy.mjs',
+      ["  version: '7.7.1',", "  asset: 'powershell-7.7.1-linux-x64.tar.gz',"],
+      ["  version: '7.7.0',", "  asset: 'powershell-7.7.0-linux-x64.tar.gz',"])];
+    const v = verdict(PIN_TABLE(), files);
+    assert.equal(v.eligible, true, v.detail);
+  });
+
+  test('pin-only: an asset name whose platform changes is not a pin change', () => {
+    assert.equal(reasonOf(PIN_TABLE(), [file('scripts/install-trivy.mjs',
+      ["  asset: 'trivy_0.76.3_Linux-ARM64.tar.gz',"], ["  asset: 'trivy_0.76.2_Linux-64bit.tar.gz',"])]), 'pin-only');
+    assert.equal(reasonOf(PIN_TABLE(), [file('scripts/install-trivy.mjs',
+      ["  asset: 'powershell-7.7.1-linux-arm64.tar.gz',"], ["  asset: 'powershell-7.7.0-linux-x64.tar.gz',"])]), 'pin-only');
+  });
+
+  test('pin-only: an asset field with no version in it is not a pin line', () => {
+    assert.equal(reasonOf(PIN_TABLE(), [file('scripts/install-trivy.mjs',
+      ["  asset: 'evil.tar.gz',"], ["  asset: 'trivy.tar.gz',"])]), 'pin-only');
+  });
+
   test('a renamed file is refused, whatever its paths', () => {
     const files = [...LOCK, { path: 'package.json', from: 'scripts/lib/automerge-policy.mjs', added: ['{}'], removed: [] }];
     assert.equal(reasonOf(NPM_PR(), files), 'path');

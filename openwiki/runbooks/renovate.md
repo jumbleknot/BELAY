@@ -4,8 +4,8 @@ title: The dependency bot (Renovate) — what it proposes, when, and how it fail
 description: BELAY's self-hosted Renovate on the belay runner, as the restricted belay-renovate account — it proposes and merges nothing; the dependency auto-merge controller merges one green PR at a time under a written policy, as belay-automerge, recording each merge and stopping when main fails (ADR-0009); a security channel four times a day and a Wednesday window of at most 5 PRs in UTC; every pin managed or excluded, held to rules C1–C12 by check-renovate-config.mjs; version-and-sha256 pairs moved together and verified on every PR; the dashboard kept out of backlog ready; and a run judged from its own log, never its exit code.
 tags: [renovate, dependencies, supply-chain, ci, runbook]
 resource: docs/runbooks/renovate.md
-resource-sha256: ae6e5d2bb463eed46f7710d9af2e3652961a0f72785be2a3e4295e77e9442938
-timestamp: 2026-12-14T04:59:18.680Z
+resource-sha256: e2a2964d4e3b24acc6e5f59d5258e4ae2a211c99d5d1e2f40412453ede758543
+timestamp: 2026-12-18T00:00:16.753Z
 ---
 
 # The dependency bot (Renovate)
@@ -25,7 +25,8 @@ its head, in the policy's order with the lock-file refresh last. Majors and Spec
 - **The accounts are named once, in the policy**: the bot proposes, `belay-automerge` merges, and the policy refuses
   the two being the same.
 - **A person may push a fix to a bot branch**: the PR is labelled `automerge/non-bot-work`, never ticked for a rebase
-  (that would drop the commit), and still merges when green.
+  (that would drop the commit), and still merges when green. A commit email no account owns counts as a person's
+  commit, so every bot commit carries the email the forge holds for its account.
 - **A bot PR failing `sast` is almost always fixed on `main`**: a new advisory (in-range refresh) or a pinned
   vulnerable transitive (the downgrade gate prints the override line). The daily `security-heal` job makes that
   fix itself when it is mechanical; a failure most bot PRs share is re-requested once its check passes on `main`.
@@ -58,7 +59,7 @@ its head, in the policy's order with the lock-file refresh last. Majors and Spec
   - The bot's own run fails its verdict when that report is more than 8 days old.
   - A daily reaper deletes merged, unused branches, so the bot never reuses one.
   - The run token gets 403 on `/branch_protections`, so that one read uses `CI_DIGEST_TOKEN`; without it the reaper
-    deletes nothing.
+    deletes nothing. The merging account gets 403 too (admin only), so the controller reads it the same way.
 
 ## Gotchas
 

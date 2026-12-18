@@ -13,7 +13,9 @@
 #
 # TOKENS. DEP_AUTOMERGE_TOKEN belongs to the merging account (policy accounts.automerge), a restricted Write
 # collaborator on no push allowlist, scoped write:repository and write:issue. It reaches the controller step only,
-# and no workflow that runs on pull requests may reference it (the guard asserts both). The checkout does not persist
+# and no workflow that runs on pull requests may reference it (the guard asserts both). CI_DIGEST_TOKEN reaches the
+# same step for one read: /branch_protections answers 403 to the merging account, which is not a repository admin
+# (first live window, 2026-12-16; renovate-health and branch-reaper read it the same way). The checkout does not persist
 # the run token. The belay container runner, never belay-host: the job holds a token that can merge.
 #
 # NO pnpm install: the controller imports Node built-ins and repository files only (a pass takes seconds; the guard
@@ -53,6 +55,8 @@ jobs:
         env:
           APPLY: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.dryRun)) && '--apply' || '' }}
           DEP_AUTOMERGE_TOKEN: ${{ secrets.DEP_AUTOMERGE_TOKEN }}
+          # Read-only here: /branch_protections answers 403 to the merging account (admin only), not to the owner's token.
+          CI_DIGEST_TOKEN: ${{ secrets.CI_DIGEST_TOKEN }}
         run: bash scripts/ci-log-step.sh dependency-automerge node scripts/dependency-automerge.mjs $APPLY
       - name: Publish failure digest
         if: always()

@@ -583,6 +583,35 @@ describe('makeControllerIo: the real forge, through a fetch double', () => {
     await assert.rejects(io({ 'GET /branch_protections': [200, [{ branch_name: 'main', enable_status_check: false }]] }).io.requiredGlobs(), /no status-check rule/);
   });
 
+  // First live window (2026-12-16, ledger #148): Forgejo answers 403 on /branch_protections to anyone but a repository
+  // admin, so the restricted merging account can never read it. The owner's CI_DIGEST_TOKEN reads it, as for the
+  // health report and the branch reaper; every other call keeps the merging token.
+  test('requiredGlobs reads with CI_DIGEST_TOKEN when it is set; every other call keeps the merging token', async () => {
+    const auth = [];
+    const impl = async (url, opts = {}) => {
+      const path = url.replace('https://forge.example/api/v1/repos/o/r', '');
+      auth.push(`${path.split('?')[0]} ${opts.headers?.Authorization}`);
+      const body = path === '/branch_protections'
+        ? [{ branch_name: 'main', enable_status_check: true, status_check_contexts: REQUIRED }]
+        : { statuses: [] };
+      return { status: 200, ok: true, text: async () => JSON.stringify(body) };
+    };
+    const x = am.makeControllerIo('merge-tok', { env: { ...ENV, CI_DIGEST_TOKEN: 'digest-tok' }, log: () => {}, fetchImpl: impl });
+    assert.deepEqual(await x.requiredGlobs(), REQUIRED);
+    await x.commitStatuses(sha('a'));
+    assert.deepEqual(auth, ['/branch_protections token digest-tok', `/commits/${sha('a')}/status token merge-tok`]);
+  });
+
+  test('requiredGlobs falls back to the merging token when CI_DIGEST_TOKEN is unset, and still fails closed', async () => {
+    const auth = [];
+    const impl = async (url, opts = {}) => {
+      auth.push(opts.headers?.Authorization);
+      return { status: 403, ok: false, text: async () => JSON.stringify({ message: 'forbidden' }) };
+    };
+    await assert.rejects(am.makeControllerIo('merge-tok', { env: ENV, log: () => {}, fetchImpl: impl }).requiredGlobs(), /403/);
+    assert.deepEqual(auth, ['token merge-tok']);
+  });
+
   test('commitStatuses and commitRuns read the combined status and the runs for one sha', async () => {
     const { io: x, calls } = io({ [`GET /commits/${sha('a')}/status`]: [200, { statuses: GREEN }], 'GET /actions/runs': [200, { workflow_runs: [{ id: 1 }] }] });
     assert.deepEqual(await x.commitStatuses(sha('a')), GREEN);

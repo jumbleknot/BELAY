@@ -211,8 +211,10 @@ order, and records it on the ledger issue. A failed run on `main` after an autom
 
 - **A dispatch is a dry run by default**: `node scripts/forge-pr.mjs dispatch dependency-automerge.yml --ref main`
   prints each open bot PR's verdict and what it would do, and writes nothing. The schedule is always live.
-- **Its token** is `DEP_AUTOMERGE_TOKEN`, reaching the controller step only. No workflow that runs on pull requests
-  may reference it, and a scheduled workflow runs the copy on the default branch, so no PR can change the code that
+- **Its token** is `DEP_AUTOMERGE_TOKEN`, reaching the controller step only. Branch protection is the exception: it is
+  read with `CI_DIGEST_TOKEN`, because Forgejo answers 403 on `/branch_protections` to anyone but a repository admin
+  (measured in the first live window, 2026-12-16). No workflow that runs on pull requests may reference the merging
+  token, and a scheduled workflow runs the copy on the default branch, so no PR can change the code that
   judges it.
 - **No `pnpm install`**: the controller uses Node built-ins and repository files only.
 - Its failures reach the failure digest. The procedure (pause, stop, recovery, the helpers) is in
@@ -344,7 +346,7 @@ registry. It is not a merge check.
 
 | Name | Where | Scopes | Used by |
 | --- | --- | --- | --- |
-| `CI_DIGEST_TOKEN` | Repository **Settings → Actions → Secrets** | `write:issue`, `write:package`, `read:repository` | The failure-digest step; the weekly dependency-bot health report (`renovate-health.yml`, which also creates its tracking issue); the `security-heal` per-advisory backlog items; and, read-only, `/branch_protections` for that report and `branch-reaper.yml`, because the run token gets 403 there |
+| `CI_DIGEST_TOKEN` | Repository **Settings → Actions → Secrets** | `write:issue`, `write:package`, `read:repository` | The failure-digest step; the weekly dependency-bot health report (`renovate-health.yml`, which also creates its tracking issue); the `security-heal` per-advisory backlog items; and, read-only, `/branch_protections` for that report, `branch-reaper.yml` and the `dependency-automerge` controller, because only a repository admin may read it: the run token and the merging account both get 403 there |
 | `DEP_AUTOMERGE_TOKEN` | Repository **Settings → Actions → Secrets** | `write:repository`, `write:issue`, on the restricted `belay-automerge` account (a Write collaborator on this repository only, on no push allowlist) | The `dependency-automerge` controller step only: merging, the ledger issue, the `automerge/*` labels and the dashboard tick. Rotated every 90 days, and at once on suspected compromise ([renovate.md](renovate.md#the-token)) |
 | `PDLC_RELEASE_TOKEN` | Repository **Settings → Actions → Secrets** | `write:repository` | Optional. The `pdlc-release` workflow's plan, publish and prune steps, only when the run token is refused with 401/403. Create it only if a run fails naming it |
 | `REGISTRY_TOKEN` | Repository **Settings → Actions → Secrets** | `write:package` | The `devcontainer-image` push step only |

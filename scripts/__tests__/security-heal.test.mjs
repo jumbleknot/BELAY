@@ -201,12 +201,13 @@ test('heal: fixes that changed no tracked file fail loudly instead of reporting 
 
 // ── publishing ──────────────────────────────────────────────────────────────────────────────────────
 
-function fakeApi({ open = null, merge = { ok: true, status: 200 }, issues = [], commits = null } = {}) {
+function fakeApi({ open = null, merge = { ok: true, status: 200 }, issues = [], commits = null, self = undefined } = {}) {
   const calls = [];
   const created = [];
   return {
     calls,
     openHealPr: async () => { calls.push('list'); return open; },
+    self: async () => { calls.push('self'); return self === undefined ? { login: HEALER, email: 'heal-bot@example.test' } : self; },
     prCommits: async (n) => { calls.push(`commits #${n}`); return commits ?? [{ sha: 'a'.repeat(40), author: HEALER, committer: HEALER }]; },
     createPr: async (title) => { calls.push(`create ${title}`); return { number: 9 }; },
     updatePr: async (n, patch) => { calls.push(`update #${n} ${Object.keys(patch).join(',')}`); },
@@ -229,23 +230,39 @@ test('publish: commits on the heal branch as the bot, pushes with the token OUT 
   assert.equal(git[0], `git checkout -B ${HEAL_BRANCH}`);
   assert.ok(git.every((c) => !c.includes('secret-token')), 'the token never reaches a git argv');
   assert.deepEqual(pushed, ['secret-token']);
-  assert.deepEqual(api.calls, ['list', 'create T'], 'feature 026: no merge_when_checks_succeed call; the controller merges');
+  assert.deepEqual(api.calls, ['list', 'self', 'create T'], 'feature 026: no merge_when_checks_succeed call; the controller merges');
 });
 
-test('publish: the heal commit is authored by the policy\'s accounts.securityHeal, the same identity as before (T041)', async () => {
+// First live window (2026-12-16): the heal committed as `<account>@noreply.invalid`, an address no forge account owns,
+// so the forge linked no login, and the controller and the heal itself both read the heal's own commit as a person's:
+// PR #152 was labelled non-bot work and the heal left it alone for ever. The commit now carries the email the forge
+// holds for the heal account (GET /user with its own token), so the forge links it to that login.
+test('publish: the heal commit is authored by the policy\'s accounts.securityHeal, with the email the forge holds for it (T041)', async () => {
   const { loadPolicy } = await import('../lib/automerge-policy.mjs');
   const who = loadPolicy().accounts.securityHeal;
   const git = [];
   await publish({ title: 'T', body: 'B' }, { env: ENV, api: fakeApi(), git: (cmd, args) => git.push([cmd, ...args].join(' ')), push: () => {}, log: () => {} });
   const commit = git.find((c) => c.includes(' commit '));
-  assert.ok(commit.includes(`user.name=${who}`) && commit.includes(`user.email=${who}@noreply.invalid`), commit);
+  assert.ok(commit.includes(`user.name=${who}`) && commit.includes('user.email=heal-bot@example.test'), commit);
+  assert.doesNotMatch(commit, /noreply\.invalid/, 'an address no account owns is a commit the forge links to nobody');
+});
+
+test('publish: a token that is not the heal account\'s, or an account with no email, stops before any git effect', async () => {
+  for (const self of [{ login: 'someone-else', email: 'x@example.test' }, { login: HEALER, email: '' }, null]) {
+    const git = [];
+    const pushed = [];
+    await assert.rejects(
+      publish({ title: 'T', body: 'B' }, { env: ENV, api: fakeApi({ self }), git: (...a) => git.push(a), push: (t) => pushed.push(t), log: () => {} }),
+      /commit identity/, JSON.stringify(self));
+    assert.deepEqual([git, pushed], [[], []], JSON.stringify(self));
+  }
 });
 
 test('publish: an open heal PR is updated, not duplicated, and no merge is scheduled on it', async () => {
   const api = fakeApi({ open: { number: 4 }, merge: { ok: false, status: 409 } });
   const r = await publish({ title: 'T', body: 'B' }, { env: ENV, api, git: () => {}, push: () => {}, log: () => {} });
   assert.equal(r.pr, 4);
-  assert.deepEqual(api.calls, ['list', 'commits #4', 'update #4 title,body']);
+  assert.deepEqual(api.calls, ['list', 'commits #4', 'self', 'update #4 title,body']);
 });
 
 // Feature 026 (T068, US7-AC2, research R10): a person's commit on security-heal/sca is never force-pushed over.
@@ -288,6 +305,14 @@ test('publish: no auto-merge is asked for, so a forge that would refuse one chan
 
 test('forge: the heal\'s forge client has no scheduleMerge (Forgejo native auto-merge is retired, feature 026)', () => {
   assert.equal(forge(ENV).scheduleMerge, undefined);
+});
+
+test('forge: self reads GET /user with the heal token, and a refused read throws', async () => {
+  const seen = [];
+  const reply = (status, body) => async (url, opts) => { seen.push(`${url} ${opts.headers.Authorization}`); return { ok: status === 200, status, json: async () => body }; };
+  assert.deepEqual(await forge(ENV, reply(200, { login: HEALER, email: 'heal-bot@example.test', id: 7 })).self(), { login: HEALER, email: 'heal-bot@example.test' });
+  assert.deepEqual(seen, ['https://forge.example/api/v1/user token secret-token']);
+  await assert.rejects(forge(ENV, reply(403, {})).self(), /GET \/user: HTTP 403/);
 });
 
 // Feature 026 (T058, FR-023, data-model.md Per-advisory backlog item): one backlog item per advisory id the heal cannot
