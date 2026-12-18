@@ -757,7 +757,9 @@ const scopeGlobToEvent = (glob, event) => glob.replace(/\s*\((push|pull_request)
  *
  * @param {{sha: string, event: 'push'|'pull_request', statuses: object[], runs?: object[], requiredGlobs: string[]}} args
  * @returns {{code: 0|1|3, event: string, required: object[], blocking: object[], waiting: object[],
- *            skipped: object[], cancelled: object[], missing: string[]}}
+ *            skipped: object[], cancelled: object[], missing: string[], advisory: object[], advisoryWaiting: object[]}}
+ * `advisory` and `advisoryWaiting` are the event's optional contexts that failed or have not reported. They never change
+ * `code`; they are returned so a caller can say whether the commit is GREEN as well as whether it is mergeable.
  */
 export function checkSha({ sha, event, statuses = [], runs = [], requiredGlobs }) {
   assertFullSha(sha);
@@ -773,7 +775,7 @@ export function checkSha({ sha, event, statuses = [], runs = [], requiredGlobs }
   const cancelled = required.filter((c) => c.state === 'superseded');
   let code = exitCodeForVerdict(verdict);
   if (code === 0 && (missing.length || skipped.length || cancelled.length)) code = 3;
-  return { code, event, required, blocking: verdict.gate.blocking, waiting: verdict.gate.waiting, skipped, cancelled, missing };
+  return { code, event, required, blocking: verdict.gate.blocking, waiting: verdict.gate.waiting, skipped, cancelled, missing, advisory: verdict.gate.advisory, advisoryWaiting: verdict.gate.advisoryWaiting };
 }
 
 /**

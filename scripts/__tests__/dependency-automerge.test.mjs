@@ -358,6 +358,48 @@ describe('stop rule', () => {
     assert.deepEqual(f.calls.merge, [{ pr: 12, expectHead: sha('b') }]);
   });
 
+  // "Mergeable" is not "green": the stop rule reads only the required checks, but the record a person reads must not
+  // call main green when an optional context failed on it (2026-12-18: two main-run records said "passed" while the
+  // dev container build and the image sweep were red on the same commits).
+  const optional = (context, status) => ({ context, status, description: '', created_at: '2026-12-14T10:00:00Z' });
+
+  test('a passing run with a failed optional check records combined=failure and names the check in the sentence', async () => {
+    const red = [...MAIN_GREEN, optional('devcontainer-image / build-publish (push)', 'failure'), optional('image-scan / sweep (push)', 'failure')];
+    const f = forge({ prs: [mergedPr(11, M), pr(12, 'renovate/patch-and-minor', sha('b'))], comments: [mergedRec()], checks: { [M]: red, [sha('b')]: GREEN } });
+    assert.equal(await run(f), 0);
+    const mr = records(f).find((r) => r.kind === 'main-run');
+    assert.equal(mr.outcome, 'passed', 'the stop rule still reads only the required checks');
+    assert.equal(mr.combined, 'failure');
+    const body = f.comments.find((c) => /kind=main-run/.test(c.body)).body;
+    assert.match(body, /required checks passed/);
+    assert.match(body, /main is not green/);
+    assert.match(body, /devcontainer-image \/ build-publish/);
+    assert.match(body, /image-scan \/ sweep/);
+    assert.doesNotMatch(body.split('\n')[0], /main is green/);
+    assert.deepEqual(f.calls.merge, [{ pr: 12, expectHead: sha('b') }], 'an optional failure never stops merging');
+  });
+
+  test('a passing run with an optional check still running records combined=pending and names it', async () => {
+    const f = forge({ prs: [mergedPr(11, M)], comments: [mergedRec()], checks: { [M]: [...MAIN_GREEN, optional('image-scan / sweep (push)', 'pending')] } });
+    await run(f);
+    const mr = records(f).find((r) => r.kind === 'main-run');
+    assert.equal(mr.combined, 'pending');
+    assert.match(f.comments.find((c) => /kind=main-run/.test(c.body)).body, /still running: image-scan \/ sweep/);
+  });
+
+  test('a passing run with every check green records combined=success and says main is green', async () => {
+    const f = forge({ prs: [mergedPr(11, M)], comments: [mergedRec()], checks: { [M]: [...MAIN_GREEN, optional('devcontainer-image / build-publish (push)', 'success')] } });
+    await run(f);
+    assert.equal(records(f).find((r) => r.kind === 'main-run').combined, 'success');
+    assert.match(f.comments.find((c) => /kind=main-run/.test(c.body)).body, /main is green/);
+  });
+
+  test('a failed run records combined=failure', async () => {
+    const f = forge({ prs: [mergedPr(11, M)], comments: [mergedRec()], checks: { [M]: MAIN_RED } });
+    assert.equal(await run(f), 1);
+    assert.equal(records(f).find((r) => r.kind === 'main-run').combined, 'failure');
+  });
+
   test('R7: a cancelled run is followed to the newest main commit, which descends from the merge', async () => {
     const f = forge({ prs: [mergedPr(11, M)], comments: [mergedRec()], checks: { [M]: MAIN_CANCELLED, [N]: MAIN_RED }, mainHead: N });
     assert.equal(await run(f), 1);

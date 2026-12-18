@@ -2092,6 +2092,15 @@ test('(exact-context) the same job on another event is NOT required by an event-
     assert.equal(v.code, 0);
   });
 
+  test('checkSha: optional contexts are returned as advisory (failed) and advisoryWaiting, and never change the code', async () => {
+    const checkSha = await load();
+    const statuses = [...green('push'), s('devcontainer-image / build-publish (push)', 'failure', 'Failure'), s('sweep/verdict', 'failure'), s('image-scan / sweep (push)', 'pending'), s('image-scan / sweep (pull_request)', 'failure')];
+    const v = checkSha({ sha: FULL_SHA, event: 'push', statuses, requiredGlobs: PR_GLOBS });
+    assert.equal(v.code, 0, 'an optional failure is not a required failure');
+    assert.deepEqual(v.advisory.map((c) => c.context).sort(), ['devcontainer-image / build-publish (push)', 'sweep/verdict']);
+    assert.deepEqual(v.advisoryWaiting.map((c) => c.context), ['image-scan / sweep (push)'], 'scoped to the judged event');
+  });
+
   test('checkSha: a failed required context is code 1, naming it', async () => {
     const checkSha = await load();
     const v = checkSha({ sha: FULL_SHA, event: 'pull_request', statuses: [s('guardrails / guardrails (pull_request)', 'success'), s('guardrails / sast (pull_request)', 'failure', 'Failure')], requiredGlobs: PR_GLOBS });

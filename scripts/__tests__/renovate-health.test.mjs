@@ -244,6 +244,16 @@ test('health main (US8-AC5): forged ledger, digest and report comments are repor
   for (const link of ['https://forge.example/issues/70#c-1', 'https://forge.example/pulls/5#c-2', 'https://forge.example/issues/66#issuecomment-3']) assert.ok(body.includes(link), body);
 });
 
+test('health main: a merge\'s main-run record carries its combined state into the report', async () => {
+  const at = NOW.toISOString();
+  const merged = formatRecord('merged', { pr: 11, branch: 'renovate/x', head: 'a'.repeat(40), updates: 'u', merge: 'b'.repeat(40), run: 'r' });
+  const mainRun = formatRecord('main-run', { merge: 'b'.repeat(40), outcome: 'passed', combined: 'failure', run: 'r' });
+  const w = world({ ledger: [{ body: merged, user: { login: 'merger' }, created_at: at }, { body: mainRun, user: { login: 'merger' }, created_at: at }] });
+  await main([], deps(w));
+  const body = w.posts.find((p) => p.path === '/issues/66/comments').body.body;
+  assert.match(body, /1 merged \(all main runs passed; 1 left main not green\)|main run passed, but main is not green/, body);
+});
+
 // ── feature 026 (T079, US10): the week's story (contracts/weekly-report.md) ─────────────────────────
 
 describe('week story', () => {
@@ -290,6 +300,17 @@ describe('week story', () => {
     assert.ok(f.includes('- merged #12 pin-group → main run failed'), f.join('\n'));
     assert.match(lines({ merges: [{ pr: 11, id: 'x', mainRun: 'passed' }] })[0], /merging running, 1 merged \(all main runs passed\)/);
     assert.match(lines({ merges: [{ pr: 11, id: 'x', mainRun: 'passed' }, { pr: 12, id: 'y', mainRun: 'pending' }] })[0], /merging running, 2 merged \(1 passed, 1 pending\)/);
+  });
+
+  test('a main run that passed its required checks but left main red says so: "passed" is not "green"', () => {
+    const merges = [{ pr: 11, id: 'uv', mainRun: 'passed', combined: 'failure' }, { pr: 12, id: 'nx', mainRun: 'passed', combined: 'pending' }, { pr: 13, id: 'pnpm', mainRun: 'passed', combined: 'success' }, { pr: 14, id: 'old', mainRun: 'passed' }];
+    const f = findingsOf({ merges, merging: { state: 'stopped', since: '2026-11-23T08:30:00Z', reason: 'main-failed' } });
+    assert.ok(f.includes('- merged #11 uv → main run passed, but main is not green (an optional check failed)'), f.join('\n'));
+    assert.ok(f.includes('- merged #12 nx → main run passed, optional checks still running'), f.join('\n'));
+    assert.ok(f.includes('- merged #13 pnpm → main run passed, main green'), f.join('\n'));
+    assert.ok(f.includes('- merged #14 old → main run passed'), 'a record from before the field existed reads as before');
+    assert.match(lines({ merges: [{ pr: 11, id: 'x', mainRun: 'passed', combined: 'failure' }, { pr: 12, id: 'y', mainRun: 'passed', combined: 'success' }] })[0],
+      /merging running, 2 merged \(all main runs passed; 1 left main not green\)/);
   });
 
   test('US10-AC4: a paused or stopped state is shown with its duration and reason', () => {

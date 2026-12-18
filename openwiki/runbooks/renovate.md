@@ -4,8 +4,8 @@ title: The dependency bot (Renovate) — what it proposes, when, and how it fail
 description: BELAY's self-hosted Renovate on the belay runner, as the restricted belay-renovate account — it proposes and merges nothing; the dependency auto-merge controller merges one green PR at a time under a written policy, as belay-automerge, recording each merge and stopping when main fails (ADR-0009); a security channel four times a day and a Wednesday window of at most 5 PRs in UTC; every pin managed or excluded, held to rules C1–C12 by check-renovate-config.mjs; version-and-sha256 pairs moved together and verified on every PR; the dashboard kept out of backlog ready; and a run judged from its own log, never its exit code.
 tags: [renovate, dependencies, supply-chain, ci, runbook]
 resource: docs/runbooks/renovate.md
-resource-sha256: 8e77caef89ebf254cc400eb7ee5f5e9b138670b556eb9be65e82f93a64405fc8
-timestamp: 2026-12-18T01:18:21.291Z
+resource-sha256: f4ba65dede692032da960f694e1d6fbb11f581016354448f8a299827da75a6a5
+timestamp: 2026-12-18T11:46:20.397Z
 ---
 
 # The dependency bot (Renovate)
@@ -21,7 +21,8 @@ its head, in the policy's order with the lock-file refresh last. Majors and Spec
 
 - **Pause and stop live on the ledger issue**: a person adds `automerge/paused`; a failed run on `main` after an
   automatic merge sets `automerge/stopped` until a run on `main` passes. Every merge and state change is a ledger
-  comment, and only comments by `accounts.automerge` count.
+  comment, and only comments by `accounts.automerge` count. A `main-run` record that says "passed" means the required
+  checks passed; its `combined` field and sentence say whether main is actually green, naming any failed optional check.
 - **The accounts are named once, in the policy**: the bot proposes, `belay-automerge` merges, and the policy refuses
   the two being the same.
 - **A person may push a fix to a bot branch**: the PR is labelled `automerge/non-bot-work`, never ticked for a rebase

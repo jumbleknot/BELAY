@@ -1184,6 +1184,24 @@ close that gap and keep the 3-day cooling-off.
   - `image-scan` on main is green again.
   If the sweep fails (the new image still carries CVE-2026-145924), record that it was left for a person, as designed.
 
+## Amendment, 2026-12-18: a main-run record says whether main is green
+
+After #154 and #157 merged, the ledger recorded "The run on main … passed" while the dev container build and the
+image sweep were red on the same commits. `passed` judges the required checks only, which is right for the stop rule,
+but a reader took it for "main is green" (the forge's mark is every context). The owner asked for the record to say both.
+An optional failure is reported, never acted on: merging continues.
+
+- [X] T103 [P] Tests first: `checkSha` returns the judged event's optional contexts as `advisory` (failed) and
+  `advisoryWaiting`; a `main-run` record carries `combined` (`success`, `failure` or `pending`; anything else is
+  refused; absent on older records); the controller's sentence states both results and names the optional checks;
+  the weekly report says "main is not green" beside a passed main run.
+  - **Verify RED**: `checkSha` → `TypeError` reading `advisory`; the ledger and controller suites → `combined`
+    undefined (6 tests); the report → "all main runs passed" for a week whose main was red.
+- [X] T104 `checkSha` returns both lists; ledger field `combined`; `combinedOf` in the controller's `settleMainRun`;
+  `mainRunOf` and the "not green" notes in `renovate-health.mjs`. Contracts `automerge-ledger.md` and
+  `weekly-report.md` and the renovate runbook updated. **Verify GREEN**: 384/384 across ci-status, automerge-ledger,
+  dependency-automerge, dependency-batch and renovate-health.
+
 ---
 
 ## Dependencies and execution order

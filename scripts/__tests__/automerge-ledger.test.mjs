@@ -68,6 +68,19 @@ describe('record format', () => {
     assert.throws(() => formatRecord('main-run', { ...SAMPLES['main-run'], outcome: 'green' }), /outcome/);
   });
 
+  test('main-run carries the combined state of main: success, failure or pending, and nothing else', () => {
+    for (const combined of ['success', 'failure', 'pending']) {
+      assert.equal(parseTrailer(formatRecord('main-run', { ...SAMPLES['main-run'], combined })).combined, combined);
+    }
+    assert.throws(() => formatRecord('main-run', { ...SAMPLES['main-run'], combined: 'green' }), /combined/);
+  });
+
+  test('a main-run record written before the combined field existed still parses, with combined null', () => {
+    const parsed = parseTrailer(formatRecord('main-run', SAMPLES['main-run']));
+    assert.equal(parsed.outcome, 'passed');
+    assert.equal(parsed.combined, null);
+  });
+
   test('a value outside the trailer syntax round-trips without breaking the trailer', () => {
     const run = 'https://forge.example/actions/runs/7?attempt=2 --> x';
     const parsed = parseTrailer(formatRecord('main-run', { ...SAMPLES['main-run'], run }));

@@ -22,11 +22,14 @@ Merged #152 (pin group: 4 updates) at 1a2b3c4 after guardrails and sast passed.
 
 - **Value syntax**: values are `[A-Za-z0-9._/:#%-]+`, and an absent field is omitted.
 - **Anchoring**: the trailer is anchored at the start of a line, and only the last trailer in a body is read.
+- **`outcome` is not `combined`**: `outcome` judges the required checks and drives the stop rule; `combined` is what the
+  forge's red/green mark shows. A `main-run` sentence states both, naming any optional check that failed or is still
+  running, so "passed" is never read as "main is green". An optional failure never stops merging.
 
 | kind | required fields | posted when |
 | --- | --- | --- |
 | `merged` | pr, branch, head, updates, merge, run | after a merge returns success |
-| `main-run` | merge, outcome (`passed`, `failed` or `cancelled`), run | when the push run on `main` covering `merge` concludes |
+| `main-run` | merge, outcome (`passed`, `failed` or `cancelled`), run; also `combined` (`success`, `failure` or `pending`: every context on the judged commit, required or not), absent on records before 2026-12-18 | when the push run on `main` covering `merge` concludes |
 | `retried` | pr, branch, updates, cause, run | after the retry tick and dispatch |
 | `rebased` | pr, head (also branch, updates, which the 3-per-update-set cap counts) | after a rebase tick for the next eligible PR in order that is behind or conflicts |
 | `shared-failure` | cause, prs (comma-joined); also `state`, the `dependency-advisories` state at detection, so "failure → success" can be judged | once per episode, when detected |
