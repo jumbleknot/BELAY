@@ -232,16 +232,20 @@ A manual bump is still allowed. Change the version, then run `node scripts/refre
 
 ## A base-image re-pin that discharges an allowlist entry
 
-A bot PR that re-pins `node:26-bookworm` changes the digest that the image-scan allowlist entry is keyed to. The entry
-then matches no pinned image, and `check-allowlist-pins.mjs` fails `scripts:lint` until the entry is deleted or
-re-keyed ([image-scanning.md](image-scanning.md)), so the PR cannot merge, by hand or automatically. Add to it:
-- the deletion of the matching entry in `security/images/allowlist.yaml`;
-- the deletion of the `linux-libc-dev` upgrade layer in `.devcontainer/toolchain.Dockerfile`, if the new base carries
-  the fix.
+A bot PR that re-pins an image (for example `node:26-bookworm`) changes the digest an image-scan allowlist entry is
+keyed to. The entry then matches no pinned image, and `check-allowlist-pins.mjs` fails `scripts:lint`
+([image-scanning.md](image-scanning.md)). **This heals without a person** (feature 026 amendment, 2026-12-18):
+- **Every Docker update runs `node scripts/discharge-allowlist.mjs`** as a post-upgrade task (`renovate.json`, held by
+  rule C8). It deletes each allowlist entry whose image matches nothing in the tree's Dockerfiles, compose files and
+  workflows, so the re-pin PR carries its own cleanup and passes the lint.
+- **The controller merges such a PR only when `image-scan / sweep` passed on its head** (policy
+  `extraRequiredContexts`). A clean sweep proves the new image no longer carries what the entry excused. A pending
+  sweep waits; a failed one is left for a person, who decides whether the finding needs a new, justified entry.
+- The `linux-libc-dev` upgrade layer in `.devcontainer/toolchain.Dockerfile` stays: it is harmless once the base
+  carries the fix, and a person removes it when convenient.
 
-Push those to the bot branch through a normal commit. The PR is then labelled `automerge/non-bot-work` and merges
-when green (the allowlist file is in `deletionOnlyPaths`, so only a removal is accepted there). Do not tick "rebase":
-it would drop the commit.
+If the discharge cannot read the allowlist (an item not in the house shape, `- image: '…'` first), it changes nothing
+and exits 2, and Renovate reports the failed post-upgrade task on the PR.
 
 ## Holds
 

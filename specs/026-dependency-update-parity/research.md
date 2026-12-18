@@ -227,6 +227,15 @@ Baseline: MCM `main` after features 117 (dependency update reliability) and 118 
   is in `allowedPaths`, for removing the `linux-libc-dev` layer.
 - **Alternative considered**: a precondition in the controller only. Rejected: it duplicates the knowledge of what an
   image ref is, and it leaves a hand merge free to strand the entry.
+- **Amended 2026-12-18 — the re-pin no longer needs a person.** The first live window showed the cost: upstream rebuilt
+  `node:26-bookworm`, and the re-pin would have sat red on the lint until someone deleted the entry.
+  - Every Docker update now runs `scripts/discharge-allowlist.mjs` as a post-upgrade task. It deletes the entries
+    whose image matches no text in the files image-scan inventories, a subset of what this check flags. It uses Node
+    built-ins only, because Renovate's clone has no `node_modules`.
+  - The person's judgement ("the new image is clean") is replaced by a check: the policy's `extraRequiredContexts`
+    makes `image-scan / sweep` required for any PR touching the allowlist, and `policyProblems` refuses a policy that
+    lets the allowlist change without it.
+  - The lint itself is unchanged, so a hand re-pin still has to clean up in the same PR.
 
 ## R10. Non-bot work on a bot branch
 

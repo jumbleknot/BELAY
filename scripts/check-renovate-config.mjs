@@ -43,6 +43,10 @@ const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_REPOSITORY = 'jumbleknot/BELAY';
 const DASHBOARD_LABEL = 'status/bot-managed';
 const USAGE = 'Usage: check-renovate-config.mjs [--root <dir>] | --selftest | --print-renovate-version | --run-verdict <log> [--publish-verdict] | --preflight | --publish-mode';
+/** The post-upgrade task that deletes image-allowlist entries a Docker re-pin strands (scripts/discharge-allowlist.mjs). */
+export const DISCHARGE_COMMAND = 'node scripts/discharge-allowlist.mjs';
+const ALLOWLIST_FILE = 'security/images/allowlist.yaml';
+
 export const RULE_IDS = ['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8', 'C9', 'C10', 'C11', 'C12'];
 
 // ── the pin inventory (research R8, data-model.md "Managed pin") ─────────────────────────────────
@@ -578,8 +582,20 @@ const RULES = {
     const allowed = allowedCommands(workflow);
     const isRefresh = (c) => /^node scripts\/refresh-pin-checksum\.mjs [a-z-]+$/.test(c);
     rules(config).forEach((r, i) => {
-      for (const c of r.postUpgradeTasks?.commands ?? []) if (!isRefresh(c)) v.push({ file: 'renovate.json', detail: `packageRules[${i}] runs "${c}": the only post-upgrade task allowed is the checksum refresh` });
+      for (const c of r.postUpgradeTasks?.commands ?? []) {
+        if (!isRefresh(c) && c !== DISCHARGE_COMMAND) v.push({ file: 'renovate.json', detail: `packageRules[${i}] runs "${c}": the only post-upgrade tasks allowed are the checksum refresh and "${DISCHARGE_COMMAND}"` });
+      }
     });
+    // Feature 026 amendment (2026-12-18): every Docker update deletes the image-allowlist entries its re-pin strands, so
+    // check-allowlist-pins passes without a person. Every Docker update, never a narrowed set: any image can be re-pinned.
+    const discharge = rules(config).find((r) => JSON.stringify(r.postUpgradeTasks?.commands) === JSON.stringify([DISCHARGE_COMMAND])
+      && (r.matchDatasources ?? []).includes('docker') && !r.matchDepNames && !r.matchPackageNames
+      && (r.postUpgradeTasks?.fileFilters ?? []).includes(ALLOWLIST_FILE));
+    if (!discharge) {
+      v.push({ file: 'renovate.json', detail: `no rule runs "${DISCHARGE_COMMAND}" on every Docker update (matchDatasources ["docker"], no name filter) with fileFilters ["${ALLOWLIST_FILE}"]: a base-image re-pin would strand its allowlist entry and need a person` });
+    } else if (!allowed.some((re) => re.test(DISCHARGE_COMMAND))) {
+      v.push({ file: '.forgejo/workflows/renovate.yml', detail: `"${DISCHARGE_COMMAND}" (the allowlist discharge) is not allowed by RENOVATE_ALLOWED_COMMANDS` });
+    }
     for (const pair of CHECKSUM_PAIRS) {
       const cmd = `node scripts/refresh-pin-checksum.mjs ${pair.pin}`;
       const rule = rules(config).find((r) => JSON.stringify(r.postUpgradeTasks?.commands) === JSON.stringify([cmd]) && (r.postUpgradeTasks?.fileFilters ?? []).includes(pair.file));
@@ -826,11 +842,12 @@ function selftestFixture() {
       { matchUpdateTypes: ['major'], dependencyDashboardApproval: true, description: 'Why: x. Re-check: y.' },
       { matchPackageNames: ['actions/upload-artifact'], allowedVersions: '<4', description: 'Why: x. item #1. Re-check: y.' },
       ...CHECKSUM_PAIRS.map((p) => ({ matchDepNames: [p.depName], postUpgradeTasks: { commands: [`node scripts/refresh-pin-checksum.mjs ${p.pin}`], fileFilters: [p.file] } })),
+      { matchDatasources: ['docker'], postUpgradeTasks: { commands: [DISCHARGE_COMMAND], fileFilters: [ALLOWLIST_FILE] } },
     ],
   };
   const workflow = { on: { schedule: [{ cron: '17 1,7,13,19 * * *' }, { cron: '0 5 * * 3' }] }, jobs: { r: { steps: [
     { run: 'bash scripts/install-pnpm.sh' },
-    { env: { RENOVATE_ALLOWED_COMMANDS: JSON.stringify([`^node scripts/refresh-pin-checksum\\.mjs (${CHECKSUM_PAIRS.map((p) => p.pin).join('|')})$`]) } },
+    { env: { RENOVATE_ALLOWED_COMMANDS: JSON.stringify([`^node scripts/refresh-pin-checksum\\.mjs (${CHECKSUM_PAIRS.map((p) => p.pin).join('|')})$`, '^node scripts/discharge-allowlist\\.mjs$']) } },
   ] } } };
   const eligible = (id, extra = {}) => ({ id, branch: `renovate/${id}`, author: 'dependencyBot', updateTypes: ['patch', 'minor'], ...extra });
   const policy = {

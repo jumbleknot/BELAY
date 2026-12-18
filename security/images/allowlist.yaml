@@ -16,6 +16,8 @@
 #
 # Re-key an entry whenever its image's pin changes: an entry keyed to the old pin matches nothing,
 # and the gate reports it UNMATCHED while the finding blocks again. That is the intended discharge.
+# A bot re-pin deletes such entries itself (scripts/discharge-allowlist.mjs), so keep each item in this
+# shape: `- image: '…'` first, then its other fields indented by two spaces.
 - image: 'node:26-bookworm@sha256:b355f0cc26c413eda7a4e04be3d14a992b5aa37ee2a5d772f626f01f77c47255'
   id: 'CVE-2026-139281'
   justification: >-

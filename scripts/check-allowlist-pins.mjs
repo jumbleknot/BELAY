@@ -4,8 +4,10 @@
 // security/images/allowlist.yaml keys each entry to an image pin, and its own header says "re-key an entry whenever
 // its image's pin changes". Until now that was only a signal: check-image-findings.mjs reports an entry UNMATCHED and
 // moves on, and the image scan is advisory. So a bot PR that re-pinned a base image could merge and strand the entry.
-// Run by scripts:lint (a required check), this makes such a re-pin go red until a person deletes or re-keys the entry,
-// which blocks a hand merge too: stricter than FR-046 asks, and weakening nothing (FR-041). Flagged for the maintainer.
+// Run by scripts:lint (a required check), this makes such a re-pin go red until the entry is deleted or re-keyed, which
+// blocks a hand merge too: stricter than FR-046 asks, and weakening nothing (FR-041). A bot re-pin deletes the entry
+// itself (scripts/discharge-allowlist.mjs, a post-upgrade task), and the controller merges it only when image-scan's
+// sweep passed on the PR (feature 026 amendment, 2026-12-18).
 //
 // What counts as "pinned in the tree" is image-scan.mjs's own inventory (Dockerfile FROM lines, compose image: keys,
 // workflow job and service containers), and what an entry matches is check-image-findings.mjs's own compiled regex.

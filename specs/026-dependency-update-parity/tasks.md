@@ -1154,6 +1154,36 @@ state, the cap, the ignored records and the non-bot work. A healthy week stays a
       - Renovate's strict validator refused `"*"` mixed with negations.
     - It merged at 7a3b7b1, with `guardrails` and `sast` passing, as 0634729. Proposal #147 closed as merged.
 
+## Amendment, 2026-12-18: a base-image re-pin heals without a person
+
+The first window showed that a re-pin of `node:26-bookworm` (upstream rebuilt it with a `linux-libc-dev` fix) would sit
+red on `check-allowlist-pins` until a person deleted the stale allowlist entry (research R9, amended). The owner chose to
+close that gap and keep the 3-day cooling-off.
+
+- [X] T098 [P] Tests first: `scripts/__tests__/discharge-allowlist.test.mjs` (new). It covers: a stranded entry is
+  deleted and the rest kept as written; the result passes `check-allowlist-pins`; the reader agrees with the
+  yaml-based loader on the real file; an unreadable list is refused unchanged; the scanned files equal image-scan's;
+  Node built-ins only.
+  - **Verify RED**: `ERR_MODULE_NOT_FOUND` for `scripts/lib/allowlist-discharge.mjs`.
+- [X] T099 Create `scripts/lib/allowlist-discharge.mjs` and `scripts/discharge-allowlist.mjs`, and export image-scan's
+  file patterns. **Verify GREEN**: 10/10. On the real tree it removes nothing.
+- [X] T100 Rule C8 allows, and requires, the discharge as a post-upgrade task on every Docker update. Wire it in
+  `renovate.json` and in `RENOVATE_ALLOWED_COMMANDS`. **RED**: 6 C8 tests. **GREEN**: 144/144 across
+  `check-renovate-config` and `renovate-workflow.guard`.
+- [X] T101 Policy `extraRequiredContexts`: schema, `requiredGlobsFor`, and `policyProblems` refuses a policy whose
+  allowlist may change without the image-scan sweep. The controller judges and merges each PR against its own set,
+  and the real policy carries the rule.
+  - **RED**: missing export; the controller suites fail (the schema refuses the key); the real-policy guard fails.
+  - **GREEN**: automerge-policy 81/81, dependency-automerge 86/86, policy guard 10/10.
+- [ ] T102 **Live: the re-pin heals itself.** When Renovate proposes the `node:26-bookworm` re-pin (cooling-off ends
+  about 2026-12-20 18:21Z), nobody touches it. Record:
+  - the PR carries the deletion of the CVE-2026-139281 entry;
+  - `scripts:lint` passes;
+  - `image-scan / sweep` passes on its head;
+  - `belay-automerge` merges it;
+  - `image-scan` on main is green again.
+  If the sweep fails (the new image still carries CVE-2026-145924), record that it was left for a person, as designed.
+
 ---
 
 ## Dependencies and execution order

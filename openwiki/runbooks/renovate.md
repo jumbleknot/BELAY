@@ -4,8 +4,8 @@ title: The dependency bot (Renovate) — what it proposes, when, and how it fail
 description: BELAY's self-hosted Renovate on the belay runner, as the restricted belay-renovate account — it proposes and merges nothing; the dependency auto-merge controller merges one green PR at a time under a written policy, as belay-automerge, recording each merge and stopping when main fails (ADR-0009); a security channel four times a day and a Wednesday window of at most 5 PRs in UTC; every pin managed or excluded, held to rules C1–C12 by check-renovate-config.mjs; version-and-sha256 pairs moved together and verified on every PR; the dashboard kept out of backlog ready; and a run judged from its own log, never its exit code.
 tags: [renovate, dependencies, supply-chain, ci, runbook]
 resource: docs/runbooks/renovate.md
-resource-sha256: e2a2964d4e3b24acc6e5f59d5258e4ae2a211c99d5d1e2f40412453ede758543
-timestamp: 2026-12-18T00:00:16.753Z
+resource-sha256: 8e77caef89ebf254cc400eb7ee5f5e9b138670b556eb9be65e82f93a64405fc8
+timestamp: 2026-12-18T01:18:21.291Z
 ---
 
 # The dependency bot (Renovate)
@@ -67,8 +67,9 @@ its head, in the policy's order with the lock-file refresh last. Majors and Spec
   platform. The host type is `forgejo` too, so key any host rule for the forge on `forgejo`.
 - **Never hand-close a bot PR**: the bot reads it as rejected and never proposes that version again. Add a
   hold instead, with `Why:`, `item #N` and `Re-check:`.
-- **A base re-pin that discharges an image-scan allowlist entry** fails `scripts:lint` (`check-allowlist-pins.mjs`)
-  until the entry is deleted or re-keyed in the same PR.
+- **A base re-pin that discharges an image-scan allowlist entry** heals without a person: every Docker update runs
+  `discharge-allowlist.mjs`, which deletes the stranded entry so `check-allowlist-pins.mjs` passes. The controller
+  merges the PR only when `image-scan / sweep` passed on it (policy `extraRequiredContexts`).
 - **Known limit (MCM #1260)**: when `accounts.ciDigest` is the owner's own account, a digest the owner quotes by hand
   counts as genuine.
 - **A failed post-upgrade task still opens the PR**; the required check stops it merging

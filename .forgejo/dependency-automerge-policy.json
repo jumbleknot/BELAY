@@ -28,5 +28,8 @@
   "pinOnlyPaths": [".forgejo/workflows/*.yml", "scripts/install-trivy.mjs", "scripts/install-pwsh.mjs", "scripts/sast-scan.mjs", "scripts/sast-prepare.mjs", ".devcontainer/*.Dockerfile"],
   "deletionOnlyPaths": ["security/images/allowlist.yaml"],
   "neverAutomerge": [".forgejo/dependency-automerge-policy.json", "scripts/schemas/**", "renovate.json", "scripts/dependency-automerge.mjs", "scripts/dependency-batch.mjs", "scripts/ci-status.mjs", "scripts/forge-pr.mjs", "scripts/ci-failure-digest.mjs", "scripts/check-renovate-config.mjs", "scripts/security-heal.mjs", "scripts/lib/**", "security/**"],
-  "neverPackages": ["github/spec-kit"]
+  "neverPackages": ["github/spec-kit"],
+  "extraRequiredContexts": [
+    { "paths": ["security/images/allowlist.yaml"], "contexts": ["image-scan / sweep (pull_request)"] }
+  ]
 }

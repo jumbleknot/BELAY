@@ -67,8 +67,9 @@ Each entry needs every field: `image`, `id`, `justification`, `addedBy` and `exp
   suppress every later advisory too.
 - **A re-pin discharges the entry.** Its key no longer matches, the finding blocks again if it is still there, and
   the gate reports the entry `UNMATCHED`. Since feature 026, `scripts/check-allowlist-pins.mjs` also fails
-  `scripts:lint` (a required check) on any entry that matches no image pinned in the tree, so the re-pin PR cannot
-  merge, by hand or automatically, until the entry is deleted or re-keyed in it
+  `scripts:lint` (a required check) on any entry that matches no image pinned in the tree. A bot re-pin deletes such
+  entries itself (`scripts/discharge-allowlist.mjs`, a post-upgrade task), and the controller merges it only when
+  `image-scan / sweep` passed on the PR; a re-pin by hand must delete or re-key the entry in the same PR
   ([renovate.md](renovate.md#a-base-image-re-pin-that-discharges-an-allowlist-entry)).
 - Expiry uses `scripts/allowlist-expiry.mjs`: a warning 14 days ahead, and an expired entry stops suppressing.
 
