@@ -24,9 +24,9 @@ import { join } from 'node:path';
 import { isMain } from './lib/is-main.mjs';
 
 export const PWSH_PIN = Object.freeze({
-  version: '7.7.0',
-  asset: 'powershell-7.7.0-linux-x64.tar.gz',
-  sha256: 'c89d9c682d2c403dfe726f3df948e359675235a5bd6fab535776de69729ca0cb',
+  version: '7.7.1',
+  asset: 'powershell-7.7.1-linux-x64.tar.gz',
+  sha256: 'a65a8c81e51dbc4d4f492c737b0a0c635444107748bfb470b04819932dde79eb',
 });
 
 const RELEASES = 'https://github.com/PowerShell/PowerShell/releases/download';
