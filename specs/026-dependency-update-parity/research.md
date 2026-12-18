@@ -147,7 +147,9 @@ Baseline: MCM `main` after features 117 (dependency update reliability) and 118 
   - After the verdict, the PR is re-read. A moved head fails and the controller does not chase it.
   - The merge then goes through `forge-pr.mjs`'s merge checks with `--expect-head`.
 - **Unreadable protection fails closed**: the run token gets 403 on `/branch_protections` (measured 2026-11-24,
-  renovate runbook). The controller reads it with `DEP_AUTOMERGE_TOKEN`. If that read fails, the pass merges nothing
+  renovate runbook). The controller reads it with `CI_DIGEST_TOKEN`, as the health report and the branch reaper do.
+  *Amended 2026-12-17*: this said `DEP_AUTOMERGE_TOKEN`, but Forgejo serves `/branch_protections` to repository
+  admins only, so the restricted merging account got 403 on every pass of the first live window (ledger #148). If that read fails, the pass merges nothing
   and posts one `skipped` record with the reason. The fallback `REQUIRED_CONTEXT_GLOBS` is never used for a merge
   decision.
 

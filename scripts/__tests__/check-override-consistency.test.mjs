@@ -317,10 +317,18 @@ test('(bound) an empty exemptions file is no exemptions', () => {
   assert.equal(status, 0, out);
 });
 
-test('(bound) the three real overrides are bounded, and the real exemptions file is empty', () => {
+// The real file's keyed overrides, counted here without the gate's parser: a key with a version range after a non-leading
+// `@`. A fixed count broke the first security-heal PR (#152, 2026-12-16): the heal ADDS a keyed floor by design, so the
+// premise is "the gate examined every keyed override the file has, and there is at least one", not a number.
+const realKeyedOverrides = () => Object.keys(parse(readFileSync(resolve(HERE, '..', '..', 'pnpm-workspace.yaml'), 'utf8')).overrides ?? {})
+  .filter((k) => /.@\s*[<>=~^\d]/.test(k)).length;
+
+test('(bound) the real overrides are bounded, every keyed one is examined, and the real exemptions file is empty', () => {
   const { status, out } = run();
   assert.equal(status, 0, out);
-  assert.match(out, /examined 2 keyed override/, out);
+  const keyed = realKeyedOverrides();
+  assert.ok(keyed >= 1, 'the real file has keyed overrides, so a scan that examined none would be a gate protecting nothing');
+  assert.match(out, new RegExp(`examined ${keyed} keyed override`), out);
   assert.match(out, /0 exempt/, out);
   const real = readFileSync(resolve(HERE, '..', '..', EXEMPTIONS), 'utf8');
   assert.equal(parse(real) ?? null, null, 'the exemptions file ships with no entries');

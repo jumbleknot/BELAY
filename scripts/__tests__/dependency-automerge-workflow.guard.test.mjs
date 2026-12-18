@@ -53,6 +53,12 @@ test('DEP_AUTOMERGE_TOKEN reaches the controller step only', () => {
   assert.deepEqual(holders.map((s) => s.name), [step.name]);
 });
 
+// First live window (2026-12-16, ledger #148): the merging account gets 403 on /branch_protections (admin only), so
+// the controller reads the required set with the owner's CI_DIGEST_TOKEN, as renovate-health and branch-reaper do.
+test('the controller step reads branch protection with CI_DIGEST_TOKEN', () => {
+  assert.equal(controllerStep().env.CI_DIGEST_TOKEN, '${{ secrets.CI_DIGEST_TOKEN }}');
+});
+
 test('--apply is passed on the schedule, and on a dispatch only when dryRun is unticked', () => {
   assert.equal(controllerStep().env.APPLY,
     "${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.dryRun)) && '--apply' || '' }}");

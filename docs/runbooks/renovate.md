@@ -28,8 +28,10 @@ were measured in MovieCollectionManager, which runs the same bot.
 - **A digest update with no release date skips the cooling-off** (`timestamp-optional`, for Docker images and actions).
   Renovate would otherwise hold it for ever. It lands in the **pin group**, which the controller merges only when every
   changed line only changes a pin's value (`pinOnlyPaths`): each added line must replace a removed pin line and match
-  it apart from versions and hashes, so a pin-shaped comment on a new command does not pass. A rename, or a file
-  changed without a line diff, never merges itself.
+  it apart from versions and hashes, so a pin-shaped comment on a new command does not pass. An installer's
+  `*_PIN` block moves its `version`, `asset` and `sha256` lines together; the `asset` line counts as a pin line when
+  its file name carries the version, and only that version may change in it. A rename, or a file changed without a
+  line diff, never merges itself.
 - **Every major** waits for approval on the dashboard. Spec Kit waits for approval on every update.
 - **The groups**: one **pin group** (action SHAs, digests and script pins), one **patch and minor** PR for npm, and
   the lockstep groups, one PR each: `node toolchain`, `nx`, `rust toolchain`, `uv` and `spec kit`.
@@ -113,7 +115,7 @@ The policy's `accounts` names each role once; no script carries a literal accoun
 | Role | Account | Its job |
 | --- | --- | --- |
 | `dependencyBot` | `belay-renovate` | opens and rebases the bot PRs (`RENOVATE_TOKEN`) |
-| `securityHeal` | `belay-renovate` | pushes `security-heal/sca` and opens its PR (`SECURITY_HEAL_TOKEN`) |
+| `securityHeal` | `belay-renovate` | pushes `security-heal/sca` and opens its PR (`SECURITY_HEAL_TOKEN`), committing with the email the forge holds for the account (`GET /user`), so the forge links the commit to it |
 | `automerge` | `belay-automerge` | merges, writes the ledger, ticks the dashboard (`DEP_AUTOMERGE_TOKEN`) |
 | `ciDigest` | the owner of `CI_DIGEST_TOKEN` | posts CI failure digests and the weekly health report |
 
@@ -136,6 +138,11 @@ and goes when the bot rebuilds the branch. While it is on, the controller never 
 PR, because a tick regenerates the branch and drops the person's commit. A behind or conflicting labelled PR is
 reported as needing a person. **It still merges when green.** `security-heal` likewise never force-pushes over a
 person's commit on `security-heal/sca`.
+
+**A commit email no account owns reads as a person's commit.** The forge links a commit to a login by its email; an
+address no account holds leaves the login null, and a null login counts as non-bot work. The first heal PR (#152,
+2026-12-16) committed as `@noreply.invalid`, so the controller labelled it and the heal left its own PR alone. Every
+bot commit must carry the email the forge holds for its account.
 
 ## The helpers
 
