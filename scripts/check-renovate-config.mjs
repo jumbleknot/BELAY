@@ -60,6 +60,10 @@ const SKIP_PATH = [
   /\.md$/,
   /(^|\/)pnpm-lock\.yaml$/,
   /^security\/(images|sast)\/reports\//,
+  // The image allowlist's `image:` lines are scanner keys, not installs: check-allowlist-pins (FR-046) ties each to a
+  // pin elsewhere. Entries come and go (the re-pin's discharge deletes them), so an exclusion here went stale the
+  // moment the list emptied and failed C6 on the re-pin PR itself (rehearsed 2026-12-20). C6 does not read it.
+  /^security\/images\/allowlist\.yaml$/,
   /\.(png|jpe?g|gif|ico|gz|tgz|zip|woff2?)$/,
 ];
 

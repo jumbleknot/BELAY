@@ -4,8 +4,8 @@ title: The dependency bot (Renovate) — what it proposes, when, and how it fail
 description: BELAY's self-hosted Renovate on the belay runner, as the restricted belay-renovate account — it proposes and merges nothing; the dependency auto-merge controller merges one green PR at a time under a written policy, as belay-automerge, recording each merge and stopping when main fails (ADR-0009); a security channel four times a day and a Wednesday window of at most 5 PRs in UTC; every pin managed or excluded, held to rules C1–C12 by check-renovate-config.mjs; version-and-sha256 pairs moved together and verified on every PR; the dashboard kept out of backlog ready; and a run judged from its own log, never its exit code.
 tags: [renovate, dependencies, supply-chain, ci, runbook]
 resource: docs/runbooks/renovate.md
-resource-sha256: f4ba65dede692032da960f694e1d6fbb11f581016354448f8a299827da75a6a5
-timestamp: 2026-12-18T11:46:20.397Z
+resource-sha256: 0b0423951e660681261cdd0424875a6fd43d7d208c36a76b487d1171c637146c
+timestamp: 2026-12-20T20:53:03.891Z
 ---
 
 # The dependency bot (Renovate)
@@ -70,7 +70,8 @@ its head, in the policy's order with the lock-file refresh last. Majors and Spec
   hold instead, with `Why:`, `item #N` and `Re-check:`.
 - **A base re-pin that discharges an image-scan allowlist entry** heals without a person: every Docker update runs
   `discharge-allowlist.mjs`, which deletes the stranded entry so `check-allowlist-pins.mjs` passes. The controller
-  merges the PR only when `image-scan / sweep` passed on it (policy `extraRequiredContexts`).
+  merges the PR only when `image-scan / sweep` passed on it (policy `extraRequiredContexts`). Rule C6 does not read
+  the allowlist, so an emptied list cannot leave a stale exclusion that fails the lint.
 - **Known limit (MCM #1260)**: when `accounts.ciDigest` is the owner's own account, a digest the owner quotes by hand
   counts as genuine.
 - **A failed post-upgrade task still opens the PR**; the required check stops it merging

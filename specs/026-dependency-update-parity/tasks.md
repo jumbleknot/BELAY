@@ -1202,6 +1202,21 @@ An optional failure is reported, never acted on: merging continues.
   `weekly-report.md` and the renovate runbook updated. **Verify GREEN**: 384/384 across ci-status, automerge-ledger,
   dependency-automerge, dependency-batch and renovate-health.
 
+## Amendment, 2026-12-20: the re-pin PR must pass C6
+
+A rehearsal of Wednesday's re-pin on the real tree: put the new `node:26-bookworm` digest (`46b1474e…`) in the `FROM`
+line, run the discharge, then the gates. `check-allowlist-pins` passed, the controller's `eligibility` admitted the diff
+under `pin-group` with `image-scan / sweep` required, and the sweep passed (0 blocking). **But C6 failed**: the
+`unmanaged-pins.yaml` exclusion for the allowlist's `image:` lines matched nothing once the list was empty, so
+`scripts:lint`, and so the required `guardrails`, would have failed the very PR the discharge exists to let merge.
+
+- [X] T105 [P] Tests first, in `check-renovate-config.test.mjs`: an image key in `security/images/allowlist.yaml` is not
+  a pin and needs no exclusion; C6 passes with the list emptied; the real exclusions list has no entry for the file.
+  - **Verify RED**: 2 of the 3 fail (the key is detected as a pin; the real list still has the exclusion).
+- [X] T106 C6 skips `security/images/allowlist.yaml` (`SKIP_PATH`), and the exclusion is deleted. **Verify GREEN**:
+  128/128. The rehearsal above, repeated on this branch: discharge, `check-allowlist-pins`, `check-renovate-config` and
+  the OKF gate all pass.
+
 ---
 
 ## Dependencies and execution order

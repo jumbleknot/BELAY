@@ -425,6 +425,29 @@ test('C6 fails a stale exclusion that matches no pin', () => {
   const ctx = c6ctx(); ctx.exclusions.push({ file: 'a.txt', match: 'zzz', reason: 'stale on purpose for this test', addedBy: 't' });
   assert.ok(rulesOf(checkRules({ ...ctx, only: ['C6'] }), 'C6').some((x) => /stale/.test(x.detail)));
 });
+// 2026-12-20 rehearsal of the node:26-bookworm re-pin: the discharge empties security/images/allowlist.yaml, and the
+// exclusion that covered its image keys went stale, failing C6 (so scripts:lint, so guardrails) on the very PR the
+// discharge exists to let merge. The allowlist's image lines are scanner keys, not installs; check-allowlist-pins
+// (FR-046) ties each to a pin elsewhere. So C6 does not inventory the file at all.
+const ALLOWLIST_ENTRY = `- image: 'node:26-bookworm@sha256:${SHA64}'\n  id: 'CVE-2026-1'\n`;
+test('C6: an image key in security/images/allowlist.yaml is not a pin, and needs no exclusion', () => {
+  const ctx = c6ctx();
+  mkdirSync(join(ctx.root, 'security/images'), { recursive: true });
+  writeFileSync(join(ctx.root, 'security/images/allowlist.yaml'), ALLOWLIST_ENTRY);
+  assert.ok(!detectPins(ctx.root).some((p) => p.file === 'security/images/allowlist.yaml'));
+  assert.deepEqual(rulesOf(checkRules({ ...ctx, only: ['C6'] }), 'C6'), []);
+});
+test('C6 passes when the discharge has emptied the allowlist', () => {
+  const ctx = c6ctx();
+  mkdirSync(join(ctx.root, 'security/images'), { recursive: true });
+  writeFileSync(join(ctx.root, 'security/images/allowlist.yaml'), '# entries: none\n');
+  assert.deepEqual(rulesOf(checkRules({ ...ctx, only: ['C6'] }), 'C6'), []);
+});
+test('the real exclusions list carries no entry for the image allowlist (C6 never reads that file)', () => {
+  const real = readFileSync(resolve(dirname(CLI), '..', 'security/dependencies/unmanaged-pins.yaml'), 'utf8');
+  assert.doesNotMatch(real, /file: 'security\/images\/allowlist\.yaml'/);
+});
+
 test('C6 fails a glob managerFilePattern (only the /regex/ form can be checked offline)', () => {
   const ctx = c6ctx(); ctx.config.customManagers[0].managerFilePatterns = ['scripts/*.mjs'];
   assert.ok(rulesOf(checkRules({ ...ctx, only: ['C6'] }), 'C6').some((x) => /regex/.test(x.detail)));
