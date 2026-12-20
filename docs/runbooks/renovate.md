@@ -244,6 +244,9 @@ keyed to. The entry then matches no pinned image, and `check-allowlist-pins.mjs`
 - **The controller merges such a PR only when `image-scan / sweep` passed on its head** (policy
   `extraRequiredContexts`). A clean sweep proves the new image no longer carries what the entry excused. A pending
   sweep waits; a failed one is left for a person, who decides whether the finding needs a new, justified entry.
+- **Rule C6 does not read the allowlist.** Its `image:` lines are scanner keys, not installs, and
+  `check-allowlist-pins.mjs` already ties each to a pin. An exclusion for them in `unmanaged-pins.yaml` went stale as
+  soon as the discharge emptied the list, which failed `scripts:lint` on the re-pin PR itself (rehearsed 2026-12-20).
 - The `linux-libc-dev` upgrade layer in `.devcontainer/toolchain.Dockerfile` stays: it is harmless once the base
   carries the fix, and a person removes it when convenient.
 

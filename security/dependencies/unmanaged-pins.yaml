@@ -12,10 +12,6 @@
   match: 'docker-outside-of-docker@sha256'
   reason: 'Written by the devcontainer CLI when a feature is resolved. No Renovate manager refreshes it, and the bot job has no devcontainer CLI (research R6).'
   addedBy: 'claude (feature 011, T035)'
-- file: 'security/images/allowlist.yaml'
-  match: "image: 'node:26-bookworm@sha256"
-  reason: 'An image-scan allowlist key, not an install. The base re-pin PR deletes it by hand, because its key no longer matches (docs/runbooks/renovate.md).'
-  addedBy: 'claude (feature 011, T035)'
 - file: 'security/sast/rules/belay-ci-curl-pipe-shell.test.yml'
   match: 'astral\.sh/uv/'
   reason: 'A test fixture that proves the curl-pipe-shell rule accepts the pinned uv installer. It installs nothing.'
