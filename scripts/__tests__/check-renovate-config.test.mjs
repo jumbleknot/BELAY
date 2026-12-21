@@ -815,3 +815,54 @@ test('the real renovate.json never mixes "*" or "**" with other patterns in a ma
   });
   assert.deepEqual(mixed, []);
 });
+
+// ── C13 (feature 026, Story 11): every base image pinned by digest is served from the digest record ─────────────
+const C13 = (mutate = () => {}) => {
+  const root = tree({ '.devcontainer/x.Dockerfile': `# renovate-matured: 20261219173941\nFROM node:26-bookworm@sha256:${SHA64}\n` });
+  const real = loadTree();
+  const ctx = { config: structuredClone(real.config), workflow: structuredClone(real.workflow), root, exclusions: [] };
+  ctx.config.customManagers.find((m) => m.datasourceTemplate === 'custom.digest-record')?.managerFilePatterns.push('/^\\.devcontainer\\/x\\.Dockerfile$/');
+  ctx.put = (f, t) => writeFileSync(join(root, f), t);
+  ctx.step = (re) => ctx.workflow.jobs.renovate.steps.find((x) => re.test(x.run ?? ''));
+  mutate(ctx);
+  try { return checkRules({ ...ctx, only: ['C13'] }).map((x) => `${x.file} ${x.detail}`); } finally { rmSync(root, { recursive: true, force: true }); }
+};
+const RUN = /ci-log-step\.sh renovate npx/;
+const REC = /digest-recorder\.mjs/;
+const customRule = (c) => c.config.packageRules.find((r) => (r.postUpgradeTasks?.commands ?? []).includes('node scripts/discharge-allowlist.mjs'));
+
+test('C13 passes a stamped pin the record serves, and the real tree', () => {
+  assert.deepEqual(C13(), []);
+  assert.deepEqual(checkRules({ ...loadTree(), only: ['C13'] }), []);
+});
+test('C13 is silent when nothing is pinned by tag and digest', () => {
+  assert.deepEqual(C13((c) => { c.put('.devcontainer/x.Dockerfile', 'FROM node:26\n'); c.config.packageRules = []; }), []);
+});
+for (const [name, mutate, want] of [
+  ['an unstamped pin', (c) => c.put('.devcontainer/x.Dockerfile', `FROM node:26-bookworm@sha256:${SHA64}\n`), /x\.Dockerfile:1 .*renovate-matured/],
+  ['a stamped pin no manager reads', (c) => { c.config.customManagers = c.config.customManagers.filter((m) => m.datasourceTemplate !== 'custom.digest-record'); }, /custom\.digest-record/],
+  ['a pin whose built-in digest update is still on', (c) => { c.config.packageRules = c.config.packageRules.filter((r) => r.enabled !== false || !(r.matchManagers ?? []).includes('dockerfile')); }, /two updates/],
+  ['a disabled digest update that also stops tag updates', (c) => { delete c.config.packageRules.find((r) => r.enabled === false && (r.matchManagers ?? []).includes('dockerfile')).matchUpdateTypes; }, /tag updates/],
+  ['a record update outside the pin group', (c) => { c.config.packageRules.push({ matchDatasources: ['custom.digest-record'], groupName: 'other', prPriority: 1 }); }, /pin group/],
+  ['a record update that does not wait out the cooling-off', (c) => { c.config.packageRules.push({ matchDatasources: ['custom.digest-record'], minimumReleaseAge: '0 days' }); }, /cooling-off/],
+  ['a discharge that skips record updates', (c) => { customRule(c).matchDatasources = ['docker']; }, /discharge-allowlist/],
+  ['a digest pin outside a Dockerfile', (c) => c.put('compose.yaml', `    image: redis:8@sha256:${SHA64}\n`), /compose\.yaml:1 /],
+  ['allowInternal in renovate.json, which only the global config may set', (c) => { c.config.hostRules = [{ matchHost: 'x', allowInternal: true }]; }, /allowInternal/],
+  ['no recorder step', (c) => { c.workflow.jobs.renovate.steps = c.workflow.jobs.renovate.steps.filter((x) => !REC.test(x.run ?? '')); }, /digest-recorder/],
+  ['a recorder that can stop the bot', (c) => { delete c.step(REC)['continue-on-error']; }, /continue-on-error/],
+  ['a recorder after Renovate', (c) => { const st = c.workflow.jobs.renovate.steps; st.push(st.splice(st.indexOf(c.step(REC)), 1)[0]); }, /before/],
+  ['a run that reads the branch instead of the commit the recorder verified', (c) => { const e = c.step(RUN).env; e.RENOVATE_CUSTOM_DATASOURCES = e.RENOVATE_CUSTOM_DATASOURCES.replace(/\$\{\{ steps\.[^}]*\}\}/, 'renovate-digest-record'); }, /verified/],
+  ['a run with no record datasource', (c) => { delete c.step(RUN).env.RENOVATE_CUSTOM_DATASOURCES; }, /RENOVATE_CUSTOM_DATASOURCES/],
+  ['a run with no host rule for the record', (c) => { delete c.step(RUN).env.RENOVATE_HOST_RULES; }, /RENOVATE_HOST_RULES/],
+]) test(`C13 fails ${name}`, () => { const v = C13(mutate); assert.match(v.join('\n'), want); });
+test('C13 accepts an excluded pin', () => {
+  assert.deepEqual(C13((c) => { c.put('compose.yaml', `    image: redis:8@sha256:${SHA64}\n`); c.exclusions = [{ file: 'compose.yaml', match: 'redis:8@', reason: 'a registry the recorder cannot read', addedBy: 't' }]; }), []);
+});
+test('the record manager rewrites exactly what it reads: the stamp and digest it writes are read back', () => {
+  const m = loadTree().config.customManagers.find((x) => x.datasourceTemplate === 'custom.digest-record');
+  const text = readFileSync(resolve(dirname(CLI), '..', '.devcontainer/toolchain.Dockerfile'), 'utf8');
+  const g = new RegExp(m.matchStrings[0]).exec(text).groups;
+  const next = text.replace(g.currentValue, '20270101000000').replace(g.currentDigest, `sha256:${SHA64}`);
+  const back = new RegExp(m.matchStrings[0]).exec(next).groups;
+  assert.deepEqual([back.depName, back.currentValue, back.currentDigest], ['node:26-bookworm', '20270101000000', `sha256:${SHA64}`]);
+});

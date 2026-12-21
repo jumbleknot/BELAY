@@ -444,36 +444,39 @@ With BELAY's real `renovate.json`, in one run: the dockerfile manager's own upda
 while the record's matured digest was proposed on `renovate/pin-group` as a `patch`, which the `pin-group` policy entry
 already admits.
 
-**Questions settled:**
-1. **Digest application: native, no fallback script.** The custom datasource maps a release's `digest` to `newDigest`,
-   and Renovate's own `doAutoReplace` rewrote both the stamp and the digest. It needs an orderable version, so each
-   recorded pin carries its build stamp (UTC push time, 14 digits) on the line above `FROM`:
-   `# base-image build: 20261219173941`. `exact` versioning cannot order digests, so the stamp cannot be dropped.
-   Versioning is `regex:^(?<patch>\d{14})$`: a stamp in the `major` group would read as a major update and wait for a
-   dashboard tick.
-2. **Storage: comments on a tracking issue, one per digest**, written with the bot's existing token in the ledger's
-   trailer format. No new credential, account or folder, so no ADR. A data branch was rejected: it needs its own branch
-   protection, and it adds commits that no check judges.
-3. **Serving: `127.0.0.1`, for the length of the run.** `renovate.json` is tracked and may not name the forge host, so
-   it cannot point at the issue. `file://` works but only inside the bot's own clone (`readLocalFile`), which the
-   recorder cannot write. So `scripts/base-image-digests.mjs` reads the issue, filters it, and wraps the Renovate command
-   with a loopback server. Filtering in tested code also gives FR-050 and FR-052 one place to live.
-4. **Trust.** Only comments by `accounts.dependencyBot` count, as in the ledger.
-5. **Gate coverage.** C6 cannot see this today: it marks every Dockerfile `FROM` digest `builtin:dockerfile`. A new rule,
-   C13, must require the stamp, the manager and the disabled built-in digest update for each such pin.
-6. **Bootstrap.** The recorder always serves the current pin, built from the stamp in the file, so a first run or an
-   empty issue yields "no update" rather than a lookup warning.
+**Questions settled** (revised 2026-12-21 after reading MCM's feature 121, which reached the same core design
+independently, and whose recorder already runs on its `main`):
+1. **Digest application: native, no fallback script.** A release's `digest` becomes `newDigest`, and Renovate's own
+   `doAutoReplace` rewrote both the stamp and the digest. `exact` versioning cannot order digests, so each pin carries a
+   build stamp on the line above `FROM`. Versioning is `regex:^(?<patch>\d{14})$`: a stamp in the `major` group would read
+   as a major update.
+2. **Storage: MCM's bot-only data branch**, `renovate-digest-record`, one JSON file per tag, written with the bot's
+   existing token. No new credential, account or folder, so no ADR. The first draft here used comments on a tracking
+   issue; one design and one ported tool for both repositories is worth more than avoiding a branch.
+3. **Serving: the forge's raw endpoint, named in the workflow.** `renovate.json` is tracked and may not name the forge
+   host, so `renovate.yml` sets `RENOVATE_CUSTOM_DATASOURCES` from `github.server_url`. Measured: Renovate takes the
+   datasource and its token from the environment, and the forge answers that token on the raw endpoint.
+4. **Trust.** The recorder refuses a branch whose recent commits are not all the bot's, and passes Renovate the commit it
+   verified. A branch name could move between the check and the read.
+5. **Gate coverage.** C6 marks every Dockerfile `FROM` digest `builtin:dockerfile`, so it cannot see an unserved pin.
+   Rule C13 does.
+6. **Bootstrap.** The pinned digest is recorded first, under the file's own stamp, so the first run yields "no update".
 
-**Constraints the spike found:**
-- The dockerfile manager's digest update for these images MUST be disabled (`matchUpdateTypes: digest, pinDigest`), or two
-  updates edit one line. Its tag updates stay. Renovate drops the disabled update when it builds branches, so it still
-  shows in the lookup log.
-- The discharge rule matches `matchDatasources: ["docker"]`. It MUST also match `custom.base-image`, or the re-pin
-  strands its allowlist entry again.
-- Loopback access needs `allowInternal`, because Renovate has announced that its default will become `block`. That option
-  is global-only: in `renovate.json` it makes the whole config invalid. It goes in `RENOVATE_HOST_RULES` in the workflow.
-- A tag bump by the dockerfile manager (26 → 28, a major, so ticked by a person) leaves the stamp behind. The recorder
-  therefore orders by the pinned **digest's** recorded time, never by the stamp alone.
+**What differs from MCM:**
+- **Age.** MCM stamps a digest with the later of its push and first-seen times. BELAY uses the push time when there is one
+  (FR-048), so a digest seen late does not wait longer than 3 days from its push.
+- **No restamp command.** After a tag bump the stale stamp is only ever too old, and `releases` is ordered by the pinned
+  digest's recorded time.
+- **No exclusions file.** `security/dependencies/unmanaged-pins.yaml` already holds explained exclusions.
+
+**Constraints found:**
+- **The merging policy refused every stamped re-pin.** `.devcontainer/*.Dockerfile` is a pin-only path, and a comment
+  line is never a pin. The stamp needs its own detector, matching the whole line, and its own mask.
+- The dockerfile manager's `digest` update for a served image MUST be disabled, or two updates edit one line. Its tag
+  updates stay. Renovate drops the disabled update when it builds branches, so it still shows in the lookup log.
+- The discharge rule matched `matchDatasources: ["docker"]` only. It MUST also match `custom.digest-record`.
+- Renovate has announced that it will refuse internal hosts by default. `allowInternal` permits one, but it is
+  global-only: in `renovate.json` it makes the whole config invalid. It goes in `RENOVATE_HOST_RULES`.
 
 **Alternatives considered.**
 - *Keep waiting on the current digest.* Rejected: a tag that rebuilds faster than the cooling-off is never refreshed.

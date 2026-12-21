@@ -43,6 +43,8 @@ import { sharedFailures } from './lib/automerge-recovery.mjs';
 import { findBoxes } from './lib/renovate-dashboard.mjs';
 import { deriveState } from './dependency-automerge.mjs';
 import { parseDigest } from './lib/failure-cause.mjs';
+import { readPins, recordPath } from './lib/digest-pins.mjs';
+import { RECORD_BRANCH, RUNS_PATH, judgeRuns, maturity } from './digest-recorder.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const USAGE = 'Usage: renovate-health.mjs [--lockfile-verdict <file>] [--dry-run] | --check-freshness [--out <file>] | --selftest';
@@ -158,6 +160,7 @@ export function buildReport(facts, now) {
   for (const p of facts.blocked ?? []) existing.push(`blocked: PR #${p.number} ${p.title} · failing: ${p.failing.join(', ')}`);
   if (!facts.protectionsReadable) existing.push('branch protection unreadable: blocked bot PRs cannot be judged');
   if (facts.lockfile && !facts.lockfile.ok) existing.push(facts.lockfile.line);
+  for (const p of facts.digestRecord?.problems ?? []) existing.push(`digest record: ${p}`);
   if (facts.trackingClosed) existing.push('tracking issue was closed: reports still post here; reopen it');
 
   const ignored = facts.ignored ?? [];
@@ -166,6 +169,8 @@ export function buildReport(facts, now) {
   const nonBotLine = `Bot pull requests carrying non-bot work: ${nonBot.length ? nonBot.map((n) => `#${n}`).join(', ') : 'none'}`;
   const trailer = `<!-- renovate-health: waiting=${waitingKnown ? waiting : 0} routine=${routine.n} -->`;
 
+  const ago = (d) => (d === null ? 'none' : `${d}d`);
+  const imageLines = (facts.digestRecord?.images ?? []).map((i) => `${i.image} pinned ${i.pinned === null ? '(age unknown)' : `${i.pinned}d old`}, newest recorded ${ago(i.newest)}, newest past the cooling-off ${ago(i.matured)}`);
   const lockText = facts.lockfile ? facts.lockfile.state : 'not checked';
   const budget = `${facts.openBotPrs ?? 0}/${facts.prLimit ?? '?'} open PRs`;
   const problems = findings.length + failedMerges.length + (over ? 1 : 0) + existing.length + (waitingKnown ? 0 : 1);
@@ -177,14 +182,14 @@ export function buildReport(facts, now) {
     const redNote = red ? `; ${red} left main not green` : '';
     const mergeNote = merges.length ? (pending ? ` (${passed} passed, ${pending} pending${redNote})` : ` (all main runs passed${redNote})`) : '';
     const head = `${MARKER} ✅ ${date} healthy: dashboard 0 problems · ${n} bot branches active · ${budget}, none blocked · lock file ${lockText}` +
-      ` · merging ${merging.state}, ${merges.length} merged${mergeNote} · routine ${routine.n}/${routine.cap} · waiting ${waiting} (${prev ? trendOf(waiting, prev.value) : 'no previous report'})`;
+      ` · merging ${merging.state}, ${merges.length} merged${mergeNote} · routine ${routine.n}/${routine.cap} · waiting ${waiting} (${prev ? trendOf(waiting, prev.value) : 'no previous report'})${imageLines.map((l) => ` · ${l}`).join('')}`;
     return { healthy: true, body: [head, ignoredLine, nonBotLine, trailer].join('\n') };
   }
   // Contract order: shared failure, waiting, advisory, merging state, merges, routine, then the existing findings.
   const sharedLines = findings.filter((f) => f.startsWith('shared failure:'));
   const advLine = findings.find((f) => f.startsWith('advisory check')) ?? story.find((f) => f.startsWith('advisory check'));
   const stateLine = findings.find((f) => f.startsWith('merging '));
-  const ordered = [...sharedLines, story[0], advLine, ...(stateLine ? [stateLine] : []), ...mergeLines, routineLine, ...existing];
+  const ordered = [...sharedLines, story[0], advLine, ...(stateLine ? [stateLine] : []), ...mergeLines, routineLine, ...imageLines, ...existing];
   return {
     healthy: false,
     body: [`${MARKER} ⚠️ ${date} ${problems} finding(s)`, ...ordered.map((f) => `- ${f}`), `- (info) ${budget}; lock file ${lockText}`, ignoredLine, nonBotLine, trailer].join('\n'),
@@ -323,7 +328,19 @@ function routineCount(policy, botPrs) {
   return { n: branches.length, cap: policy.routineCap, branches };
 }
 
-async function readFacts(f, git, config, policy, now) {
+/** Story 11, scenario 6: each base image's digest ages, and what went wrong with the record this week. */
+async function digestRecordFacts(f, pins, now) {
+  if (!pins.length) return { images: [], problems: [] };
+  try {
+    const read = (path) => f.get(`/raw/${path}?ref=${RECORD_BRANCH}`);
+    const { runs } = await read(RUNS_PATH);
+    const images = [];
+    for (const pin of pins) images.push(maturity(await read(recordPath(pin.image)), pin, now));
+    return { images, problems: judgeRuns(runs, now) };
+  } catch (e) { return { images: [], problems: [`unreadable (${e.message})`] }; }
+}
+
+async function readFacts(f, git, config, policy, now, pins) {
   const { accounts } = policy;
   const issues = await f.list(BOT_ISSUES);
   const dashboard = issues.find((i) => i.title === DASHBOARD_TITLE && i.state === 'open' && i.user?.login === accounts.dependencyBot) ?? null;
@@ -370,6 +387,7 @@ async function readFacts(f, git, config, policy, now) {
       merges: records.filter((r) => r.kind === 'merged' && thisWeek(r.at)).map((m) => ({
         pr: Number(m.pr), id: entryIdFor(policy, m.branch), ...mainRunOf(records, m.merge),
       })),
+      digestRecord: await digestRecordFacts(f, pins, now),
       routine: routineCount(policy, botPrs),
       nonBotWork: botPrs.filter((p) => (p.labels ?? []).some((l) => (l?.name ?? l) === NON_BOT_WORK)).map((p) => p.number),
       dashboardFound: Boolean(dashboard), problems: dashboard ? parseRepositoryProblems(dashboard.body) : [],
@@ -424,7 +442,7 @@ export async function selftest() {
 
 // ── CLI ──────────────────────────────────────────────────────────────────────────────────────────
 
-export async function main(argv = process.argv.slice(2), { env = process.env, fetch: doFetch = fetch, git = defaultGit, now = new Date(), config, policy, log = console.log, error = console.error } = {}) {
+export async function main(argv = process.argv.slice(2), { env = process.env, fetch: doFetch = fetch, git = defaultGit, now = new Date(), config, policy, pins, log = console.log, error = console.error } = {}) {
   if (argv[0] === '--selftest') {
     const { failures } = await selftest();
     for (const x of failures) error(`[renovate-health] ✗ selftest: ${x}`);
@@ -455,7 +473,7 @@ export async function main(argv = process.argv.slice(2), { env = process.env, fe
   let tracking = null;
   let report;
   try {
-    const r = await readFacts(f, git, cfg, readPolicy(), now);
+    const r = await readFacts(f, git, cfg, readPolicy(), now, pins ?? readPins(REPO_ROOT));
     tracking = r.tracking;
     report = buildReport({ ...r.facts, lockfile }, now);
   } catch (e) {

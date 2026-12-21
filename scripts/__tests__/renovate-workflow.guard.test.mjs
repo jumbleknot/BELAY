@@ -172,3 +172,25 @@ test('dependency-advisories is never a required context (data-model.md Advisory 
   assert.ok(documented.length > 0, 'the runbook names the required contexts');
   for (const c of documented) assert.notEqual(c.slice(1, -1), 'dependency-advisories');
 });
+
+// ── Feature 026, Story 11: the digest recorder feeds Renovate the commit it verified (rule C13 holds the config half) ──
+const recorder = () => steps()[idx(/digest-recorder\.mjs/)];
+
+test('the recorder runs before Renovate, never stops it, and carries only the bot token', () => {
+  assert.ok(recorder(), 'no recorder step');
+  assert.ok(idx(/digest-recorder\.mjs/) < idx(/^Run Renovate /));
+  assert.equal(recorder()['continue-on-error'], true);
+  assert.deepEqual(recorder().env, { RENOVATE_TOKEN: '${{ secrets.RENOVATE_TOKEN }}' });
+});
+
+test('a dry-run dispatch records nothing: its promise is that it creates nothing (FR-016)', () => {
+  assert.match(recorder().run, /record \$\{\{ env\.RENOVATE_DRY_RUN && '--dry-run' \|\| '' \}\}/);
+});
+
+test('Renovate reads the record at the recorder\'s verified commit, with the token scoped to the raw endpoint', () => {
+  const env = stepEnv(/^Run Renovate /);
+  const fill = (v) => JSON.parse(v.replace(/\$\{\{\s*([^}]*?)\s*\}\}/g, '<$1>'));
+  const url = fill(env.RENOVATE_CUSTOM_DATASOURCES)['digest-record'].defaultRegistryUrlTemplate;
+  assert.equal(url, `<github.server_url>/api/v1/repos/<github.repository>/raw/records/{{{replace ':' '/' packageName}}}.json?ref=<steps.${recorder().id}.outputs.ref>`);
+  assert.deepEqual(fill(env.RENOVATE_HOST_RULES), [{ matchHost: '<github.server_url>/api/v1/repos/<github.repository>/raw/', token: '<secrets.RENOVATE_TOKEN>', allowInternal: true }]);
+});

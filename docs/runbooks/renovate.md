@@ -39,7 +39,7 @@ were measured in MovieCollectionManager, which runs the same bot.
 - **Lock-file maintenance** refreshes `pnpm-lock.yaml` in the window, so a transitive fix that a range already allows
   actually arrives.
 
-`node scripts/check-renovate-config.mjs` holds all of this to rules C1–C12, in `scripts:test` and `scripts:lint`
+`node scripts/check-renovate-config.mjs` holds all of this to rules C1–C13, in `scripts:test` and `scripts:lint`
 (`specs/011-renovate-dependency-bot/contracts/renovate-config.md`). An edit that breaks the window, the limits, the
 order, a group, a hold, a checksum pair or the policy's groups fails CI before it merges:
 - **C1**: no `automerge` anywhere; the controller is the only automatic merger.
@@ -48,6 +48,7 @@ order, a group, a hold, a checksum pair or the policy's groups fails CI before i
 - **C8**: each version-and-checksum pair moves together, and the guarded and refreshed tool sets are identical.
 - **C10**: lockstep members and digest pins resolve to their own groups.
 - **C12**: the renovate groups and the policy's eligible entries agree.
+- **C13**: every base image pinned by digest is served from the digest record, or excluded.
 
 ## Reading the dashboard
 
@@ -199,8 +200,8 @@ the file and line. The detectors are deliberately broad. They cover:
 - `--default-toolchain`;
 - `speckit_version`.
 
-- A built-in manager covers workflow actions, `node-version`, Dockerfile `FROM` lines and `package.json` with nothing
-  to add.
+- A built-in manager covers workflow actions, `node-version`, Dockerfile `FROM` tags and `package.json` with nothing
+  to add. A `FROM` pinned by digest also needs a stamp ("The base-image digest record", rule C13).
 - **For a constant in a script**, add a `customManagers` entry to `renovate.json`:
   - `customType: regex`;
   - `managerFilePatterns` in the `/regex/` form (never `fileMatch`, which renovate@41+ silently ignores);
@@ -252,6 +253,41 @@ keyed to. The entry then matches no pinned image, and `check-allowlist-pins.mjs`
 
 If the discharge cannot read the allowlist (an item not in the house shape, `- image: '…'` first), it changes nothing
 and exits 2, and Renovate reports the failed post-upgrade task on the PR.
+
+## The base-image digest record
+
+Renovate knows only a tag's current digest, and ages it from its push. A tag rebuilt inside the 3-day cooling-off
+restarts the clock, so a fix could wait for ever (`node:26-bookworm` was rebuilt twice in two days in 2026-12). So the
+bot writes digests down as they appear, and proposes the **newest recorded one that is at least 3 days old**
+(feature 026, Story 11; MCM's feature 121 is the same design).
+
+- **The record** is the branch `renovate-digest-record`, one JSON file per image tag. The `Record base-image digests`
+  step of `renovate.yml` (`scripts/digest-recorder.mjs`) appends to it before every bot run. Never edit, merge or delete
+  the branch: a tag's past digests cannot be looked up again.
+- **The stamp** is the `# renovate-matured: <YYYYMMDDHHMMSS>` line directly above a pinned `FROM`. Renovate orders
+  digests by it and moves both lines together.
+- **A re-pin takes the usual path**: the pin group, the allowlist discharge, and a required `image-scan / sweep`.
+
+**To pin a new base image by digest:** write the stamp above it (the digest's push time in UTC, or any earlier time),
+and add the image to the rule in `renovate.json` that turns off the built-in `digest` update. Rule C13 names whatever is
+missing. An image the recorder cannot read goes in `security/dependencies/unmanaged-pins.yaml`.
+
+**If you change a digest by hand**, set its stamp too. A stamp that is too old is harmless. One that is too new hides
+newer digests until they pass it.
+
+**When it goes wrong.** A recorder failure never stops the bot, and the weekly report names it:
+
+| The report or log says | Do |
+| --- | --- |
+| `could not record an image` | Nothing, if the next run worked: a registry was unreachable for one run. |
+| `no run for Nh` or `unreadable` | Read the step's log in the latest `renovate` run. |
+| `recent commits are not all …'s` | Someone else committed to the branch. Nothing is recorded or proposed from it until you have reviewed that commit and removed it from the branch. |
+
+**One-time owner step**, after the first run has created the branch: Settings → Branches → add a rule for
+`renovate-digest-record`, with push restricted to `belay-renovate` and force push off. Without it the recorder's author
+check is the only guard, and a commit made under the bot's email would pass that.
+
+**To look without writing:** `node scripts/digest-recorder.mjs record --dry-run` needs no credential.
 
 ## Holds
 
@@ -319,7 +355,7 @@ ready` hides it. The job creates it if it is missing, with this description (kep
 **Reading a report.** A healthy week is four lines (feature 026, contracts/weekly-report.md):
 
 ```text
-✅ <date> healthy: dashboard 0 problems · N bot branches active · M/7 open PRs, none blocked · lock file <state> · merging running, K merged (all main runs passed) · routine R/5 · waiting W (−2)
+✅ <date> healthy: dashboard 0 problems · N bot branches active · M/7 open PRs, none blocked · lock file <state> · merging running, K merged (all main runs passed) · routine R/5 · waiting W (−2) · node:26-bookworm pinned Nd old, newest recorded Nd, newest past the cooling-off Nd
 Ignored for who posted them this week: none
 Bot pull requests carrying non-bot work: none
 <!-- renovate-health: waiting=W routine=R -->
@@ -338,6 +374,7 @@ lines and the trailer follow.
 | `merging paused/stopped/off for <duration> (<reason>)` | the auto-merge controller is not merging | paused: a person removes `automerge/paused`. stopped: fix `main`; a passing run clears it. off: the ledger issue is closed |
 | `merged #n <entry> → main run failed` | an automatic merge broke `main` | the controller has already stopped; fix `main` |
 | `routine N/5 · exceeded: …` | more routine PRs are open than the cap | an older window's PR is still open; merge or close it the normal way |
+| `digest record: …` | a recorder run failed, none ran for over 26 hours, or the record cannot be read | see "The base-image digest record" |
 | `dashboard problem: WARN…/ERROR…` | the bot logged a repository problem, such as a refused lookup or a manager that died | read the dashboard's "Repository problems", and fix the cause (a missing toolchain, a token scope, a registry) |
 | `empty: renovate/x (PR #n adds nothing to main)` | a merged bot branch was reused, and the PR is empty | merge-close it the normal way, and check the head branch is deleted (the reaper does this daily) |
 | `stale: renovate/x` | a merged bot branch with no PR survives, and the bot will reuse it | let the reaper delete it, or dispatch the reaper with `apply` |

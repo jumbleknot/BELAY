@@ -114,7 +114,13 @@ const DASHBOARD = { number: 64, title: 'Dependency Dashboard', state: 'open', us
 const TRACKING = { number: 66, title: 'Dependency-bot health reports', state: 'open', user: { login: DIGESTER }, labels: [{ name: 'status/bot-managed' }] };
 const POLICY = { accounts: ACCOUNTS, ledgerItem: 70 };
 
-function world({ tracking = TRACKING, failOn = null, tasks = [], issues, ledger = [], prComments = [], reports = [comment(9)], advisory = 'success' } = {}) {
+// Feature 026, Story 11: the digest record the bot keeps on its data branch.
+const digestEntry = (c, daysAgo) => { const at = new Date(NOW - daysAgo * 86_400_000).toISOString().slice(0, 19); return { version: at.replace(/\D/g, ''), digest: `sha256:${c.repeat(64)}`, releaseTimestamp: `${at}Z` }; };
+const RECORD = { image: 'node:26-bookworm', history: [], releases: [digestEntry('a', 12), digestEntry('b', 4), digestEntry('c', 2)] };
+const RUNS = { runs: Array.from({ length: 28 }, (_, i) => ({ at: new Date(NOW - i * 6 * 3600e3).toISOString(), errors: [] })) };
+const PINS = [{ path: 'Dockerfile', line: 2, name: 'node', tag: '26-bookworm', image: 'node:26-bookworm', digest: `sha256:${'a'.repeat(64)}`, stamp: '20261113083000' }];
+
+function world({ tracking = TRACKING, failOn = null, tasks = [], issues, ledger = [], prComments = [], reports = [comment(9)], advisory = 'success', record = RECORD, runs = RUNS } = {}) {
   const posts = [];
   const list = (rows) => ({ body: rows, total: rows.length });
   const routes = {
@@ -130,6 +136,8 @@ function world({ tracking = TRACKING, failOn = null, tasks = [], issues, ledger 
     [`GET /commits/${'a'.repeat(40)}/status`]: { body: { statuses: [{ context: 'guardrails / guardrails (pull_request)', status: 'success', created_at: NOW.toISOString() }] } },
     'GET /labels': list([{ id: 3, name: 'status/bot-managed' }]),
     'GET /issues/66/comments': { body: reports },
+    'GET /raw/records/node/26-bookworm.json?ref=renovate-digest-record': { body: record },
+    'GET /raw/records/_runs.json?ref=renovate-digest-record': { body: runs },
     'GET /actions/tasks': { body: { workflow_runs: tasks, total_count: tasks.length } },
   };
   const fetch = async (url, init = {}) => {
@@ -144,7 +152,7 @@ function world({ tracking = TRACKING, failOn = null, tasks = [], issues, ledger 
   const git = (args) => (args[0] === 'merge-base' ? { status: 1 } : { status: 0, stdout: '' });
   return { fetch, git, posts };
 }
-const deps = (w) => ({ env: ENV, fetch: w.fetch, git: w.git, now: NOW, config: { prConcurrentLimit: 6 }, policy: POLICY, log: () => {}, error: () => {} });
+const deps = (w) => ({ env: ENV, fetch: w.fetch, git: w.git, now: NOW, config: { prConcurrentLimit: 6 }, policy: POLICY, pins: PINS, log: () => {}, error: () => {} });
 
 test('health main: finds the dashboard by label and title, posts one report with the write token', async () => {
   const w = world();
@@ -367,4 +375,30 @@ describe('week story', () => {
     assert.ok(body.includes('- advisory check before the window: not available'), body);
     assert.match(body, /\n<!-- renovate-health: waiting=0 routine=0 -->$/);
   });
+});
+
+// ── Feature 026, Story 11, scenario 6: the digest record in the report ──────────────────────────────────────────
+const posted = async (over) => { const w = world(over); assert.equal(await main([], deps(w)), 0); return w.posts.find((p) => p.path === '/issues/66/comments').body.body; };
+
+test('health main: a healthy week names each base image\'s pin, newest and matured digest ages, within four lines', async () => {
+  const body = await posted();
+  assert.match(body, /healthy: .* · node:26-bookworm pinned 12d old, newest recorded 2d, newest past the cooling-off 4d/);
+  assert.equal(body.split('\n').length, 4);
+});
+test('health main: a failed recorder run and a missed day are findings, beside the image line', async () => {
+  const runs = { runs: [{ at: NOW.toISOString(), errors: [{ image: 'node:26-bookworm', message: 'hub 503' }] }, ...RUNS.runs.slice(8)] };
+  const body = await posted({ runs });
+  assert.match(body, /- digest record: .*1 run.*hub 503/);
+  assert.match(body, /- digest record: no run for 48h/);
+  assert.match(body, /- node:26-bookworm pinned 12d old/);
+});
+test('health main: a record that cannot be read is a finding, never a hidden pass or a failed report', async () => {
+  const body = await posted({ failOn: '/raw/' });
+  assert.match(body, /- digest record: unreadable .*500/);
+  assert.doesNotMatch(body, /✅/);
+});
+test('health main: with no digest pin there is nothing to say about the record', async () => {
+  const w = world({ failOn: '/raw/' });
+  assert.equal(await main([], { ...deps(w), pins: [] }), 0);
+  assert.doesNotMatch(w.posts.at(-1).body.body, /digest record/);
 });

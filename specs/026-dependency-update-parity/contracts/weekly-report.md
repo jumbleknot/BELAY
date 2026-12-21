@@ -28,8 +28,11 @@ The header comes first, then the findings in this order:
    When the record carries `combined`, a passed run adds `, main green`, `, optional checks still running` or
    `, but main is not green (an optional check failed)`; the healthy line's merge note adds `; <n> left main not green`.
 6. **Routine PRs against the cap**: `routine <n>/<cap>`, with `exceeded: <why>` when over (edge case).
+   Then each base image's digest ages (Story 11): `node:26-bookworm pinned 12d old, newest recorded 2d, newest past the
+   cooling-off 4d`. A healthy week carries this on its header line.
 7. The existing findings: dashboard problems, `empty`, `stale`, `blocked`, and `lock file <state>`, which still
-   includes `starved` (FR-017).
+   includes `starved` (FR-017). Also `digest record: …` when a recorder run failed, none ran for over 26 hours, or the
+   record cannot be read (FR-053).
 8. `Ignored for who posted them this week: <n> — <link>, <link>` or `none` (FR-033). This line is always present.
 9. `Bot pull requests carrying non-bot work: #<pr>, …` or `none` (FR-039). This line is always present.
 

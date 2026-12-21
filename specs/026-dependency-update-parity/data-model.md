@@ -197,3 +197,11 @@ counts it against the cap.
 - **What it is**: one open backlog item for each advisory id that the daily heal could not fix (FR-023). Its title
   carries the advisory id, and it is labelled `type/bug` and `priority/p1`.
 - **Deduplication**: by the id among open items. A later day's finding comments nothing new.
+
+## Base-image digest record
+
+- **Where**: one file per pinned tag on the branch `renovate-digest-record`; fields and rules in
+  [contracts/digest-record.md](contracts/digest-record.md).
+- **Trust**: written by `accounts.dependencyBot` only. A commit by anyone else stops recording and serving.
+- **Readers**: Renovate, at the commit the recorder verified; the weekly report, for each pin's ages and the week's
+  failed or missed runs.

@@ -284,12 +284,12 @@ const no = (reason, detail) => ({ eligible: false, reason, detail });
 const isPinLine = (path, line) => DETECTORS.some((d) => d.match(path, line).length > 0);
 
 /**
- * A line with its pin values masked: 40- and 64-hex hashes, and dotted versions (with any pre-release suffix), also
+ * A line with its pin values masked: a base image's build stamp, 40- and 64-hex hashes, and dotted versions (with any pre-release suffix), also
  * after an underscore (`trivy_0.76.2_…`, where `\b` never matches). A
  * detector matches a pin-SHAPED SUBSTRING, so "contains a pin" can never mean "is only a pin change" (security
  * review of PR #149). In a pin-only file each added line must equal its removed counterpart once masked.
  */
-const maskPins = (line) => line.replace(/\b[0-9a-f]{64}\b|\b[0-9a-f]{40}\b/g, '<hash>').replace(/(?<![A-Za-z0-9.])v?\d+(?:\.\d+)+(?:[-+][\w.]+)?(?!\d)/g, '<version>');
+const maskPins = (line) => line.replace(/^(# renovate-matured: )\d{14}$/, '$1<stamp>').replace(/\b[0-9a-f]{64}\b|\b[0-9a-f]{40}\b/g, '<hash>').replace(/(?<![A-Za-z0-9.])v?\d+(?:\.\d+)+(?:[-+][\w.]+)?(?!\d)/g, '<version>');
 
 /** The first changed line of a pin-only file that is not a pin VALUE change, or undefined when every line is one. */
 function nonPinChange(f) {

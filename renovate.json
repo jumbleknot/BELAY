@@ -2,7 +2,7 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": [
     "BELAY's dependency bot (feature 011, ADR-0004, ADR-0007, ADR-0009). CI judges every PR. No rule here sets automerge: the dependency auto-merge controller (scripts/dependency-automerge.mjs) is the only automatic merger, under the written policy .forgejo/dependency-automerge-policy.json (feature 026). rebaseWhen behind-base-branch keeps bot PRs mergeable under main's up-to-date rule.",
-    "scripts/check-renovate-config.mjs holds this file to contracts C1-C12 (specs/011-renovate-dependency-bot/contracts/renovate-config.md).",
+    "scripts/check-renovate-config.mjs holds this file to contracts C1-C13 (specs/011-renovate-dependency-bot/contracts/renovate-config.md).",
     "Rule ORDER in packageRules is load-bearing: a later rule overrides an earlier one. Read docs/runbooks/renovate.md before editing."
   ],
   "extends": ["config:recommended", "docker:pinDigests", ":semanticCommits"],
@@ -118,6 +118,14 @@
       "matchStrings": ["RENOVATE_VERSION = '(?<currentValue>\\d+\\.\\d+\\.\\d+)'"],
       "depNameTemplate": "renovate",
       "datasourceTemplate": "npm"
+    },
+    {
+      "description": "Base images pinned by digest (feature 026, Story 11): the newest recorded digest that has passed the cooling-off, from the bot's digest record (scripts/digest-recorder.mjs). The stamp above the FROM line orders digests. The datasource's URL is set in renovate.yml, because this file never names the forge. Rule C13.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.devcontainer\\/toolchain\\.Dockerfile$/"],
+      "matchStrings": ["# renovate-matured: (?<currentValue>\\d{14})\\nFROM (?<depName>[^\\s:@]+:[^\\s@]+)@(?<currentDigest>sha256:[a-f0-9]{64})"],
+      "datasourceTemplate": "custom.digest-record",
+      "versioningTemplate": "regex:^(?<patch>\\d{14})$"
     }
   ],
   "packageRules": [
@@ -198,8 +206,8 @@
       "minimumReleaseAgeBehaviour": "timestamp-optional"
     },
     {
-      "description": "Feature 026 amendment (2026-12-18): every Docker update deletes the image-allowlist entries its re-pin strands (scripts/discharge-allowlist.mjs), so check-allowlist-pins passes without a person. The controller merges such a PR only when image-scan's sweep passed on it (policy extraRequiredContexts). Rule C8.",
-      "matchDatasources": ["docker"],
+      "description": "Feature 026 amendment (2026-12-18): every Docker update, and every re-pin from the digest record, deletes the image-allowlist entries its re-pin strands (scripts/discharge-allowlist.mjs), so check-allowlist-pins passes without a person. The controller merges such a PR only when image-scan's sweep passed on it (policy extraRequiredContexts). Rule C8.",
+      "matchDatasources": ["docker", "custom.digest-record"],
       "postUpgradeTasks": { "commands": ["node scripts/discharge-allowlist.mjs"], "fileFilters": ["security/images/allowlist.yaml"], "executionMode": "update" }
     },
     {
@@ -229,6 +237,13 @@
       "description": "Why: belay-devcontainer is the image BELAY builds itself; there is no upstream to look up. Decided in item #47. Re-check: never, while devcontainer-image.yml builds it.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["belay-devcontainer", "/\\/belay-devcontainer$/"],
+      "enabled": false
+    },
+    {
+      "description": "Why: this image's digest comes from the digest record (item #147, Story 11), which can propose one that has aged; the built-in update knows only the tag's current digest, and two updates would edit one line. Tag updates stay on. Re-check: when Renovate can propose a tag's earlier digests itself.",
+      "matchManagers": ["dockerfile"],
+      "matchPackageNames": ["node"],
+      "matchUpdateTypes": ["digest"],
       "enabled": false
     },
     {
