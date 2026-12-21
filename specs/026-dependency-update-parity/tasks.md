@@ -1217,6 +1217,46 @@ under `pin-group` with `image-scan / sweep` required, and the sweep passed (0 bl
   128/128. The rehearsal above, repeated on this branch: discharge, `check-allowlist-pins`, `check-renovate-config` and
   the OKF gate all pass.
 
+## Amendment, 2026-12-20: User Story 11, matured base-image digests (R19)
+
+Start after the 2026-12-23 window: T102 must observe the existing re-pin path unchanged, and the pin's stamp is only
+known for certain once the `46b147…` re-pin has landed (`20261219173941`). Contract first, then tests, then code.
+
+- [ ] T107 [US11] Contract `contracts/base-image-digests.md`: the record trailer (`image`, `digest`, `pushed`, `source` =
+  `registry` or `first-seen`, `run`), the served JSON, the CLI (`record`, `serve -- <command>`, `--dry-run`) and its
+  exit codes. State the FR-053 rule: a recorder failure is reported, and the wrapped command still runs and keeps its
+  own exit code.
+- [ ] T108 [P] [US11] Tests first, `scripts/__tests__/base-image-digests.test.mjs`:
+  - records a new digest once, and never rewrites one (FR-047);
+  - age from the registry's push time, else first-seen (FR-048);
+  - serves the pin, plus only digests newer than the pinned digest that the registry still serves (FR-049, FR-050),
+    ordered by the pinned digest's time even when the stamp is stale;
+  - ignores comments from any other account (FR-052);
+  - with the forge or registry down, still runs the wrapped command, passes its exit code through and reports the
+    failure (FR-053);
+  - never prints the token.
+  - **Verify RED**: module not found.
+- [ ] T109 [US11] `scripts/base-image-digests.mjs`, Node built-ins only, server bound to `127.0.0.1`. **Verify GREEN**:
+  T108 passes.
+- [ ] T110 [P] [US11] Tests first, `check-renovate-config.test.mjs`, rule C13 (FR-054). It fails when a tag-and-digest
+  `FROM` has no stamp, is not captured by the `custom.base-image` manager, or keeps the built-in digest update; when the
+  discharge rule omits `custom.base-image`; when the workflow does not wrap Renovate or lacks the loopback host rule; and
+  when `allowInternal` appears in `renovate.json`. An explicit exclusion passes.
+  - **Verify RED**: C13 is not a known rule.
+- [ ] T111 [US11] Rule C13; `renovate.json` (datasource, manager, disabled built-in digest update, discharge rule);
+  `renovate.yml` (wrapper, `RENOVATE_HOST_RULES`); the stamp in `.devcontainer/toolchain.Dockerfile`. **Verify GREEN**:
+  T110 passes, and the strict validator accepts the config at the pinned version.
+- [ ] T112 [P] [US11] Tests first, `renovate-health.test.mjs`: the weekly report shows each pinned base image's pin age,
+  newest recorded digest and newest matured digest, and says when the recorder failed or missed runs (scenario 6).
+  - **Verify RED**: the section is absent.
+- [ ] T113 [US11] The report section, and `contracts/weekly-report.md`. **Verify GREEN**: T112 passes.
+- [ ] T114 [US11] Dry run of the pinned Renovate against a recorded history, showing scenarios 1 to 4 (FR-055). Record
+  the output here.
+- [ ] T115 [US11] `docs/runbooks/renovate.md` (re-pin section, the tracking issue, what to do after a tag bump), contracts
+  `renovate-config-rules.md` and `workflows.md`, and the wiki pages `wiki-refresh.mjs --stale` names.
+- [ ] T116 [US11] **Live**: after the first bot run on main, the tracking issue holds the current digest with its push
+  time, and the run's verdict passes. Record both. Post the outcome on MCM item #1313.
+
 ---
 
 ## Dependencies and execution order

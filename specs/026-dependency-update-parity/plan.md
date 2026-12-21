@@ -78,7 +78,7 @@ and supersedes the merge mechanism and the patch-only boundary of ADR-0007.
 | R15 | `dependency-batch.mjs` provides `select-waiting`, `merge-when-green` and `wait-for-main`. Exit codes are 0, 1, 2 and 3, with 3 meaning still waiting, as in BELAY's `ci-status`. |
 | R16 | The weekly report adds the shared failure, the waiting trend, the advisory result, merges with outcomes, the state, the cap, and the ignored and non-bot sections. Freshness trusts `ciDigest` only. |
 | R17 | The retention floor rises from 275 to 325. The runner cost is about 12 minutes a day. |
-| R19 | *Amendment 2026-12-20, to plan*: a recorder appends each tag-and-digest pin's new digests with their push time, and a custom Renovate datasource serves that record so `minimumReleaseAge` picks the newest digest that has passed 3 days. A spike settles digest application and storage before tasks. |
+| R19 | *Amendment 2026-12-20, spiked 2026-12-21*: `scripts/base-image-digests.mjs` records each tag-and-digest pin's new digests as bot comments on a tracking issue, and wraps the Renovate run with a loopback server. A custom datasource reads it, so `minimumReleaseAge` picks the newest digest that has passed 3 days. Renovate applies the digest natively, ordered by a build stamp above the `FROM` line. No ADR: no new credential, account or folder. |
 
 ## Constitution Check
 
@@ -115,7 +115,7 @@ flagged for the maintainer at tasks review.
 specs/026-dependency-update-parity/
 ├── spec.md
 ├── plan.md                         # this file
-├── research.md                     # R1–R18
+├── research.md                     # R1–R19
 ├── data-model.md
 ├── quickstart.md                   # validation guide, owner steps, live window
 ├── contracts/
