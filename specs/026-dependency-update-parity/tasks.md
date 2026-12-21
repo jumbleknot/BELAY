@@ -1109,6 +1109,10 @@ state, the cap, the ignored records and the non-bot work. A healthy week stays a
     - **Cutover**: nothing to do. There was no open PR at the merge, so no native merge was scheduled, and no
       `security-heal` umbrella issue was open.
     - **Unmatched**: none, since there was no bot PR to match.
+  - **Progress (2026-12-21)**:
+    - **Runner cost**: the `advisory-check` steps take about 6 s together (10 runs, p50, `ci-status.mjs durations`).
+    - **`/branch_protections`**: read since the fix in `fix/automerge-window`. The controller merged #152 to #157 on
+      2026-12-18, each with `merged` and `main-run outcome=passed` records on ledger #148.
     - **Still open**: the dry run listed no verdicts, so `belay-automerge`'s read of `/branch_protections`, the
       runner-cost figure for R17 and the quickstart §3 rows wait for the first bot PR. A failed protections read fails
       closed, with a `skipped` record on #148.
@@ -1257,8 +1261,11 @@ the digest already waiting is recorded before upstream can replace it, and that 
   `46b147…` has no fixable Critical (scanned 2026-12-21), so T102's re-pin clears it.
 - [ ] T119 [US11] **Owner**: protect `renovate-digest-record` once the first run has created it (runbook, "The base-image
   digest record").
-- [ ] T120 [US11] **Live**: the first bot run on `main` creates the branch and records the current digest with its push
+- [X] T120 [US11] **Live**: the first bot run on `main` creates the branch and records the current digest with its push
   time, and `renovate/verdict` passes. Record both here and post the outcome on MCM item #1313.
+  - **Done (2026-12-21, the scheduled 13:17Z run on 031bde7)**: `belay-renovate` created the branch (`e867258`) with the
+    pinned digest and `46b147…` at `2026-12-19T17:39:41Z`, no errors. `renovate/verdict` passed. The dashboard lists
+    `20261209172426` → `20261219173941`, so Renovate read the record.
 
 ---
 
