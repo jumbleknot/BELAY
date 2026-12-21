@@ -4,8 +4,8 @@ title: The dependency bot (Renovate) — what it proposes, when, and how it fail
 description: BELAY's self-hosted Renovate on the belay runner, as the restricted belay-renovate account — it proposes and merges nothing; the dependency auto-merge controller merges one green PR at a time under a written policy, as belay-automerge, recording each merge and stopping when main fails (ADR-0009); a security channel four times a day and a Wednesday window of at most 5 PRs in UTC; every pin managed or excluded, held to rules C1–C12 by check-renovate-config.mjs; version-and-sha256 pairs moved together and verified on every PR; the dashboard kept out of backlog ready; and a run judged from its own log, never its exit code.
 tags: [renovate, dependencies, supply-chain, ci, runbook]
 resource: docs/runbooks/renovate.md
-resource-sha256: 0b0423951e660681261cdd0424875a6fd43d7d208c36a76b487d1171c637146c
-timestamp: 2026-12-20T20:53:03.891Z
+resource-sha256: 4f5a38c1b0a1336565409f201192de5942fd019a60216bc5ab9ad96b0ae30492
+timestamp: 2026-12-21T04:00:26.166Z
 ---
 
 # The dependency bot (Renovate)
@@ -41,7 +41,12 @@ its head, in the policy's order with the lock-file refresh last. Majors and Spec
 - **Every pin is managed or excluded.** `node scripts/check-renovate-config.mjs` detects every pinned version
   and digest in the tree, and fails on one that `renovate.json` does not manage and
   `security/dependencies/unmanaged-pins.yaml` does not exclude. It also holds the window, limits, groups,
-  holds, the order, checksum parity and the policy's groups (rules C1–C12), in `scripts:test` and `scripts:lint`.
+  holds, the order, checksum parity and the policy's groups (rules C1–C13), in `scripts:test` and `scripts:lint`.
+- **A base image pinned by digest is served from a record** (feature 026, Story 11). Renovate alone restarts the
+  3-day cooling-off at every upstream rebuild. So `digest-recorder.mjs` appends each digest to the bot-only branch
+  `renovate-digest-record` before every run, and the bot proposes the newest one that has aged. A
+  `# renovate-matured:` stamp sits above the `FROM` line, and rule C13 checks the wiring. Never edit or delete the
+  branch. The owner protects it once.
 - **Majors wait for a tick** on the Dependency Dashboard. Spec Kit waits on every update. Ticking a box is the
   only allowed interaction with the dashboard, which `backlog.mjs ready` never lists.
 - **Version-and-sha256 pairs move together** (Trivy, rustup-init, cargo-audit): a post-upgrade task

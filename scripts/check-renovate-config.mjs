@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The dependency bot's policy gate (feature 011): the pin inventory, rules C1–C11 and the run verdict.
+// The dependency bot's policy gate (feature 011): the pin inventory, rules C1–C13 and the run verdict.
 //
 // WHY THIS EXISTS. MovieCollectionManager (MCM) runs the same bot, and measured that almost every
 // way it fails is SILENT:
@@ -12,7 +12,7 @@
 // specs/011-renovate-dependency-bot/, and the run verdict is its data-model.md "Run verdict".
 //
 // Usage:
-//   node scripts/check-renovate-config.mjs                         # rules C1–C11 against the tree; exit 0 / 1
+//   node scripts/check-renovate-config.mjs                         # rules C1–C13 against the tree; exit 0 / 1
 //   node scripts/check-renovate-config.mjs --selftest              # prove every rule can fail; exit 0 / 1
 //   node scripts/check-renovate-config.mjs --print-renovate-version
 //   node scripts/check-renovate-config.mjs --run-verdict <log.ndjson> [--publish-verdict]
@@ -30,6 +30,7 @@ import { parse as parseYaml } from 'yaml';
 import { isMain } from './lib/is-main.mjs';
 import { CHECKSUM_PAIRS } from './refresh-pin-checksum.mjs';
 import { DETECTORS, COMMENT, VERSIONISH, WORKFLOW, DOCKERFILE } from './lib/pin-line-detectors.mjs';
+import { readPins } from './lib/digest-pins.mjs';
 import { POLICY_PATH, globMatch, loadPolicy } from './lib/automerge-policy.mjs';
 
 /**
@@ -47,7 +48,7 @@ const USAGE = 'Usage: check-renovate-config.mjs [--root <dir>] | --selftest | --
 export const DISCHARGE_COMMAND = 'node scripts/discharge-allowlist.mjs';
 const ALLOWLIST_FILE = 'security/images/allowlist.yaml';
 
-export const RULE_IDS = ['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8', 'C9', 'C10', 'C11', 'C12'];
+export const RULE_IDS = ['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8', 'C9', 'C10', 'C11', 'C12', 'C13'];
 
 // ── the pin inventory (research R8, data-model.md "Managed pin") ─────────────────────────────────
 
@@ -388,6 +389,12 @@ const LOCK_TOOLCHAINS = [
   { lock: /(^|\/)package-lock\.json$/, toolchain: /setup-node/, name: 'npm (setup-node)' },
 ];
 
+/** The custom datasource scripts/digest-recorder.mjs feeds (Story 11), and the digest-pinned image shape it serves. */
+const RECORD_DATASOURCE = 'custom.digest-record';
+const isTagAndDigest = (p) => p.kind === 'image-digest' && /[^/]:[^/@]+@sha256:/.test(p.value);
+/** Every value of `key` anywhere in a config object. */
+const deepHas = (o, key) => Boolean(o) && typeof o === 'object' && (Object.hasOwn(o, key) || Object.values(o).some((x) => deepHas(x, key)));
+
 const RULES = {
   // C1 — the bot merges nothing itself (feature 026, ADR-0009; amended from ADR-0007's two self-merging tracks). The
   // dependency auto-merge controller (scripts/dependency-automerge.mjs) is the ONLY automatic merger, under the
@@ -719,6 +726,49 @@ const RULES = {
     });
     return v;
   },
+
+  // C13 — a base image pinned by tag and digest is served from the digest record, or excluded (feature 026, FR-054).
+  // Left to the built-in update alone, a tag rebuilt inside the cooling-off is never refreshed, and nothing says so.
+  C13({ config, workflow, root, exclusions, files }) {
+    const v = [];
+    const f = 'renovate.json';
+    const wf = '.forgejo/workflows/renovate.yml';
+    const excluded = (file, text) => exclusions.some((e) => e.file === file && new RegExp(e.match).test(text));
+    const stamped = readPins(root);
+    const pins = detectPins(root).filter((p) => isTagAndDigest(p) && !excluded(p.file, p.text));
+    if (!pins.length) return v;
+    const managers = (config.customManagers ?? []).filter((m) => m.datasourceTemplate === RECORD_DATASOURCE);
+    const captured = managerCaptures({ customManagers: managers }, root, files).flatMap((c) => c.caps);
+    for (const p of pins) {
+      const at = `${p.file}:${p.line}`;
+      const pin = stamped.find((x) => x.path === p.file && x.line === p.line);
+      if (!pin) { v.push({ file: at, detail: `${p.name} is pinned by digest where the digest record cannot serve it: pin it in a Dockerfile, or exclude it (security/dependencies/unmanaged-pins.yaml)` }); continue; }
+      if (!pin.stamp) { v.push({ file: at, detail: `${p.name} has no "# renovate-matured: <YYYYMMDDHHMMSS>" line directly above it: its digest would be refreshed only from the tag's current one (docs/runbooks/renovate.md)` }); continue; }
+      if (!captured.some((c) => c.file === p.file && c.line === p.line)) v.push({ file: at, detail: `no ${RECORD_DATASOURCE} custom manager reads ${p.name}` });
+      const builtin = (updateType) => resolveDep(config, { depName: pin.name, manager: 'dockerfile', datasource: 'docker', updateType });
+      if (builtin('digest').enabled !== false) v.push({ file: f, detail: `the dockerfile manager still updates ${pin.name}'s digest, so two updates would edit one line: disable its "digest" updates` });
+      if (builtin('minor').enabled === false) v.push({ file: f, detail: `${pin.name}'s tag updates are disabled too: only its "digest" updates come from the record` });
+      const got = resolveDep(config, { depName: pin.image, manager: 'custom.regex', datasource: RECORD_DATASOURCE, updateType: 'patch' });
+      if (got.groupName !== PIN_GROUP) v.push({ file: f, detail: `a ${RECORD_DATASOURCE} update of ${pin.image} resolves to ${got.groupName ? `"${got.groupName}"` : 'no group'}, not the pin group ("${PIN_GROUP}")` });
+      if (got.minimumReleaseAge !== '3 days' || got.minimumReleaseAgeBehaviour !== undefined) v.push({ file: f, detail: `a ${RECORD_DATASOURCE} update of ${pin.image} does not wait out the cooling-off (minimumReleaseAge ${got.minimumReleaseAge})` });
+      if (!(got.postUpgradeTasks?.commands ?? []).includes(DISCHARGE_COMMAND)) v.push({ file: f, detail: `a ${RECORD_DATASOURCE} update runs no "${DISCHARGE_COMMAND}": a re-pin would strand its allowlist entry` });
+    }
+    if (deepHas(config, 'allowInternal')) v.push({ file: f, detail: 'allowInternal is a global-only option: here it makes Renovate reject the whole file. Set it in RENOVATE_HOST_RULES (renovate.yml)' });
+    const steps = workflowSteps(workflow);
+    const at = steps.findIndex((s) => /digest-recorder\.mjs record/.test(s.run ?? ''));
+    const runAt = steps.findIndex((s) => /(^|\s)renovate@/.test(s.run ?? '') && !/renovate-config-validator/.test(s.run ?? ''));
+    const rec = steps[at];
+    const env = steps[runAt]?.env ?? {};
+    if (!rec) v.push({ file: wf, detail: 'no step runs "node scripts/digest-recorder.mjs record": the record would never grow' });
+    else {
+      if (rec['continue-on-error'] !== true) v.push({ file: wf, detail: 'the digest-recorder step lacks continue-on-error: its failure would stop the bot (FR-053)' });
+      if (at > runAt) v.push({ file: wf, detail: 'the digest-recorder step must come before the Renovate step' });
+    }
+    if (!String(env.RENOVATE_CUSTOM_DATASOURCES ?? '').includes('"digest-record"')) v.push({ file: wf, detail: 'the Renovate step sets no "digest-record" datasource in RENOVATE_CUSTOM_DATASOURCES' });
+    else if (!env.RENOVATE_CUSTOM_DATASOURCES.includes(`?ref=\${{ steps.${rec?.id}.outputs.ref }}`)) v.push({ file: wf, detail: 'Renovate must read the record at the commit the recorder verified (?ref=${{ steps.<id>.outputs.ref }}), not at the branch' });
+    if (!/"allowInternal": true/.test(env.RENOVATE_HOST_RULES ?? '')) v.push({ file: wf, detail: 'the Renovate step sets no RENOVATE_HOST_RULES entry with "allowInternal": true for the record: Renovate will refuse an internal host' });
+    return v;
+  },
 };
 
 /** Run the rules (all, or `only`) and return sorted violations [{ rule, file, detail }]. */
@@ -825,13 +875,17 @@ function selftestFixture() {
     const path = join(root, pair.file);
     put(pair.file, (existsSync(path) ? readFileSync(path, 'utf8') : '') + text);
   }
+  // One base image pinned by digest and served from the record, for C13 (Story 11).
+  put('x.Dockerfile', `# renovate-matured: 20261219173941\nFROM base:1@sha256:${'c'.repeat(64)}\n`);
   put('openwiki/x.md', '---\nresource: docs/runbooks/x.md\n---\n');
   const config = {
     timezone: 'UTC', schedule: [window], prHourlyLimit: 5, prConcurrentLimit: 6, osvVulnerabilityAlerts: true,
     rebaseWhen: 'behind-base-branch',
     vulnerabilityAlerts: { schedule: [], minimumReleaseAge: '12 hours' }, lockFileMaintenance: { enabled: true, schedule: [window] },
     dependencyDashboard: { enabled: true, labels: [DASHBOARD_LABEL] },
-    customManagers: [{ customType: 'regex', managerFilePatterns: ['/^scripts\\/tool\\.mjs$/'], matchStrings: ["SEMGREP_PIN = '(?<currentValue>[\\d.]+)'"], depNameTemplate: 'semgrep', datasourceTemplate: 'pypi' }],
+    customManagers: [{ customType: 'regex', managerFilePatterns: ['/^scripts\\/tool\\.mjs$/'], matchStrings: ["SEMGREP_PIN = '(?<currentValue>[\\d.]+)'"], depNameTemplate: 'semgrep', datasourceTemplate: 'pypi' },
+    { customType: 'regex', managerFilePatterns: ['/^x\\.Dockerfile$/'], datasourceTemplate: RECORD_DATASOURCE,
+      matchStrings: ['# renovate-matured: (?<currentValue>\\d{14})\\nFROM (?<depName>[^\\s@]+)@(?<currentDigest>sha256:[a-f0-9]{64})'] }],
     packageRules: [
       { matchPackageNames: ['*'], minimumReleaseAge: '3 days' },
       { matchUpdateTypes: ['lockFileMaintenance'], prPriority: -1 },
@@ -846,12 +900,15 @@ function selftestFixture() {
       { matchUpdateTypes: ['major'], dependencyDashboardApproval: true, description: 'Why: x. Re-check: y.' },
       { matchPackageNames: ['actions/upload-artifact'], allowedVersions: '<4', description: 'Why: x. item #1. Re-check: y.' },
       ...CHECKSUM_PAIRS.map((p) => ({ matchDepNames: [p.depName], postUpgradeTasks: { commands: [`node scripts/refresh-pin-checksum.mjs ${p.pin}`], fileFilters: [p.file] } })),
-      { matchDatasources: ['docker'], postUpgradeTasks: { commands: [DISCHARGE_COMMAND], fileFilters: [ALLOWLIST_FILE] } },
+      { matchManagers: ['dockerfile'], matchPackageNames: ['base'], matchUpdateTypes: ['digest'], enabled: false, description: 'Why: x. item #1. Re-check: y.' },
+      { matchDatasources: ['docker', RECORD_DATASOURCE], postUpgradeTasks: { commands: [DISCHARGE_COMMAND], fileFilters: [ALLOWLIST_FILE] } },
     ],
   };
   const workflow = { on: { schedule: [{ cron: '17 1,7,13,19 * * *' }, { cron: '0 5 * * 3' }] }, jobs: { r: { steps: [
     { run: 'bash scripts/install-pnpm.sh' },
     { env: { RENOVATE_ALLOWED_COMMANDS: JSON.stringify([`^node scripts/refresh-pin-checksum\\.mjs (${CHECKSUM_PAIRS.map((p) => p.pin).join('|')})$`, '^node scripts/discharge-allowlist\\.mjs$']) } },
+    { id: 'rec', 'continue-on-error': true, run: 'node scripts/digest-recorder.mjs record' },
+    { run: 'npx renovate@1', env: { RENOVATE_CUSTOM_DATASOURCES: '{"digest-record": "?ref=${{ steps.rec.outputs.ref }}"}', RENOVATE_HOST_RULES: '[{"allowInternal": true}]' } },
   ] } } };
   const eligible = (id, extra = {}) => ({ id, branch: `renovate/${id}`, author: 'dependencyBot', updateTypes: ['patch', 'minor'], ...extra });
   const policy = {
@@ -924,6 +981,12 @@ const BREAKS = {
       const pin = c.config.packageRules[ruleOf(c, isPinVersions)];
       pin.matchDepNames = pin.matchDepNames.filter((n) => n !== '!renovate');
     }),
+  ],
+  C13: [
+    (c) => { writeFileSync(join(c.root, 'x.Dockerfile'), `FROM base:1@sha256:${'c'.repeat(64)}\n`); },
+    labelled('built-in-digest', (c) => { c.config.packageRules.splice(ruleOf(c, (r) => r.enabled === false), 1); }),
+    labelled('recorder-step', (c) => { c.workflow.jobs.r.steps = c.workflow.jobs.r.steps.filter((x) => x.id !== 'rec'); }),
+    labelled('verified-commit', (c) => { const s = c.workflow.jobs.r.steps.find((x) => x.env?.RENOVATE_HOST_RULES); s.env.RENOVATE_CUSTOM_DATASOURCES = '{"digest-record": "?ref=main"}'; }),
   ],
 };
 

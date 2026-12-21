@@ -133,8 +133,25 @@ jobs:
       # as what it proposes, and a just-published tarball cannot 404 the run (MCM measured both).
       - name: Validate renovate.json (strict, at the pinned version)
         run: bash scripts/ci-log-step.sh renovate-validate-config npx --yes --before="$(node -e 'process.stdout.write(new Date(Date.now()-3*864e5).toISOString())')" --package renovate@$(node scripts/check-renovate-config.mjs --print-renovate-version) -- renovate-config-validator --strict --no-global renovate.json
+      # Feature 026, Story 11: write down each pinned base image's current digest, so Renovate can propose one that has
+      # aged after the tag is rebuilt. A failure never stops the bot (FR-053): the weekly report names it. The step
+      # hands Renovate the exact commit it verified as the bot's own.
+      - name: Record base-image digests
+        id: digest-record
+        continue-on-error: true
+        env:
+          RENOVATE_TOKEN: ${{ secrets.RENOVATE_TOKEN }}
+        run: bash scripts/ci-log-step.sh renovate-record-digests node scripts/digest-recorder.mjs record ${{ env.RENOVATE_DRY_RUN && '--dry-run' || '' }}
       - name: Run Renovate
         env:
+          # The digest record, read at the commit the recorder verified. Set here because renovate.json never names the
+          # forge, and `allowInternal` is a global-only option that renovate.json rejects whole.
+          RENOVATE_CUSTOM_DATASOURCES: >-
+            {"digest-record": {"defaultRegistryUrlTemplate":
+            "${{ github.server_url }}/api/v1/repos/${{ github.repository }}/raw/records/{{{replace ':' '/' packageName}}}.json?ref=${{ steps.digest-record.outputs.ref }}"}}
+          RENOVATE_HOST_RULES: >-
+            [{"matchHost": "${{ github.server_url }}/api/v1/repos/${{ github.repository }}/raw/",
+            "token": "${{ secrets.RENOVATE_TOKEN }}", "allowInternal": true}]
           # `forgejo`, not `gitea`: Renovate is removing Forgejo support from its gitea platform (item #70).
           RENOVATE_PLATFORM: forgejo
           RENOVATE_ENDPOINT: ${{ github.server_url }}/api/v1/
@@ -149,7 +166,7 @@ jobs:
           # Docker Hub answers 403 to anonymous requests from page 11; past it every image update shows
           # "pending" for ever (MCM). It is a global-only option, so it can only be set here.
           RENOVATE_DOCKER_MAX_PAGES: '10'
-          # The only post-upgrade task: the checksum refresh for a version-and-sha256 pair (rule C8).
+          # The only post-upgrade tasks: the checksum refresh and the image-allowlist discharge (rule C8).
           RENOVATE_ALLOWED_COMMANDS: '["^node scripts/refresh-pin-checksum\\.mjs (trivy|rustup-init|cargo-audit|pwsh)$", "^node scripts/discharge-allowlist\\.mjs$"]'
           LOG_FORMAT: json
           LOG_LEVEL: info

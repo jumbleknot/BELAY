@@ -358,6 +358,21 @@ describe('eligibility: path rules (contracts/automerge-policy.md, in order)', ()
     assert.equal(v.eligible, true, v.detail);
   });
 
+  // Story 11: a re-pin from the digest record moves a stamp line and the FROM digest together. Comments are never pins,
+  // so without a detector of its own the stamp refused every such PR (found by analysis, 2026-12-21).
+  const REPIN = (from, to) => [`# renovate-matured: ${from}`, `FROM node:26-bookworm@sha256:${to.repeat(64)}`];
+  const REPIN_PR = () => pr('renovate/pin-group', typedTable([['node:26-bookworm', '', 'patch', '20261201000000', '20261219173941']]));
+  test('pin-only: a base-image re-pin that moves the stamp and the digest is a pin change, admitted by the pin group', () => {
+    const v = verdict(REPIN_PR(), [file('.devcontainer/toolchain.Dockerfile', REPIN('20261219173941', 'b'), REPIN('20261201000000', 'a'))]);
+    assert.equal(v.eligible, true, v.detail);
+  });
+  test('pin-only: a stamp line carrying anything else is not a pin change', () => {
+    for (const extra of ['# renovate-matured: 20261219173941 x', '# renovate-matured: 2026']) {
+      const files = [file('.devcontainer/toolchain.Dockerfile', [extra, REPIN('1', 'b')[1]], REPIN('20261201000000', 'a'))];
+      assert.equal(reasonOf(REPIN_PR(), files), 'pin-only', extra);
+    }
+  });
+
   // First live window (2026-12-16): the pin group's installer bumps move a *_PIN block's version, asset name and sha256
   // together, as renovate.json's customManagers capture them. The asset line was not a pin line, and the version in
   // `trivy_0.76.2_` sat after an underscore, where `\b` never matched, so the whole pin group was refused.

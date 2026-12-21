@@ -37,6 +37,9 @@ with a `pull_request` trigger references `DEP_AUTOMERGE_TOKEN`.
   - Its last line is `verdict=<pass|fail|unable> findings=<n>`.
 - **The `renovate` job** gains `needs: advisory-check` and `if: ${{ !cancelled() }}`.
 - **The preflight** also checks `GET /user` login equals `accounts.dependencyBot`.
+- **The digest recorder** (Story 11) runs just before Renovate, with `continue-on-error` and only `RENOVATE_TOKEN`; a
+  dry-run dispatch passes `--dry-run`. The Renovate step reads the record at its `ref` output
+  ([digest-record.md](digest-record.md)).
 - **`renovate-workflow.guard.test.mjs`** gains assertions for:
   - the job order;
   - `!cancelled()`;

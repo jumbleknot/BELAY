@@ -598,7 +598,7 @@ confirm it proposes that one.
 - **FR-047**: For every image pinned by tag and digest, each bot run MUST record the tag's current digest and the
   time the registry says it was pushed. Recording is append-only: a recorded digest's entry is never changed.
 - **FR-048**: A digest's age MUST be measured from the registry's push time. When the registry gives none, it is
-  measured from the first time the recorder saw the digest. A digest is never treated as older than either proves.
+  measured from the first time the recorder saw the digest, which is never earlier than the push.
 - **FR-049**: The bot MUST propose, for each such pin, the newest recorded digest that is newer than the pin and at
   least as old as the cooling-off (3 days). The cooling-off itself is unchanged.
 - **FR-050**: The bot MUST NOT propose a digest older than the current pin, or one the registry no longer serves.
@@ -727,8 +727,9 @@ confirm it proposes that one.
   credential, service account or top-level folder, that is a structural decision and needs an ADR first. A record kept
   where the bot's existing token already writes, read through a custom datasource in the bot's own configuration,
   needs neither.
-- **Story 11 cannot protect the 2026-12-23 window.** It only knows digests recorded after it starts. That window
-  relies on the 12-19 digest passing the cooling-off at about 2026-12-22 17:40Z with no further upstream rebuild.
+- **Story 11 protects the 2026-12-23 window only if it records the 12-19 digest first.** It only knows digests recorded
+  after it starts. Once that digest is recorded, a further upstream rebuild no longer delays its proposal, which can
+  come from about 2026-12-22 17:40Z.
 - **Out of scope**:
   - skipping or shortening the cooling-off for a security fix (the owner kept 3 days on 2026-12-18);
   - an automated agent that fixes or diagnoses red bot pull requests (proposal #86);

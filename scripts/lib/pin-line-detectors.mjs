@@ -38,9 +38,12 @@ export const DETECTORS = Object.freeze([
   { kind: 'installer-url', scope: () => true, find: (raw) => [...raw.matchAll(/https?:\/\/[^\s'"`]*?\/v?(\d+\.\d+\.\d+)\/[^\s'"`]*/g)].map((u) => [u[0], u[1]]) },
   { kind: 'toolchain-flag', scope: () => true, find: (raw) => { const m = raw.match(/--default-toolchain\s+(\d+\.\d+\.\d+)/); return m ? [['rust', m[1]]] : []; } },
   { kind: 'init-option', scope: (f) => f.startsWith('.specify/'), find: (raw) => { const m = raw.match(/speckit_version["']?\s*:\s*["']?([^"',\s]+)/); return m ? [['speckit_version', m[1]]] : []; } },
+  // The one pin that IS a comment: the build stamp above a base image's FROM line (Story 11). Renovate moves it with the
+  // digest. The whole line must be the stamp, so nothing else on a comment line passes for a pin.
+  { kind: 'matured-stamp', comment: true, scope: (f) => DOCKERFILE(f), find: (raw) => { const m = raw.match(/^# renovate-matured: (\d{14})$/); return m ? [['renovate-matured', m[1]]] : []; } },
 ].map((d) => Object.freeze({
   kind: d.kind,
   frozenField: Boolean(d.frozenField),
   /** The pins on one line of `file`: `{kind, name, value}[]`, empty when it is not a pin line of this kind. */
-  match: (file, raw) => (COMMENT.test(raw) || !d.scope(file) ? [] : d.find(raw).map(([name, value]) => ({ kind: d.kind, name, value }))),
+  match: (file, raw) => ((!d.comment && COMMENT.test(raw)) || !d.scope(file) ? [] : d.find(raw).map(([name, value]) => ({ kind: d.kind, name, value }))),
 })));

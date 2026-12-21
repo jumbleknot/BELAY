@@ -1217,6 +1217,49 @@ under `pin-group` with `image-scan / sweep` required, and the sweep passed (0 bl
   128/128. The rehearsal above, repeated on this branch: discharge, `check-allowlist-pins`, `check-renovate-config` and
   the OKF gate all pass.
 
+## Amendment, 2026-12-20: User Story 11, matured base-image digests (R19)
+
+One pull request carries the plan, the tasks and the code. It merges before the 2026-12-23 window (decided 2026-12-21), so
+the digest already waiting is recorded before upstream can replace it, and that window proves T102 through this path.
+
+- [X] T107 [US11] Contract [contracts/digest-record.md](contracts/digest-record.md): where the record lives, its fields,
+  the stamp, the run's exits and the `ref` it hands on.
+- [X] T108 [P] [US11] Tests first, `digest-pins.test.mjs` and `digest-recorder.test.mjs`: FR-047 to FR-050, FR-052 and
+  FR-053, both registries, the forge client, the command line, and the token never in argv or a message.
+  - **Verify RED**: both `ERR_MODULE_NOT_FOUND`.
+- [X] T109 [US11] `scripts/lib/digest-pins.mjs` and `scripts/digest-recorder.mjs`, ported from MCM. **Verify GREEN**: 7/7
+  and 28/28. A live dry run read `46b1474ea201…` with stamp `20261219173941`.
+- [X] T110 [P] [US11] Tests first, `automerge-policy.test.mjs`: a re-pin that moves the stamp and the digest is admitted
+  by the pin group; a stamp line carrying anything else is not. Found by analysis: comments are never pins, so the
+  controller would have refused every re-pin.
+  - **Verify RED**: the first is refused as `pin-only`.
+- [X] T111 [US11] The `matured-stamp` detector and its mask. **Verify GREEN**: 83/83.
+- [X] T112 [P] [US11] Tests first, rule C13 (FR-054) in `check-renovate-config.test.mjs`, and the recorder step and the
+  record's environment in `renovate-workflow.guard.test.mjs`.
+  - **Verify RED**: 19 and 3 fail; C13 is not a rule, and there is no recorder step.
+- [X] T113 [US11] Rule C13 with its self-test breaks; `renovate.json`; `renovate.yml`; the stamp in
+  `.devcontainer/toolchain.Dockerfile`. **Verify GREEN**: 147/147 and 22/22; the strict validator accepts the config.
+- [X] T114 [P] [US11] Tests first, `renovate-health.test.mjs`: each base image's pin, newest and matured ages; failed and
+  missed runs; an unreadable record (scenario 6, FR-053). **Verify RED**: 3 fail, no such lines.
+- [X] T115 [US11] The report lines. **Verify GREEN**: 57/57, a healthy week still four lines.
+- [X] T116 [US11] Dry run (FR-055): the pinned Renovate, with the real `renovate.json`, Dockerfile and workflow
+  environment, against records `updateRecord` built. All on `renovate/pin-group`:
+
+  | Scenario | Digests recorded | Result |
+  | --- | --- | --- |
+  | 1 | 3.2 d and 1.2 d | proposes the 3.2 d one |
+  | 2 | 5.2 d and 3.2 d | proposes the 3.2 d one |
+  | 3 | 2.9 d | pending, no branch |
+  | 4 | older than the pin | no update |
+- [X] T117 [US11] Docs: the renovate runbook and its wiki page, and the config, workflow and report contracts.
+- [X] T118 [US11] Merge before the window, not after it. The stamp stays `20261209172426`, because the pin has not moved.
+  `image-scan / sweep` (not required) fails on the PR for CVE-2026-143290 in the current pin. The waiting digest
+  `46b147…` has no fixable Critical (scanned 2026-12-21), so T102's re-pin clears it.
+- [ ] T119 [US11] **Owner**: protect `renovate-digest-record` once the first run has created it (runbook, "The base-image
+  digest record").
+- [ ] T120 [US11] **Live**: the first bot run on `main` creates the branch and records the current digest with its push
+  time, and `renovate/verdict` passes. Record both here and post the outcome on MCM item #1313.
+
 ---
 
 ## Dependencies and execution order

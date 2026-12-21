@@ -7,7 +7,7 @@ input. Every script exports its functions so that tests can inject `fetch` and t
 
 | Invocation | Behaviour |
 | --- | --- |
-| *(no args)* | Runs rules C1–C11 ([renovate-config.md](renovate-config.md)) against the tree. It prints `✅ renovate config: N pins managed, M excluded, K holds justified`, or one line per violation with its rule ID. |
+| *(no args)* | Runs rules C1–C13 ([renovate-config.md](renovate-config.md)) against the tree. It prints `✅ renovate config: N pins managed, M excluded, K holds justified`, or one line per violation with its rule ID. |
 | `--selftest` | Proves that each rule fails on a built-in bad fixture. It runs in `scripts:lint`. |
 | `--print-renovate-version` | Prints `RENOVATE_VERSION`, the one source of truth for both workflows. |
 | `--run-verdict <log.ndjson>` | Reads Renovate's JSON log and applies the RunVerdict rules ([data-model.md](../data-model.md#run-verdict)). It prints `✅ renovate run: <result>, N branches, M PRs` or `❌ renovate run: <reason>`, and exits `0` or `1`. An unreadable or empty log exits `1` with "the run produced no log", never `0`. |

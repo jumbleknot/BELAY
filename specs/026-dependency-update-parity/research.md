@@ -427,23 +427,56 @@ had upstream pushed again before 12-22 17:40Z, the 12-19 fix would have been los
 - **Downstream, unchanged.** The PR still runs `discharge-allowlist.mjs`, `image-scan / sweep` is still required
   (`extraRequiredContexts`), and the `pin-group` entry still admits it.
 
-**Open questions for planning, settled by a spike before tasks** (`RENOVATE_PLATFORM=local`, dry run, against a
-fixture record):
-1. **Does a custom datasource carry a digest Renovate will apply?** The documented release format includes `digest`
-   and `releaseTimestamp`, but applying a digest from a custom datasource has been a feature request (renovatebot
-   issue #25197). *Fallback*: the release's version is a build stamp (`20261219T173903Z`) kept in a comment on the
-   `FROM` line, and a post-upgrade task (`node scripts/apply-recorded-digest.mjs`, allowed in
-   `RENOVATE_ALLOWED_COMMANDS`, held by rule C8) writes the digest recorded for that stamp.
-2. **Where the record lives.** Custom datasources are fetched over HTTP(S), and `file://` is not documented. Candidates:
-   a JSON file on a bot-only data branch, read through the forge's raw endpoint with the bot's existing host rule; or
-   records on a ledger-style issue, read through the API with a JSONata transform. Either one uses the bot's existing
-   token. A new credential, account or top-level folder would need an ADR first (`docs/decisions/README.md`).
-3. **Trust (FR-052).** A data branch is written only by the bot (branch protection, as for `renovate/*`), and issue
-   records count only from the bot account, as the ledger does.
-4. **Gate coverage (FR-054).** Rule C6 must count a pin served by the record as managed, and a new check must fail a
-   tag-and-digest pin that is neither served nor excluded.
-5. **Bootstrap.** Seed the record with each pin's current tag digest and its push time on the first run. Earlier
-   digests are unknowable, so it protects from its first run forward.
+**Spike, 2026-12-21** (Renovate 44.257.9, the bot's pinned version, `RENOVATE_PLATFORM=local`, `--dry-run=lookup`,
+records served from `127.0.0.1`; pin 10 days old, cooling-off 3 days):
+
+| Case | Record | Result |
+| --- | --- | --- |
+| Scenario 1 | D1 3.1 d, D2 1.1 d | proposes D1; D2 listed as pending |
+| Scenario 2 | D1 5 d, D2 3.1 d | proposes D2 |
+| Scenario 3 | only a 2.9 d digest | pending, so no branch |
+| Scenario 4 | only a digest older than the pin | no update |
+| Pin missing from the record | D1 4 d | proposes D1, with a "Could not determine new digest" warning |
+| Entry with no `releaseTimestamp` | 4 d | pending for ever |
+| Record out of order | D2, pin, D1 | proposes D2 |
+
+With BELAY's real `renovate.json`, in one run: the dockerfile manager's own update (`46b147…`, 1.4 d) stayed pending
+while the record's matured digest was proposed on `renovate/pin-group` as a `patch`, which the `pin-group` policy entry
+already admits.
+
+**Questions settled** (revised 2026-12-21 after reading MCM's feature 121, which reached the same core design
+independently, and whose recorder already runs on its `main`):
+1. **Digest application: native, no fallback script.** A release's `digest` becomes `newDigest`, and Renovate's own
+   `doAutoReplace` rewrote both the stamp and the digest. `exact` versioning cannot order digests, so each pin carries a
+   build stamp on the line above `FROM`. Versioning is `regex:^(?<patch>\d{14})$`: a stamp in the `major` group would read
+   as a major update.
+2. **Storage: MCM's bot-only data branch**, `renovate-digest-record`, one JSON file per tag, written with the bot's
+   existing token. No new credential, account or folder, so no ADR. The first draft here used comments on a tracking
+   issue; one design and one ported tool for both repositories is worth more than avoiding a branch.
+3. **Serving: the forge's raw endpoint, named in the workflow.** `renovate.json` is tracked and may not name the forge
+   host, so `renovate.yml` sets `RENOVATE_CUSTOM_DATASOURCES` from `github.server_url`. Measured: Renovate takes the
+   datasource and its token from the environment, and the forge answers that token on the raw endpoint.
+4. **Trust.** The recorder refuses a branch whose recent commits are not all the bot's, and passes Renovate the commit it
+   verified. A branch name could move between the check and the read.
+5. **Gate coverage.** C6 marks every Dockerfile `FROM` digest `builtin:dockerfile`, so it cannot see an unserved pin.
+   Rule C13 does.
+6. **Bootstrap.** The pinned digest is recorded first, under the file's own stamp, so the first run yields "no update".
+
+**What differs from MCM:**
+- **Age.** MCM stamps a digest with the later of its push and first-seen times. BELAY uses the push time when there is one
+  (FR-048), so a digest seen late does not wait longer than 3 days from its push.
+- **No restamp command.** After a tag bump the stale stamp is only ever too old, and `releases` is ordered by the pinned
+  digest's recorded time.
+- **No exclusions file.** `security/dependencies/unmanaged-pins.yaml` already holds explained exclusions.
+
+**Constraints found:**
+- **The merging policy refused every stamped re-pin.** `.devcontainer/*.Dockerfile` is a pin-only path, and a comment
+  line is never a pin. The stamp needs its own detector, matching the whole line, and its own mask.
+- The dockerfile manager's `digest` update for a served image MUST be disabled, or two updates edit one line. Its tag
+  updates stay. Renovate drops the disabled update when it builds branches, so it still shows in the lookup log.
+- The discharge rule matched `matchDatasources: ["docker"]` only. It MUST also match `custom.digest-record`.
+- Renovate has announced that it will refuse internal hosts by default. `allowInternal` permits one, but it is
+  global-only: in `renovate.json` it makes the whole config invalid. It goes in `RENOVATE_HOST_RULES`.
 
 **Alternatives considered.**
 - *Keep waiting on the current digest.* Rejected: a tag that rebuilds faster than the cooling-off is never refreshed.
