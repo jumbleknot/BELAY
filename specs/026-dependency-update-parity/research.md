@@ -396,3 +396,63 @@ Baseline: MCM `main` after features 117 (dependency update reliability) and 118 
 015 says digest and action pins never merge without the maintainer. 026's policy is the one in force once delivered
 (spec, Assumptions). This plan changes nothing under `specs/015-*`. Revising #86 afterwards is a follow-up for the
 Product Owner, recorded in the tasks' close-out.
+
+## R19. Proposing the newest base-image digest that has passed the cooling-off (amendment, 2026-12-20)
+
+**Problem (Story 11).** Renovate's docker datasource knows only a tag's *current* digest. It ages a digest update
+against that digest's push time, so every upstream rebuild inside 3 days restarts the clock. An older digest that has
+passed the cooling-off is never proposed, because Renovate no longer sees it, and Docker Hub does not list a tag's
+past digests.
+
+**Measured (2026-12-20, Trivy 0.76.2, DB 2026-12-20 19:07Z, `node:26-bookworm`, amd64):**
+
+| Digest | Pushed | Passed 3 days | `linux-libc-dev` | Fixable Critical |
+| --- | --- | --- | --- | --- |
+| `b355f0…` (pin) | before 12-10 | yes | 6.1.192-3 | CVE-2026-139281 (allowlisted) |
+| `6b66aa…` | 12-17 18:21Z | 12-20 18:21Z | 6.1.192-3 | CVE-2026-139281 |
+| `46b147…` | 12-19 17:39Z | 12-22 ~17:40Z | 6.1.195-1 | none |
+
+So for this CVE nothing older than the latest digest would have helped. The mechanism's value is the next rebuild:
+had upstream pushed again before 12-22 17:40Z, the 12-19 fix would have been lost to the restarted clock.
+
+**Decision (owner, 2026-12-20): option 1, a recorder plus a custom Renovate datasource.**
+- **Recorder.** A step in `renovate.yml`, before Renovate runs, reads each tag-and-digest pin, asks the registry for
+  the tag's current digest and push time (Docker Hub's tag API `tag_last_pushed`, or the first-seen time where the
+  registry gives none, as for ghcr and quay), and appends any new digest to the record. Node built-ins only, like
+  every bot-side script (Renovate's clone has no `node_modules`).
+- **Datasource.** `customDatasources` serves the record as a release list, one release per digest with its push time
+  as `releaseTimestamp`. Renovate's default `internalChecksFilter: strict` drops releases younger than
+  `minimumReleaseAge` and picks the newest that remains, which is exactly FR-049. A custom manager on the `FROM` line
+  takes the place of the dockerfile manager's digest refresh for those pins.
+- **Downstream, unchanged.** The PR still runs `discharge-allowlist.mjs`, `image-scan / sweep` is still required
+  (`extraRequiredContexts`), and the `pin-group` entry still admits it.
+
+**Open questions for planning, settled by a spike before tasks** (`RENOVATE_PLATFORM=local`, dry run, against a
+fixture record):
+1. **Does a custom datasource carry a digest Renovate will apply?** The documented release format includes `digest`
+   and `releaseTimestamp`, but applying a digest from a custom datasource has been a feature request (renovatebot
+   issue #25197). *Fallback*: the release's version is a build stamp (`20261219T173903Z`) kept in a comment on the
+   `FROM` line, and a post-upgrade task (`node scripts/apply-recorded-digest.mjs`, allowed in
+   `RENOVATE_ALLOWED_COMMANDS`, held by rule C8) writes the digest recorded for that stamp.
+2. **Where the record lives.** Custom datasources are fetched over HTTP(S), and `file://` is not documented. Candidates:
+   a JSON file on a bot-only data branch, read through the forge's raw endpoint with the bot's existing host rule; or
+   records on a ledger-style issue, read through the API with a JSONata transform. Either one uses the bot's existing
+   token. A new credential, account or top-level folder would need an ADR first (`docs/decisions/README.md`).
+3. **Trust (FR-052).** A data branch is written only by the bot (branch protection, as for `renovate/*`), and issue
+   records count only from the bot account, as the ledger does.
+4. **Gate coverage (FR-054).** Rule C6 must count a pin served by the record as managed, and a new check must fail a
+   tag-and-digest pin that is neither served nor excluded.
+5. **Bootstrap.** Seed the record with each pin's current tag digest and its push time on the first run. Earlier
+   digests are unknowable, so it protects from its first run forward.
+
+**Alternatives considered.**
+- *Keep waiting on the current digest.* Rejected: a tag that rebuilds faster than the cooling-off is never refreshed.
+- *Skip or shorten the cooling-off for base-image digests or security fixes.* Rejected by the owner (2026-12-18).
+- *A heal job driven by the scan.* After a sweep finds a fixable Critical in a pinned base, it tries recorded digests
+  newest-first and opens a bot PR for the first one that is at least 3 days old and scans clean. It decides on the
+  scan, which Renovate cannot, but it is more code beside Renovate rather than inside it. It needs the same record, so
+  it stays a possible follow-up.
+
+Sources: [Renovate custom datasource docs](https://docs.renovatebot.com/modules/datasource/custom/);
+[renovatebot issue #25197, `newDigest` for custom datasources](https://github.com/renovatebot/renovate/issues/25197);
+[discussion #25149, digest support for custom datasources](https://github.com/renovatebot/renovate/discussions/25149).

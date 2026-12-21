@@ -378,6 +378,45 @@ names the check.
 
 ---
 
+### User Story 11 - A base-image fix is not lost to a rebuild inside the cooling-off (Priority: P2)
+
+*Amendment, 2026-12-20.* The Engineer relies on the base image's digest being refreshed by the bot, under the 3-day
+cooling-off, without anyone stepping in. Today the bot only ever proposes the tag's **current** digest. When upstream
+rebuilds the tag again before that digest is 3 days old, the clock restarts, and an older digest that has passed the
+cooling-off is never proposed. If upstream keeps rebuilding faster than every 3 days, the pin is never refreshed, and
+a fix it would carry waits for ever.
+
+Measured in the first week: `node:26-bookworm` was rebuilt on 2026-12-17 18:21Z and again on 2026-12-19 17:39Z.
+The 12-17 digest passed the cooling-off on 12-20 and was never proposed. A local scan showed it still carried the
+`linux-libc-dev` CVE, and only the 12-19 digest fixed it. So for that CVE nothing older would have helped. But a
+third rebuild before 12-22 17:40Z would have pushed the fix back another week, and nothing would have proposed the
+12-19 digest once it was old enough.
+
+**Why this priority**: it decides whether a base-image fix arrives at all when upstream rebuilds often. The owner
+keeps the 3-day cooling-off (2026-12-18), so the answer is to propose the newest digest that has passed it, not to
+skip it.
+
+**Independent Test**: feed the bot a recorded history with two digests of one tag, pushed 2 days apart. At a time
+when only the older one is 3 days old, confirm the bot proposes the older one. Once the newer one is 3 days old,
+confirm it proposes that one.
+
+**Acceptance Scenarios**:
+
+1. **Given** a tag pinned by digest and two newer recorded digests D1 (pushed at T) and D2 (pushed at T + 2 days),
+   **When** the bot runs at T + 3 days, **Then** it proposes D1.
+2. **Given** the same history, **When** the bot runs at T + 5 days, **Then** it proposes D2.
+3. **Given** no recorded digest that is both newer than the pin and at least 3 days old, **When** the bot runs,
+   **Then** it proposes nothing for that image, and never a digest younger than the cooling-off.
+4. **Given** a recorded digest older than the current pin, **When** the bot runs, **Then** it never proposes it: a
+   re-pin only moves forward.
+5. **Given** a proposed digest, **When** its pull request is built, **Then** it takes the existing re-pin path
+   unchanged: the allowlist discharge, `image-scan / sweep` required, and the `pin-group` policy entry.
+6. **Given** the recorder failed or missed runs during the week, **When** the weekly report is published, **Then** it
+   says so. For each pinned base image it shows the pin's age, the newest recorded digest and the newest digest that
+   has passed the cooling-off.
+
+---
+
 ### Edge Cases
 
 - A digest update has no release date and skips the cooling-off period: it is in the pin group and merges itself
@@ -554,6 +593,26 @@ names the check.
 - **FR-045**: Delivery MUST include a live routine window under the new rules, confirmed by pull requests actually
   merging, not by a green dry run.
 
+**Matured base-image digests (Story 11, amendment 2026-12-20)**
+
+- **FR-047**: For every image pinned by tag and digest, each bot run MUST record the tag's current digest and the
+  time the registry says it was pushed. Recording is append-only: a recorded digest's entry is never changed.
+- **FR-048**: A digest's age MUST be measured from the registry's push time. When the registry gives none, it is
+  measured from the first time the recorder saw the digest. A digest is never treated as older than either proves.
+- **FR-049**: The bot MUST propose, for each such pin, the newest recorded digest that is newer than the pin and at
+  least as old as the cooling-off (3 days). The cooling-off itself is unchanged.
+- **FR-050**: The bot MUST NOT propose a digest older than the current pin, or one the registry no longer serves.
+- **FR-051**: A proposal made this way MUST take the existing re-pin path: the allowlist discharge (FR-046), the
+  sweep as a required check, and the policy entry that admits digest updates. It adds no merge rule.
+- **FR-052**: The record MUST be written only by the bot's own run, and readable by it during the run. Entries from
+  anyone else MUST be ignored, as the ledger does with records (FR-031).
+- **FR-053**: A recorder failure MUST NOT stop the bot run. It MUST be reported in the run's log and in the weekly
+  report.
+- **FR-054**: The configuration gate MUST cover the new mechanism. Every image pinned by tag and digest is either
+  served from the record or explicitly excluded, so no pin silently falls back to "current digest only".
+- **FR-055**: FR-049, FR-050 and FR-052 MUST be proven by an automated test. Before delivery, a dry run of the bot
+  against a recorded history MUST show scenarios 1 to 4.
+
 ### Key Entities
 
 - **Auto-merge policy**: the written, reviewed statement of which update pull requests may merge without a person.
@@ -616,7 +675,10 @@ names the check.
   followed.
 - **SC-018**: No base-image digest update merges automatically while it leaves an image-scan allowlist entry
   unmatched.
-- **Done when**: SC-001 to SC-018 hold, and the first routine window after delivery is cleared the same day with
+- **SC-019**: With upstream rebuilding a tag every 2 days, a digest that has passed the 3-day cooling-off and is
+  newer than the pin is proposed in the next window. *Amendment, 2026-12-20.*
+- **SC-020**: No digest younger than the cooling-off, or older than the pin, is ever proposed.
+- **Done when**: SC-001 to SC-018 hold (SC-019 and SC-020 for the 2026-12-20 amendment), and the first routine window after delivery is cleared the same day with
   zero hand merges, zero dashboard ticks and zero hand-started bot runs.
 
 ## Assumptions
@@ -661,7 +723,14 @@ names the check.
   feature on which kinds merge themselves, and they say digest and action pins never merge without the maintainer;
   this feature's policy is the one in force once delivered, and #86 is to be revised afterwards to cover only what
   remains.
+- **The record's storage, and how the bot reads it, are for planning** (research R19). If either needs a new
+  credential, service account or top-level folder, that is a structural decision and needs an ADR first. A record kept
+  where the bot's existing token already writes, read through a custom datasource in the bot's own configuration,
+  needs neither.
+- **Story 11 cannot protect the 2026-12-23 window.** It only knows digests recorded after it starts. That window
+  relies on the 12-19 digest passing the cooling-off at about 2026-12-22 17:40Z with no further upstream rebuild.
 - **Out of scope**:
+  - skipping or shortening the cooling-off for a security fix (the owner kept 3 days on 2026-12-18);
   - an automated agent that fixes or diagnoses red bot pull requests (proposal #86);
   - BELAY running or supplying this capability for MCM or any other repository; MCM keeps its own copy for now;
   - proposal #86's 6:00 AM finish target, and draining every eligible update each window;

@@ -78,6 +78,7 @@ and supersedes the merge mechanism and the patch-only boundary of ADR-0007.
 | R15 | `dependency-batch.mjs` provides `select-waiting`, `merge-when-green` and `wait-for-main`. Exit codes are 0, 1, 2 and 3, with 3 meaning still waiting, as in BELAY's `ci-status`. |
 | R16 | The weekly report adds the shared failure, the waiting trend, the advisory result, merges with outcomes, the state, the cap, and the ignored and non-bot sections. Freshness trusts `ciDigest` only. |
 | R17 | The retention floor rises from 275 to 325. The runner cost is about 12 minutes a day. |
+| R19 | *Amendment 2026-12-20, to plan*: a recorder appends each tag-and-digest pin's new digests with their push time, and a custom Renovate datasource serves that record so `minimumReleaseAge` picks the newest digest that has passed 3 days. A spike settles digest application and storage before tasks. |
 
 ## Constitution Check
 
