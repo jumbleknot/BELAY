@@ -1219,8 +1219,8 @@ under `pin-group` with `image-scan / sweep` required, and the sweep passed (0 bl
 
 ## Amendment, 2026-12-20: User Story 11, matured base-image digests (R19)
 
-One pull request carries the plan, the tasks and the code. It merges after the 2026-12-23 window, so that window tests the
-existing re-pin path unchanged (T102).
+One pull request carries the plan, the tasks and the code. It merges before the 2026-12-23 window (decided 2026-12-21), so
+the digest already waiting is recorded before upstream can replace it, and that window proves T102 through this path.
 
 - [X] T107 [US11] Contract [contracts/digest-record.md](contracts/digest-record.md): where the record lives, its fields,
   the stamp, the run's exits and the `ref` it hands on.
@@ -1252,8 +1252,9 @@ existing re-pin path unchanged (T102).
   | 3 | 2.9 d | pending, no branch |
   | 4 | older than the pin | no update |
 - [X] T117 [US11] Docs: the renovate runbook and its wiki page, and the config, workflow and report contracts.
-- [ ] T118 [US11] After the 2026-12-23 window, rebase. If the re-pin merged, set the stamp to that digest's push time
-  (`20261219173941` for `46b147…`), then merge.
+- [X] T118 [US11] Merge before the window, not after it. The stamp stays `20261209172426`, because the pin has not moved.
+  `image-scan / sweep` (not required) fails on the PR for CVE-2026-143290 in the current pin. The waiting digest
+  `46b147…` has no fixable Critical (scanned 2026-12-21), so T102's re-pin clears it.
 - [ ] T119 [US11] **Owner**: protect `renovate-digest-record` once the first run has created it (runbook, "The base-image
   digest record").
 - [ ] T120 [US11] **Live**: the first bot run on `main` creates the branch and records the current digest with its push

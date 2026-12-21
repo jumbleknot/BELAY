@@ -727,8 +727,9 @@ confirm it proposes that one.
   credential, service account or top-level folder, that is a structural decision and needs an ADR first. A record kept
   where the bot's existing token already writes, read through a custom datasource in the bot's own configuration,
   needs neither.
-- **Story 11 cannot protect the 2026-12-23 window.** It only knows digests recorded after it starts. That window
-  relies on the 12-19 digest passing the cooling-off at about 2026-12-22 17:40Z with no further upstream rebuild.
+- **Story 11 protects the 2026-12-23 window only if it records the 12-19 digest first.** It only knows digests recorded
+  after it starts. Once that digest is recorded, a further upstream rebuild no longer delays its proposal, which can
+  come from about 2026-12-22 17:40Z.
 - **Out of scope**:
   - skipping or shortening the cooling-off for a security fix (the owner kept 3 days on 2026-12-18);
   - an automated agent that fixes or diagnoses red bot pull requests (proposal #86);
