@@ -1259,8 +1259,12 @@ the digest already waiting is recorded before upstream can replace it, and that 
 - [X] T118 [US11] Merge before the window, not after it. The stamp stays `20261209172426`, because the pin has not moved.
   `image-scan / sweep` (not required) fails on the PR for CVE-2026-143290 in the current pin. The waiting digest
   `46b147…` has no fixable Critical (scanned 2026-12-21), so T102's re-pin clears it.
-- [ ] T119 [US11] **Owner**: protect `renovate-digest-record` once the first run has created it (runbook, "The base-image
+- [X] T119 [US11] **Owner**: protect `renovate-digest-record` once the first run has created it (runbook, "The base-image
   digest record").
+  - **Done (2026-12-22)**: the rule was set at 00:48Z, with push allowed only for `belay-renovate` (no teams, no deploy
+    keys); other tokens read `user_can_push: false`. The bot still writes: its 01:17 run committed `011caa3`, with no
+    errors. `apply_to_admins` is off, which the owner accepted. Force push and deletion have no field in this forge's
+    API, and were not tested, because a test would risk the record.
 - [X] T120 [US11] **Live**: the first bot run on `main` creates the branch and records the current digest with its push
   time, and `renovate/verdict` passes. Record both here and post the outcome on MCM item #1313.
   - **Done (2026-12-21, the scheduled 13:17Z run on 031bde7)**: `belay-renovate` created the branch (`e867258`) with the
