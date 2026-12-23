@@ -1158,6 +1158,13 @@ state, the cap, the ignored records and the non-bot work. A healthy week stays a
       schedule), #175 (the report's routine count) and #176 (the report raced the last merge). The close-out PR holds
       rustup below 1.29.4 (`renovate.json`, item #173), so the pin group can rebuild without it. That hold is a
       person's change to the repository, which SC-001 must count.
+    - **13:43Z check**: the hold merged by hand as #177 (`9678f81`, 12:34Z). The 13:17Z scheduled run rebuilt the pin
+      group without rustup (`cd8243d`: the stamp and digest, semgrep 1.190.0 and the allowlist deletion), and
+      `belay-automerge` merged #167 at 13:31Z (`30077d7`, ledger `merged` record). Its `main-run` record is not
+      written yet. `main` at `30077d7` has combined state `success`, with `image-scan / sweep` passed. #171 was
+      rebased at 13:17Z, then fell behind again when #167 merged. The window is drained except #171, which waits for a
+      person by design. People acted twice: they merged the hold PR #177, and they asked for #171 to be merged by hand.
+      SC-001 therefore does not hold for this window.
 - [X] T095 Note for the Product Owner, in the PR description: proposal #86 and spec 015 are to be revised to cover
   only what 026 leaves (research R18).
   - **Done when**: the note is in the PR body.
@@ -1201,7 +1208,7 @@ close that gap and keep the 3-day cooling-off.
   and the real policy carries the rule.
   - **RED**: missing export; the controller suites fail (the schema refuses the key); the real-policy guard fails.
   - **GREEN**: automerge-policy 81/81, dependency-automerge 86/86, policy guard 10/10.
-- [ ] T102 **Live: the re-pin heals itself.** When Renovate proposes the `node:26-bookworm` re-pin (cooling-off ends
+- [X] T102 **Live: the re-pin heals itself.** When Renovate proposes the `node:26-bookworm` re-pin (cooling-off ends
   about 2026-12-20 18:21Z), nobody touches it. Record:
   - the PR carries the deletion of the CVE-2026-139281 entry;
   - `scripts:lint` passes;
@@ -1213,6 +1220,10 @@ close that gap and keep the 3-day cooling-off.
     (`20261209172426` → `20261219173941`, digest `46b147…`). The PR deletes the CVE-2026-139281 entry, and
     `image-scan / sweep` passed on its head. It has not merged: rustup `1.29.4`, in the same group, has no published
     checksum (T094).
+  - **Done (2026-12-23 13:31Z)**: after the rustup hold (#177, item #173), the bot rebuilt #167 at 13:17Z. Its final head
+    `cd8243d` passed `guardrails`, `sast` and `image-scan / sweep`, and still carries the CVE-2026-139281 deletion.
+    `belay-automerge` merged it at 13:31Z as `30077d7`, and `image-scan / sweep` on `main` passed. The re-pin itself
+    needed no person. Unblocking its group did (#177).
 
 ## Amendment, 2026-12-18: a main-run record says whether main is green
 
