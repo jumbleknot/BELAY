@@ -19,8 +19,8 @@
 
 # The base image's digest, and when that build was made. Renovate moves both lines together (docs/runbooks/renovate.md,
 # "The base-image digest record"); the stamp must stay directly above FROM.
-# renovate-matured: 20261209172426
-FROM node:26-bookworm@sha256:b355f0cc26c413eda7a4e04be3d14a992b5aa37ee2a5d772f626f01f77c47255
+# renovate-matured: 20261219173941
+FROM node:26-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be
 
 # --- apt base -----------------------------------------------------------------------------------
 # build-essential + pkg-config + libssl-dev let the personal layer's `cargo install` of RTK compile
