@@ -38,7 +38,7 @@ import { POLICY_PATH, globMatch, loadPolicy } from './lib/automerge-policy.mjs';
  * its own upgrades. That PR's guardrails validator step runs the proposed version against
  * renovate.json before anything uses it (research R1). Both workflows read it from here.
  */
-export const RENOVATE_VERSION = '44.257.9';
+export const RENOVATE_VERSION = '44.264.1';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_REPOSITORY = 'jumbleknot/BELAY';
@@ -975,7 +975,7 @@ const BREAKS = {
     labelled('lockFileMaintenance', (c) => { c.config.lockFileMaintenance.enabled = false; }),
     labelled('order-group', (c) => { c.config.packageRules = c.config.packageRules.filter((r) => r.groupName !== 'uv'); }),
     labelled('never-automerge-file', (c) => {
-      writeFileSync(join(c.root, 'scripts/check-renovate-config.mjs'), "export const RENOVATE_VERSION = '44.0.0';\n");
+      writeFileSync(join(c.root, 'scripts/check-renovate-config.mjs'), "export const RENOVATE_VERSION = '44.264.1';\n");
       c.config.customManagers.push({ customType: 'regex', managerFilePatterns: ['/^scripts\\/check-renovate-config\\.mjs$/'],
         matchStrings: ["RENOVATE_VERSION = '(?<currentValue>[\\d.]+)'"], depNameTemplate: 'renovate', datasourceTemplate: 'npm' });
       const pin = c.config.packageRules[ruleOf(c, isPinVersions)];
