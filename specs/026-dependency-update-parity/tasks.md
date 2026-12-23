@@ -1165,6 +1165,11 @@ state, the cap, the ignored records and the non-bot work. A healthy week stays a
       rebased at 13:17Z, then fell behind again when #167 merged. The window is drained except #171, which waits for a
       person by design. People acted twice: they merged the hold PR #177, and they asked for #171 to be merged by hand.
       SC-001 therefore does not hold for this window.
+    - **14:52Z check**: #167's `main-run` record is on #148 (`merge=30077d7 outcome=passed combined=success`), so all
+      five automatic merges in this window carry both records. #171 (head `ebe7531`) is green but still behind `main`, so
+      it was not merged. No bot run has started since 13:17Z: the controller dispatches one only after it ticks a
+      rebase for an eligible PR (`scripts/lib/automerge-recovery.mjs`, `ticks > 0`), and #171 is not eligible. The
+      19:17Z scheduled run rebases it.
 - [X] T095 Note for the Product Owner, in the PR description: proposal #86 and spec 015 are to be revised to cover
   only what 026 leaves (research R18).
   - **Done when**: the note is in the PR body.
