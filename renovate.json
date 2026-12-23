@@ -247,6 +247,11 @@
       "enabled": false
     },
     {
+      "description": "Why: rustup 1.29.4 is a git tag with no published rustup-init.sha256, so its checksum cannot move and it failed the pin group's required sast check (PR #167), holding back every other pin. Tracked in item #173. Re-check: when static.rust-lang.org publishes 1.29.4's checksum, or when item #173 makes the datasource see only published releases.",
+      "matchDepNames": ["rust-lang/rustup"],
+      "allowedVersions": "<1.29.4"
+    },
+    {
       "description": "The Trivy pair moves together: refresh its sha256 from the release, agreed by the published checksums file (research R7).",
       "matchDepNames": ["aquasecurity/trivy"],
       "postUpgradeTasks": {
