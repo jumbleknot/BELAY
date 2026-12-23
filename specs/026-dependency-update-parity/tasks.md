@@ -1170,6 +1170,10 @@ state, the cap, the ignored records and the non-bot work. A healthy week stays a
       it was not merged. No bot run has started since 13:17Z: the controller dispatches one only after it ticks a
       rebase for an eligible PR (`scripts/lib/automerge-recovery.mjs`, `ticks > 0`), and #171 is not eligible. The
       19:17Z scheduled run rebases it.
+    - **19:47Z**: the 19:17Z run rebased #171 to `6d07daa`, and its diff was unchanged (Renovate 44.264.1 in
+      `scripts/check-renovate-config.mjs`). It was up to date, every required check had passed and its combined state
+      was `success`. A person merged it as asked (`d0534ba`), because `check-renovate-config.mjs` is in
+      `neverAutomerge`. `main` at `d0534ba` passed, combined state `success`. The window is fully drained.
 - [X] T095 Note for the Product Owner, in the PR description: proposal #86 and spec 015 are to be revised to cover
   only what 026 leaves (research R18).
   - **Done when**: the note is in the PR body.
