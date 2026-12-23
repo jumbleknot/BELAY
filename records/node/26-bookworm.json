@@ -18,13 +18,6 @@
   ],
   "releases": [
     {
-      "version": "20261209172426",
-      "digest": "sha256:b355f0cc26c413eda7a4e04be3d14a992b5aa37ee2a5d772f626f01f77c47255",
-      "releaseTimestamp": "2026-12-09T17:24:26Z",
-      "firstSeenAt": "2026-12-21T13:18:47Z",
-      "source": "pin"
-    },
-    {
       "version": "20261219173941",
       "digest": "sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be",
       "releaseTimestamp": "2026-12-19T17:39:41Z",
