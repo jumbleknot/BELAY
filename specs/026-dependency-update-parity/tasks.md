@@ -1136,6 +1136,22 @@ state, the cap, the ignored records and the non-bot work. A healthy week stays a
        in `trivy_0.76.2_`.
     #152 was also red: a guard pinned the real file's keyed-override count at 2, and the heal adds one by design.
     The guard now derives the count from the file. Re-run this task on the next window.
+  - **Second window, 2026-12-23 — not done; one PR is blocked.**
+    - **Before the window**: `dependency-advisories` passed on `main` at 05:01Z.
+    - **Created** (6 routine PRs, over the cap of 5): #167 pin group, #168 node, #169 uv, #170 patch and minor and
+      #171 Renovate 44.264.1 between 05:02Z and 05:07Z, then #172 lock file at 06:08Z. `prHourlyLimit` equals the cap,
+      but the schedule spans 05:00 to 06:59, so a window can create up to twice the cap. That fails SC-005.
+    - **Merged by `belay-automerge`, in policy order**: #168 at 05:31Z, #169 at 06:31Z, #170 at 07:31Z and #172 (the
+      lock file, last) at 08:31Z, plus the security heal #166 at 01:01Z. Each has a `merged` and a
+      `main-run outcome=passed combined=success` record on #148. `main` (64e6ff7) is green.
+    - **Bot runs**: 05:00Z scheduled, then controller dispatches at about 06:02Z, 07:01Z and 08:02Z, and the 07:17Z
+      scheduled run. None was started by a person.
+    - **#171** (Renovate 44.264.1) is green but stays open: `renovate/renovate-44.x` is in no policy entry.
+    - **#167 is blocked** (T102): rustup `1.29.4` is a git tag from 2026-12-15 with no published `rustup-init.sha256`.
+      The checksum refresh refused it (`renovate/artifacts` failed), and so did the required `guardrails / sast`
+      (`sast-pin-checksums`). The `github-tags` datasource proposes tags that rustup has not released.
+    - **Report, 08:31Z**: has the digest-age line and names #167 as blocked. It says `routine 2/5` because it counts
+      routine PRs still open, not PRs created. It posted 10 s before #172 merged, so that merge is not listed.
 - [X] T095 Note for the Product Owner, in the PR description: proposal #86 and spec 015 are to be revised to cover
   only what 026 leaves (research R18).
   - **Done when**: the note is in the PR body.
@@ -1187,6 +1203,10 @@ close that gap and keep the 3-day cooling-off.
   - `belay-automerge` merges it;
   - `image-scan` on main is green again.
   If the sweep fails (the new image still carries CVE-2026-145924), record that it was left for a person, as designed.
+  - **2026-12-23, not done**: Renovate proposed the re-pin from the digest record in #167
+    (`20261209172426` → `20261219173941`, digest `46b147…`). The PR deletes the CVE-2026-139281 entry, and
+    `image-scan / sweep` passed on its head. It has not merged: rustup `1.29.4`, in the same group, has no published
+    checksum (T094).
 
 ## Amendment, 2026-12-18: a main-run record says whether main is green
 
@@ -1263,7 +1283,7 @@ the digest already waiting is recorded before upstream can replace it, and that 
   digest record").
   - **Done (2026-12-22)**: the rule was set at 00:48Z, with push allowed only for `belay-renovate` (no teams, no deploy
     keys); other tokens read `user_can_push: false`. The bot still writes: its 01:17 run committed `011caa3`, with no
-    errors. `apply_to_admins` is off, which the owner accepted. Force push and deletion have no field in this forge's
+    errors. `apply_to_admins` is off, so admins can still push; that is the owner's call. Force push and deletion have no field in this forge's
     API, and were not tested, because a test would risk the record.
 - [X] T120 [US11] **Live**: the first bot run on `main` creates the branch and records the current digest with its push
   time, and `renovate/verdict` passes. Record both here and post the outcome on MCM item #1313.
