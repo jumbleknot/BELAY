@@ -62,7 +62,7 @@ jobs:
       - name: Set up Node (constitution pin)
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 26.15.0
+          node-version: 26.15.1
       - name: Install pnpm (version from package.json packageManager)
         run: bash scripts/ci-log-step.sh advisory-install-pnpm bash scripts/install-pnpm.sh
       # pip-audit runs through uv; the installer URL is version-pinned (the same pin as guardrails' sast job).
@@ -109,7 +109,7 @@ jobs:
       - name: Set up Node (constitution pin)
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 26.15.0
+          node-version: 26.15.1
       # Renovate regenerates pnpm-lock.yaml with the pnpm on PATH. Without it the lock-file channel dies
       # silently (rule C5).
       - name: Install pnpm (version from package.json packageManager)
