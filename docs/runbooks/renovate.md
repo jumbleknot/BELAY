@@ -297,6 +297,9 @@ Today's holds:
 - **`actions/upload-artifact` below v4**: Forgejo rejects v4 with `GHESNotSupportedError`. Tracked as item #62.
 - **`engines.node`**: the toolchain floor, raised by hand. Decided in item #47.
 - **`belay-devcontainer`**: the image BELAY builds itself. Decided in item #47.
+- **`node` digest updates**: the digest record proposes them instead (Story 11, item #147).
+- **rustup below 1.29.4**: 1.29.4 is a git tag with no published checksum, and it blocked the pin group (PR #167).
+  Tracked as item #173.
 
 ## Running it by hand
 

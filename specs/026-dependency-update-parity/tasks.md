@@ -1152,6 +1152,12 @@ state, the cap, the ignored records and the non-bot work. A healthy week stays a
       (`sast-pin-checksums`). The `github-tags` datasource proposes tags that rustup has not released.
     - **Report, 08:31Z**: has the digest-age line and names #167 as blocked. It says `routine 2/5` because it counts
       routine PRs still open, not PRs created. It posted 10 s before #172 merged, so that merge is not listed.
+    - **#171 stays open by design**: Renovate's own pin is in `scripts/check-renovate-config.mjs`, which is in
+      `neverAutomerge` (research R1, "the bot's self-upgrade keeps a human merge").
+    - **Follow-ups filed**: item #173 (rustup's datasource sees unpublished tags), #174 (the SC-005 cap over a 2-hour
+      schedule), #175 (the report's routine count) and #176 (the report raced the last merge). The close-out PR holds
+      rustup below 1.29.4 (`renovate.json`, item #173), so the pin group can rebuild without it. That hold is a
+      person's change to the repository, which SC-001 must count.
 - [X] T095 Note for the Product Owner, in the PR description: proposal #86 and spec 015 are to be revised to cover
   only what 026 leaves (research R18).
   - **Done when**: the note is in the PR body.
