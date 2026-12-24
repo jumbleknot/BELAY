@@ -1351,7 +1351,7 @@ window, which is the live check.
   - Guards and fixtures that assert the two-hour window are updated to the new premise, never deleted.
   - **Verify GREEN**, plus the strict validator.
   - **Verify GREEN**: 153/153, the self-test carries `C4:one-hour-window` and `C8:unreleased-source`, 72 pins
-    managed, 4 holds justified, the strict validator (Renovate 44.264.1) accepts the config. A local Renovate lookup
+    managed, 4 holds justified, the strict validator accepts the config (locally on 44.257.9; CI runs 44.264.1). A local Renovate lookup
     against a copy of `release-stable.toml` proposes 1.29.4 when the file names it, and nothing when it names 1.29.3.
 - [X] T124 [P] Tests first, `renovate-health.test.mjs`:
   - the routine count includes a PR the window opened that has since merged;
