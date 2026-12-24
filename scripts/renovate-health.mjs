@@ -45,6 +45,7 @@ import { deriveState } from './dependency-automerge.mjs';
 import { parseDigest } from './lib/failure-cause.mjs';
 import { readPins, recordPath } from './lib/digest-pins.mjs';
 import { RECORD_BRANCH, RUNS_PATH, judgeRuns, maturity } from './digest-recorder.mjs';
+import { deriveWindow } from './check-lockfile-refresh.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const USAGE = 'Usage: renovate-health.mjs [--lockfile-verdict <file>] [--dry-run] | --check-freshness [--out <file>] | --selftest';
@@ -112,6 +113,8 @@ function durationText(fromIso, now) {
  * the trailer: four lines (FR-040). A week with findings lists them in the contract's order: shared failure, waiting,
  * advisory check, merging state, automatic merges, routine against the cap, then the existing findings.
  */
+const LOCK_ID = 'lock-file-maintenance';
+
 export function buildReport(facts, now) {
   const date = isoDate(now);
   const findings = [];
@@ -147,7 +150,13 @@ export function buildReport(facts, now) {
   const mergeLines = merges.map((m) => `merged #${m.pr} ${m.id} → main run ${m.mainRun}${greenNote(m)}`);
   const routine = facts.routine ?? { n: 0, cap: '?', branches: [] };
   const over = typeof routine.cap === 'number' && routine.n > routine.cap;
-  const routineLine = `routine ${routine.n}/${routine.cap}${over ? ` · exceeded: ${routine.n - routine.cap} more than the cap; open: ${routine.branches.join(', ')}` : ''}`;
+  const routineLine = `routine ${routine.n}/${routine.cap}${over ? ` · exceeded: ${routine.n - routine.cap} more than the cap; opened: ${routine.branches.join(', ')}` : ''}`;
+  // FR-059: PRs the window opened that are still open and not blocked. The window has not finished; say so.
+  const draining = facts.draining ?? [];
+  const drainingLine = draining.length ? `still draining: ${draining.map((p) => `#${p.number} ${p.id}`).join(', ')}` : null;
+  const lockDraining = draining.find((p) => p.id === LOCK_ID);
+  const lockfile = facts.lockfile && !facts.lockfile.ok && facts.lockfile.state === 'starved' && lockDraining
+    ? { ok: true, state: `draining (#${lockDraining.number})` } : facts.lockfile;
 
   const existing = [];
   if (!facts.dashboardFound) existing.push(`dashboard not found (no open "${DASHBOARD_TITLE}" labelled ${BOT_LABEL})`);
@@ -159,7 +168,7 @@ export function buildReport(facts, now) {
   }
   for (const p of facts.blocked ?? []) existing.push(`blocked: PR #${p.number} ${p.title} · failing: ${p.failing.join(', ')}`);
   if (!facts.protectionsReadable) existing.push('branch protection unreadable: blocked bot PRs cannot be judged');
-  if (facts.lockfile && !facts.lockfile.ok) existing.push(facts.lockfile.line);
+  if (lockfile && !lockfile.ok) existing.push(lockfile.line);
   for (const p of facts.digestRecord?.problems ?? []) existing.push(`digest record: ${p}`);
   if (facts.trackingClosed) existing.push('tracking issue was closed: reports still post here; reopen it');
 
@@ -171,7 +180,7 @@ export function buildReport(facts, now) {
 
   const ago = (d) => (d === null ? 'none' : `${d}d`);
   const imageLines = (facts.digestRecord?.images ?? []).map((i) => `${i.image} pinned ${i.pinned === null ? '(age unknown)' : `${i.pinned}d old`}, newest recorded ${ago(i.newest)}, newest past the cooling-off ${ago(i.matured)}`);
-  const lockText = facts.lockfile ? facts.lockfile.state : 'not checked';
+  const lockText = lockfile ? lockfile.state : 'not checked';
   const budget = `${facts.openBotPrs ?? 0}/${facts.prLimit ?? '?'} open PRs`;
   const problems = findings.length + failedMerges.length + (over ? 1 : 0) + existing.length + (waitingKnown ? 0 : 1);
   if (!problems) {
@@ -182,14 +191,14 @@ export function buildReport(facts, now) {
     const redNote = red ? `; ${red} left main not green` : '';
     const mergeNote = merges.length ? (pending ? ` (${passed} passed, ${pending} pending${redNote})` : ` (all main runs passed${redNote})`) : '';
     const head = `${MARKER} ✅ ${date} healthy: dashboard 0 problems · ${n} bot branches active · ${budget}, none blocked · lock file ${lockText}` +
-      ` · merging ${merging.state}, ${merges.length} merged${mergeNote} · routine ${routine.n}/${routine.cap} · waiting ${waiting} (${prev ? trendOf(waiting, prev.value) : 'no previous report'})${imageLines.map((l) => ` · ${l}`).join('')}`;
+      ` · merging ${merging.state}, ${merges.length} merged${mergeNote} · routine ${routine.n}/${routine.cap} · waiting ${waiting} (${prev ? trendOf(waiting, prev.value) : 'no previous report'})${drainingLine ? ` · ${drainingLine}` : ''}${imageLines.map((l) => ` · ${l}`).join('')}`;
     return { healthy: true, body: [head, ignoredLine, nonBotLine, trailer].join('\n') };
   }
   // Contract order: shared failure, waiting, advisory, merging state, merges, routine, then the existing findings.
   const sharedLines = findings.filter((f) => f.startsWith('shared failure:'));
   const advLine = findings.find((f) => f.startsWith('advisory check')) ?? story.find((f) => f.startsWith('advisory check'));
   const stateLine = findings.find((f) => f.startsWith('merging '));
-  const ordered = [...sharedLines, story[0], advLine, ...(stateLine ? [stateLine] : []), ...mergeLines, routineLine, ...imageLines, ...existing];
+  const ordered = [...sharedLines, story[0], advLine, ...(stateLine ? [stateLine] : []), ...mergeLines, routineLine, ...(drainingLine ? [drainingLine] : []), ...imageLines, ...existing];
   return {
     healthy: false,
     body: [`${MARKER} ⚠️ ${date} ${problems} finding(s)`, ...ordered.map((f) => `- ${f}`), `- (info) ${budget}; lock file ${lockText}`, ignoredLine, nonBotLine, trailer].join('\n'),
@@ -321,11 +330,36 @@ function entryIdFor(policy, branch) {
   return e?.id ?? branch ?? 'unknown';
 }
 
-/** The weekly batch's open PRs (data-model.md Weekly batch): routine branches only, never security fixes or majors. */
-function routineCount(policy, botPrs) {
-  const routine = new Set((policy.eligible ?? []).filter((e) => e.branch && e.author === 'dependencyBot').map((e) => e.branch));
-  const branches = botPrs.map((p) => p.head?.ref).filter((b) => routine.has(b));
-  return { n: branches.length, cap: policy.routineCap, branches };
+/** A PR's branch. Once a merged PR's branch is deleted the forge reports head.ref as refs/pull/<n>/head, and only
+ * head.label keeps the name (measured 2026-12-24, #172). */
+export const branchOf = (p) => {
+  const ref = p.head?.ref ?? '';
+  return ref.startsWith('refs/pull/') ? String(p.head?.label ?? '').replace(/^[^:]*:/, '') : ref;
+};
+
+/**
+ * The weekly batch (data-model.md Weekly batch, amended 2026-12-24, FR-058): every PR the bot opened since the window
+ * started, merged or not, except security fixes, which have their own schedule. That is what the window's PR budget
+ * spends, so a PR no policy entry names (Renovate's own update) counts too. Only the bot's own: a person's PR on a bot
+ * branch is not the bot's batch.
+ */
+export function routineCount(policy, prs, windowStart) {
+  const entries = policy.eligible ?? [];
+  const security = entries.filter((e) => e.branchPattern).map((e) => new RegExp(e.branchPattern));
+  const idOf = new Map(entries.filter((e) => e.branch).map((e) => [e.branch, e.id]));
+  const bot = policy.accounts?.dependencyBot;
+  const since = Date.parse(windowStart);
+  const opened = prs
+    .filter((p) => { const b = branchOf(p); return b.startsWith('renovate/') && !security.some((re) => re.test(b)); })
+    .filter((p) => p.user?.login === bot && Date.parse(p.created_at) >= since)
+    .map((p) => ({ number: p.number, id: idOf.get(branchOf(p)) ?? branchOf(p).replace(/^renovate\//, ''), open: p.state === 'open' }))
+    .sort((a, b) => a.number - b.number);
+  return { n: opened.length, cap: policy.routineCap, branches: opened.map((p) => `#${p.number}`), opened };
+}
+
+/** When the window this report covers started: the last window that has ended, or 7 days back without a schedule. */
+function windowStartOf(config, now) {
+  try { return deriveWindow(config, now).start; } catch { return new Date(now.getTime() - 7 * DAY_MS).toISOString(); }
 }
 
 /** Story 11, scenario 6: each base image's digest ages, and what went wrong with the record this week. */
@@ -375,6 +409,8 @@ async function readFacts(f, git, config, policy, now, pins) {
     reports,
   }, accounts).filter((x) => thisWeek(x.at));
   const { records } = readRecords(ledgerComments, { author: accounts.automerge });
+  const allBotPrs = (await f.list('/pulls?state=all')).filter((p) => branchOf(p).startsWith('renovate/'));
+  const routine = routineCount(policy, allBotPrs, windowStartOf(config, now));
   return {
     tracking,
     facts: {
@@ -388,7 +424,8 @@ async function readFacts(f, git, config, policy, now, pins) {
         pr: Number(m.pr), id: entryIdFor(policy, m.branch), ...mainRunOf(records, m.merge),
       })),
       digestRecord: await digestRecordFacts(f, pins, now),
-      routine: routineCount(policy, botPrs),
+      routine,
+      draining: routine.opened.filter((p) => p.open && !blocked.some((b) => b.number === p.number)),
       nonBotWork: botPrs.filter((p) => (p.labels ?? []).some((l) => (l?.name ?? l) === NON_BOT_WORK)).map((p) => p.number),
       dashboardFound: Boolean(dashboard), problems: dashboard ? parseRepositoryProblems(dashboard.body) : [],
       branches: classified, blocked, protectionsReadable: Boolean(globs), openBotPrs: botPrs.length,

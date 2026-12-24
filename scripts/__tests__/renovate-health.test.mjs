@@ -1,7 +1,7 @@
 // renovate-health.mjs (feature 012, US1, research R4-R6): the weekly report whose silence is the alarm.
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseRepositoryProblems, classifyBranch, buildReport, judgeFreshness, collectIgnored, main, MARKER } from '../renovate-health.mjs';
@@ -120,18 +120,20 @@ const RECORD = { image: 'node:26-bookworm', history: [], releases: [digestEntry(
 const RUNS = { runs: Array.from({ length: 28 }, (_, i) => ({ at: new Date(NOW - i * 6 * 3600e3).toISOString(), errors: [] })) };
 const PINS = [{ path: 'Dockerfile', line: 2, name: 'node', tag: '26-bookworm', image: 'node:26-bookworm', digest: `sha256:${'a'.repeat(64)}`, stamp: '20261113083000' }];
 
-function world({ tracking = TRACKING, failOn = null, tasks = [], issues, ledger = [], prComments = [], reports = [comment(9)], advisory = 'success', record = RECORD, runs = RUNS } = {}) {
+function world({ tracking = TRACKING, failOn = null, tasks = [], issues, ledger = [], prComments = [], reports = [comment(9)], advisory = 'success', record = RECORD, runs = RUNS, openPrs, allPrs = [] } = {}) {
   const posts = [];
   const list = (rows) => ({ body: rows, total: rows.length });
   const routes = {
     'GET /issues?state=all': list(issues ?? (tracking ? [DASHBOARD, tracking] : [DASHBOARD])),
     'GET /issues/70/comments': { body: ledger },
     'GET /issues/5/comments': { body: prComments },
+    'GET /issues/172/comments': { body: [] },
     'GET /issues/70': { body: { number: 70, state: 'open', labels: [] } },
     'GET /commits?sha=main': { body: advisory ? [{ sha: 'c'.repeat(40) }] : [] },
     [`GET /commits/${'c'.repeat(40)}/status`]: { body: { statuses: [{ context: 'dependency-advisories', status: advisory, description: 'findings=0: no un-allowlisted advisory on main' }] } },
     'GET /branches': list([{ name: 'renovate/a', commit: { id: 'a'.repeat(40) } }, { name: 'feature-x', commit: { id: 'b'.repeat(40) } }]),
-    'GET /pulls?state=open': list([{ number: 5, title: 'bump a', head: { ref: 'renovate/a', sha: 'a'.repeat(40) } }]),
+    'GET /pulls?state=open': list(openPrs ?? [{ number: 5, title: 'bump a', head: { ref: 'renovate/a', sha: 'a'.repeat(40) } }]),
+    'GET /pulls?state=all': list(allPrs),
     'GET /branch_protections': { body: [{ rule_name: 'main', branch_name: 'main', enable_status_check: true, status_check_contexts: ['guardrails / guardrails (pull_request)'] }] },
     [`GET /commits/${'a'.repeat(40)}/status`]: { body: { statuses: [{ context: 'guardrails / guardrails (pull_request)', status: 'success', created_at: NOW.toISOString() }] } },
     'GET /labels': list([{ id: 3, name: 'status/bot-managed' }]),
@@ -401,4 +403,66 @@ test('health main: with no digest pin there is nothing to say about the record',
   const w = world({ failOn: '/raw/' });
   assert.equal(await main([], { ...deps(w), pins: [] }), 0);
   assert.doesNotMatch(w.posts.at(-1).body.body, /digest record/);
+});
+
+// ── feature 026 amendment 2026-12-24 (FR-058, FR-059, items #175 and #176): the window's own PRs ───────────────────
+
+describe('the window\'s routine PRs (FR-058, FR-059)', () => {
+  // NOW is Wednesday 2026-11-25 08:30Z; the window is that day's 05:00–06:00.
+  const CFG = { prConcurrentLimit: 6, timezone: 'UTC', schedule: ['* 5 * * 3'], lockFileMaintenance: { schedule: ['* 5 * * 3'] } };
+  const IDS = ['pin-group', 'node-toolchain', 'nx', 'uv', 'patch-and-minor', 'lock-file-maintenance'];
+  const RPOLICY = { ...POLICY, routineCap: 5, eligible: [{ id: 'security', branchPattern: '^renovate/.+-vulnerability$', author: 'dependencyBot' },
+    ...IDS.map((id) => ({ id, branch: `renovate/${id}`, author: 'dependencyBot' }))] };
+  const pr = (number, id, { at = '2026-11-25T05:02:00Z', author = 'bot', state = 'closed', merged = true } = {}) => ({
+    number, title: id, state, merged, created_at: at, user: { login: author }, head: { ref: `renovate/${id}`, sha: 'a'.repeat(40) },
+  });
+  const report = async (w, argv = []) => {
+    const errs = [];
+    assert.equal(await main(argv, { ...deps(w), config: CFG, policy: RPOLICY, error: (m) => errs.push(m) }), 0, errs.join("\n"));
+    return w.posts.find((p) => p.path === '/issues/66/comments').body.body;
+  };
+
+  test('FR-058: the count includes the window\'s PRs that have already merged, and over the cap is a finding', async () => {
+    const all = IDS.map((id, i) => pr(167 + i, id));
+    const body = await report(world({ openPrs: [], allPrs: all }));
+    assert.match(body, /^- routine 6\/5 · exceeded: 1 more than the cap; opened: #167, #168, #169, #170, #171, #172$/m, body);
+    assert.match(body, /<!-- renovate-health: waiting=\d+ routine=6 -->/);
+  });
+
+  test('FR-058: every PR the bot opened in the window counts, its own update too, but not a security fix', async () => {
+    // 2026-12-23: Renovate's self-update #171 took one of the window's slots, so the window opened 6 against the cap of 5.
+    const all = [pr(170, 'uv'), pr(171, 'renovate-44.x', { state: 'open', merged: false }), pr(173, 'undici-vulnerability')];
+    const body = await report(world({ openPrs: [], allPrs: all }));
+    assert.match(body, /routine 2\/5/, body);
+  });
+
+  test('FR-058: a merged PR whose branch was deleted still counts: the forge keeps its branch only in head.label', async () => {
+    // Measured 2026-12-24 on #172: head.ref "refs/pull/172/head", head.label "renovate/lock-file-maintenance".
+    const gone = { ...pr(172, 'lock-file-maintenance'), head: { ref: 'refs/pull/172/head', label: 'renovate/lock-file-maintenance', sha: 'a'.repeat(40) } };
+    const body = await report(world({ openPrs: [], allPrs: [pr(170, 'uv'), gone] }));
+    assert.match(body, /routine 2\/5/, body);
+  });
+
+  test('FR-058: a person\'s PR on a routine branch, and a PR from before the window, are not counted', async () => {
+    const all = [pr(170, 'uv'), pr(178, 'nx', { author: 'jumbleknot' }), pr(160, 'pin-group', { at: '2026-11-18T05:02:00Z' })];
+    const body = await report(world({ openPrs: [], allPrs: all }));
+    assert.match(body, /routine 1\/5/, body);
+  });
+
+  test('FR-059: an open, unblocked PR the window opened is named as still draining', async () => {
+    const open = pr(172, 'lock-file-maintenance', { state: 'open', merged: false });
+    const body = await report(world({ openPrs: [open], allPrs: [pr(170, 'uv'), open] }));
+    assert.match(body, /still draining: #172 lock-file-maintenance/, body);
+  });
+
+  test('FR-059: the lock file is not starved while its PR is still draining', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'health-'));
+    const verdict = join(dir, 'lock.json');
+    writeFileSync(verdict, JSON.stringify({ ok: false, state: 'starved', line: 'lock file starved: pr-limit-reached' }));
+    const open = pr(172, 'lock-file-maintenance', { state: 'open', merged: false });
+    const body = await report(world({ openPrs: [open], allPrs: [open] }), ['--lockfile-verdict', verdict]);
+    assert.doesNotMatch(body, /lock file starved/, body);
+    assert.match(body, /lock file draining \(#172\)/, body);
+    rmSync(dir, { recursive: true, force: true });
+  });
 });

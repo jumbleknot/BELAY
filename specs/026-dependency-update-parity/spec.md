@@ -613,6 +613,20 @@ confirm it proposes that one.
 - **FR-055**: FR-049, FR-050 and FR-052 MUST be proven by an automated test. Before delivery, a dry run of the bot
   against a recorded history MUST show scenarios 1 to 4.
 
+**Fixes from the 2026-12-23 window (amendment 2026-12-24, items #173 to #176)**
+
+- **FR-056**: A routine window MUST create at most `routineCap` routine pull requests in total, however many bot runs
+  fall inside it, including the runs the controller starts. The configuration gate MUST refuse a configuration whose
+  hourly budget, over all the clock hours the window spans, allows more (item #174).
+- **FR-057**: The bot MUST NOT propose a version of a checksum-paired tool before that version's checksum is
+  published. The configuration gate MUST refuse a checksum-paired tool whose versions come from a source that lists
+  unreleased versions, such as git tags (item #173).
+- **FR-058**: The weekly report's routine count MUST be every pull request the bot opened in the window, merged or not,
+  except security fixes, because each one spends the window's budget, including an update no policy entry names. It
+  MUST count only pull requests whose author is the bot. A count over the cap MUST be a finding (item #175).
+- **FR-059**: When the report runs while pull requests the window opened are still open and not blocked, it MUST say
+  the window is still draining and name them, instead of presenting that state as final (item #176).
+
 ### Key Entities
 
 - **Auto-merge policy**: the written, reviewed statement of which update pull requests may merge without a person.
@@ -678,6 +692,9 @@ confirm it proposes that one.
 - **SC-019**: With upstream rebuilding a tag every 2 days, a digest that has passed the 3-day cooling-off and is
   newer than the pin is proposed in the next window. *Amendment, 2026-12-20.*
 - **SC-020**: No digest younger than the cooling-off, or older than the pin, is ever proposed.
+- **SC-021**: A window creates at most 5 routine pull requests, counted by the report's routine line, which counts
+  the window's pull requests whether or not they have merged.
+- **SC-022**: No checksum-paired tool's update fails its checksum refresh because its version was not yet published.
 - **Done when**: SC-001 to SC-018 hold (SC-019 and SC-020 for the 2026-12-20 amendment), and the first routine window after delivery is cleared the same day with
   zero hand merges, zero dashboard ticks and zero hand-started bot runs.
 

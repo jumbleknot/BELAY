@@ -177,6 +177,11 @@ The routine PRs one window creates:
 
 Security fixes and majors are excluded. The batch's cap is `routineCap`, and its order is `order[]`. The weekly report
 counts it against the cap.
+*Amended 2026-12-24 (FR-058)*: the count covers every PR opened since the window started, merged or not, whose author is
+`accounts.dependencyBot`, except security fixes (a `branchPattern` entry). Each one spends the window's budget, so an
+update no entry names counts too, such as Renovate's own (#171 on 2026-12-23). A merged PR's branch is read from
+`head.label` once the forge has replaced `head.ref` with `refs/pull/<n>/head`. A PR the window opened is **draining** while it is open with no
+failing required check (FR-059).
 
 ## Override cap exemption
 

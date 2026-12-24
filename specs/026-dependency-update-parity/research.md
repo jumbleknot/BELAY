@@ -397,6 +397,45 @@ Baseline: MCM `main` after features 117 (dependency update reliability) and 118 
 (spec, Assumptions). This plan changes nothing under `specs/015-*`. Revising #86 afterwards is a follow-up for the
 Product Owner, recorded in the tasks' close-out.
 
+## R20. Fixes from the 2026-12-23 window (amendment, 2026-12-24)
+
+**What the window showed.** It drained by itself apart from two failures:
+- **Six routine PRs**, against a cap of 5. #167 to #171 opened at 05:02–05:07, then #172 at 06:08.
+- **A blocked pin group** (#167), which also held back the Story 11 re-pin.
+
+**Decisions:**
+- **The window is one clock hour, `* 5 * * 3` (item #174).** Spec 011 R3 assumed one bot run per window, so
+  `prHourlyLimit` was the weekly throughput. Since R11, the controller also starts runs inside the window, and a
+  two-hour window gets two hourly budgets. One hour makes `prHourlyLimit` = `routineCap` the real cap.
+  - *Cost*: spec 011 chose two hours so that a run queued late still lands inside the window. A run that starts after
+    06:00 now creates nothing, and the health check's `no-window-run` finding reports it. In a crowded week the
+    lock-file refresh waits a week; R8 already accepts that as `starved`.
+  - *Rejected*: `prHourlyLimit` 2 over two hours. That gives 4 a week, one below the cap the spec names.
+  - **Rule C4** now also requires every routine schedule to span exactly one clock hour: the top level and
+    `lockFileMaintenance`.
+- **rustup's versions come from rustup's release channel (item #173).** rustup publishes no GitHub releases, only
+  tags, and a tag exists before the release; 1.29.4 was tagged on 2026-12-15 with no checksum. rustup's own
+  self-update reads `https://static.rust-lang.org/rustup/release-stable.toml` (`schema-version`, `version`; read in
+  rustup 1.29.3's `src/cli/self_update.rs`). That file names only a version that can be installed.
+  - A custom datasource, `rustup-dist`, reads it (`format: toml`). A transform turns it into one release:
+    `{"releases": [{"version": version}]}`. The transform was checked with Renovate 44's own TOML parser and JSONata.
+  - `customDatasources` is `mergeable`, so this entry and `renovate.yml`'s `digest-record` entry merge.
+- **cargo-audit's versions come from its GitHub releases**: `rustsec/rustsec`, tag `cargo-audit/v<version>`. crates.io
+  can publish a version before the release that carries its binary and digest. Every cargo-audit release checked has
+  assets (0.22.0 to 0.23.0).
+- **Rule C8** now names, for each checksum-paired tool, a datasource that lists only published releases:
+  `github-releases` or `custom.rustup-dist`. `github-tags` and `crate` are refused. Trivy and pwsh already use
+  `github-releases`.
+- **The weekly report's routine count** (item #175) counts every PR the bot opened since the window started, merged or
+  not, except security fixes, and only those whose author is `accounts.dependencyBot`. Renovate's own update, which no
+  policy entry names, spends a slot too. A merged PR's branch is read from `head.label`, because the forge reports
+  `head.ref` as `refs/pull/<n>/head` once the branch is deleted. Run against the live forge as a dry run, the fixed
+  count reads the 2026-12-23 window as `routine 6/5 · exceeded`, where the report had posted `routine 2/5`. A person's PR on a bot branch is not counted:
+  the T093 forged PR #178 was counted as `routine 1/5` before this fix. An overrun is a finding.
+- **The report says when the window is still draining** (item #176). Draining means a PR the window opened is still
+  open with no failing required check. The report lists each such PR on a `still draining` line, and does not call
+  the lock file `starved` while its PR is open. The 2026-12-23 report posted 10 s before #172, the last merge, landed.
+
 ## R19. Proposing the newest base-image digest that has passed the cooling-off (amendment, 2026-12-20)
 
 **Problem (Story 11).** Renovate's docker datasource knows only a tag's *current* digest. It ages a digest update

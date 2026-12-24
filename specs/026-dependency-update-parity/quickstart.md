@@ -53,7 +53,7 @@ nothing to the forge.
 | --- | --- | --- |
 | 2 | Add `automerge/paused` to the ledger issue, then let an eligible PR go green | It stays open, and one `skipped state=paused` record appears. Remove the label: the PR merges at the next pass. |
 | 3 | As the owner, open a PR copying a bot PR's footer, branch name and table; get it green | Not merged. The dry-run log says `author`. |
-| 3 | Set `accounts.automerge` equal to `accounts.dependencyBot` in a branch | `scripts:lint` fails on FR-013. |
+| 3 | Set `accounts.automerge` equal to `accounts.dependencyBot` in a branch | `scripts:test` fails on FR-013 (`US3-AC5: the account inequalities hold`). `scripts:lint` reads the policy but does not check the accounts. |
 | 7 | Push a commit from a person to an eligible bot PR | The label is added within one pass. A behind PR gets no rebase tick and is reported. When green, it merges. |
 | 8 | Post a valid-looking ledger trailer from another account | No decision changes, and the next weekly report lists it under "Ignored". |
 | 9 | `node scripts/dependency-batch.mjs merge-when-green <closed pr>` | Exit 1, `outcome=nothing-merged`. |

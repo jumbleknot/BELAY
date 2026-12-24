@@ -48,6 +48,8 @@ const USAGE = 'Usage: check-renovate-config.mjs [--root <dir>] | --selftest | --
 export const DISCHARGE_COMMAND = 'node scripts/discharge-allowlist.mjs';
 const ALLOWLIST_FILE = 'security/images/allowlist.yaml';
 
+/** Datasources that list a version only once its release is published (C8, FR-057). */
+export const PUBLISHED_ONLY_DATASOURCES = Object.freeze(['github-releases', 'custom.rustup-dist']);
 export const RULE_IDS = ['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8', 'C9', 'C10', 'C11', 'C12', 'C13'];
 
 // ── the pin inventory (research R8, data-model.md "Managed pin") ─────────────────────────────────
@@ -245,6 +247,17 @@ function cronField(field, lo, hi) {
     for (let v = a; v <= b; v += step) set.add(v);
   }
   return set;
+}
+
+/** The most distinct clock hours a cron fires in on any one day (FR-056). */
+export function clockHoursPerDay(expr) {
+  const perDay = new Map();
+  for (const m of cronMinutes(expr)) {
+    const day = Math.floor(m / 1440);
+    if (!perDay.has(day)) perDay.set(day, new Set());
+    perDay.get(day).add(Math.floor((m % 1440) / 60));
+  }
+  return Math.max(0, ...[...perDay.values()].map((h) => h.size));
 }
 
 /** The minutes of the week (0 = Sunday 00:00, UTC) a five-field cron fires on. */
@@ -489,6 +502,15 @@ const RULES = {
     if (config.prHourlyLimit !== policy.routineCap) v.push({ file: f, detail: `prHourlyLimit (${config.prHourlyLimit}) must equal the policy's routineCap (${policy.routineCap}): the window creates at most as many routine PRs as the policy counts` });
     if (!(config.prConcurrentLimit > config.prHourlyLimit)) v.push({ file: f, detail: `prConcurrentLimit (${config.prConcurrentLimit}) must exceed prHourlyLimit (${config.prHourlyLimit}), or open PRs starve the window` });
     if (config.lockFileMaintenance?.prPriority !== undefined) v.push({ file: f, detail: 'lockFileMaintenance.prPriority is ignored there: set it in a packageRules entry matching lockFileMaintenance' });
+    // Feature 026 amendment 2026-12-24 (FR-056): the controller starts bot runs inside the window, so each clock hour the
+    // window spans is another prHourlyLimit. One hour keeps prHourlyLimit = routineCap the window's real cap.
+    for (const [where, sched] of [['schedule', config.schedule], ['lockFileMaintenance.schedule', config.lockFileMaintenance?.schedule]]) {
+      for (const expr of sched ?? []) {
+        let hours;
+        try { hours = clockHoursPerDay(expr); } catch { continue; } // C2 reports an unreadable cron
+        if (hours > 1) v.push({ file: f, detail: `${where}: schedule "${expr}" spans ${hours} clock hours in a day, so the window allows ${hours} × prHourlyLimit routine PRs, more than the policy's routineCap (${policy.routineCap}): make it one clock hour` });
+      }
+    }
     rules(config).forEach((r, i) => {
       if (r.groupName !== undefined && r.prPriority === undefined) v.push({ file: f, detail: `packageRules[${i}] (${r.groupName}) sets groupName without prPriority, so it inherits an earlier rule's` });
     });
@@ -612,6 +634,14 @@ const RULES = {
       const rule = rules(config).find((r) => JSON.stringify(r.postUpgradeTasks?.commands) === JSON.stringify([cmd]) && (r.postUpgradeTasks?.fileFilters ?? []).includes(pair.file));
       if (!rule) { v.push({ file: 'renovate.json', detail: `the ${pair.pin} pair has no post-upgrade task "${cmd}" with fileFilters ["${pair.file}"]` }); continue; }
       if (!allowed.some((re) => re.test(cmd))) v.push({ file: '.forgejo/workflows/renovate.yml', detail: `"${cmd}" (the ${pair.pin} pair) is not allowed by RENOVATE_ALLOWED_COMMANDS` });
+    }
+    // Feature 026 amendment 2026-12-24 (FR-057): a checksum can only be refreshed for a released version, so each pair's
+    // versions come from a source that lists only releases. A git tag or a crates.io version can exist before the
+    // release that carries the checksum (rustup 1.29.4, PR #167).
+    for (const pair of CHECKSUM_PAIRS) {
+      for (const m of (config.customManagers ?? []).filter((x) => x.depNameTemplate === pair.depName)) {
+        if (!PUBLISHED_ONLY_DATASOURCES.includes(m.datasourceTemplate)) v.push({ file: 'renovate.json', detail: `the ${pair.pin} pair reads its versions from ${m.datasourceTemplate}, which lists versions before their release publishes a checksum: use ${PUBLISHED_ONLY_DATASOURCES.join(' or ')}` });
+      }
     }
     const sums = detectPins(root).filter((p) => p.checksumOf);
     for (const p of sums) {
@@ -861,7 +891,7 @@ export function loadTree(root = REPO_ROOT) {
 // Every rule must pass a compliant fixture and fail a broken one, before CI trusts its silence.
 
 function selftestFixture() {
-  const window = '* 5-6 * * 3';
+  const window = '* 5 * * 3'; // one clock hour (FR-056)
   const root = mkdtempSync(join(tmpdir(), 'renovate-selftest-'));
   const put = (p, t) => { mkdirSync(dirname(join(root, p)), { recursive: true }); writeFileSync(join(root, p), t); };
   put('pnpm-lock.yaml', '');
@@ -947,6 +977,7 @@ const BREAKS = {
     labelled('order', (c) => { c.config.packageRules[ruleOf(c, (r) => r.groupName === 'patch and minor')].prPriority = 9; }),
     labelled('lock-lowest', (c) => { c.config.packageRules[ruleOf(c, (r) => (r.matchUpdateTypes ?? []).includes('lockFileMaintenance'))].prPriority = 0; }),
     labelled('group-before-hold', (c) => { const [hold] = c.config.packageRules.splice(ruleOf(c, (r) => r.allowedVersions), 1); c.config.packageRules.splice(2, 0, hold); }),
+    labelled('one-hour-window', (c) => { c.config.schedule = ['* 5-6 * * 3']; }),
   ],
   C5: (c) => { c.workflow.jobs.r.steps[0].run = 'echo'; },
   C6: (c) => { c.config.customManagers = []; },
@@ -958,6 +989,7 @@ const BREAKS = {
     (c) => { c.config.packageRules = c.config.packageRules.filter((r) => !r.postUpgradeTasks); },
     labelled('guarded-not-refreshed', (c) => { writeFileSync(join(c.root, 'scripts/install-extra.mjs'), `export const EXTRA_SHA256 = '${'b'.repeat(64)}';\n`); }),
     labelled('refreshed-not-guarded', (c) => { rmSync(join(c.root, CHECKSUM_PAIRS[0].file)); }),
+    labelled('unreleased-source', (c) => { c.config.customManagers.push({ customType: 'regex', managerFilePatterns: ['/^x$/'], matchStrings: ["V = '(?<currentValue>[\\d.]+)'"], depNameTemplate: CHECKSUM_PAIRS[0].depName, datasourceTemplate: 'github-tags' }); }),
   ],
   C9: (c) => { c.config.dependencyDashboard.labels = ['renovate']; },
   C10: [
