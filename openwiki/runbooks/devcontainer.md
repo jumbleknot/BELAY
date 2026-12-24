@@ -4,8 +4,8 @@ title: The dev container — Docker Sandbox, credentials, egress and the worktre
 description: BELAY's dev container in the dedicated belay Docker Sandbox microVM — the one-step launcher, what survives a recreate versus sbx rm, how forge tokens reach the container without entering an image, bring-up from nothing (including the kit's missing Node), recreate and re-pin from the CI-published digest and recording the pin so retention keeps it, the default-deny egress allowlist and its approval-queue rule, the sbx upgrade ritual, the worktree rule, and the measured traps.
 tags: [devcontainer, sandbox, egress, credentials, worktree, runbook]
 resource: docs/runbooks/devcontainer.md
-resource-sha256: fba5f7014ee0ecb6a3f2cd4d74afcab56e017b8a3eb660fd4095c709a3849bfb
-timestamp: 2026-12-24T03:02:18.619Z
+resource-sha256: 30d2edd5375ce0c1064eaba8a9e76877d812d94a265fc3d57697b4a5aeb5815f
+timestamp: 2026-12-24T13:30:23.305Z
 ---
 
 # The dev container — Docker Sandbox, credentials, egress and the worktree rule
@@ -49,7 +49,8 @@ from a stopped sandbox into VS Code in the container, measured at 9 s. Full proc
 - **`sbx start` does not exist.** Restart with `sbx run --name belay -d`, and trust SSH answering
   over its exit code.
 - **A runaway native compile hangs the container without stopping it.** Kill only the build's process group from the
-  VM; a restart would end every other session. The known trigger is installing Renovate without `--ignore-scripts`.
+  VM; a restart would end every other session. Then delete the half-finished `~/.npm/_npx/<hash>` it leaves, or the next
+  `npx` run fails. The known trigger is installing Renovate without `--ignore-scripts`.
 - **Windows PowerShell 5.1 reads `sbx ls --format json` as one object.** Unroll it before filtering,
   or a stopped sandbox reads as running whenever another one is up.
 - **Commit from a worktree, never from `/workspaces/belay`**, when other sessions share the

@@ -387,6 +387,13 @@ security change:
   ps -eo pgid,args | grep '^ *<pgid> '           # check that it holds only the build
   pkill -KILL -g <pgid>
   ```
+  Then, in the container as `coder`, delete the half-finished install the kill leaves behind. `npx` reuses it, so the next
+  run of the same package fails with exit 254 and `ENOENT … package.json` (measured 2026-12-24). With no other `npx`
+  install running, list the folders that have no `package.json`, and delete only the one the error names:
+  ```bash
+  for d in ~/.npm/_npx/*/; do [ -f "$d/package.json" ] || echo "$d"; done
+  rm -rf ~/.npm/_npx/<hash>
+  ```
   The known trigger is installing Renovate without `--ignore-scripts`
   ([renovate.md](renovate.md#running-it-by-hand)).
 - **Token usage capture is not wired** in this container (backlog item #33).
