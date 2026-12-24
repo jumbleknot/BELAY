@@ -378,4 +378,15 @@ security change:
   `docker run --rm busybox sh -c "sleep 3; echo ok"`, which must print `ok`.
 - **The memory cap** is 5 GiB in an 8 GiB VM (`--memory=5g`). An out-of-memory kill lands in the
   container rather than on the VM's engine.
+- **A runaway native compile hangs the container, and it needs no restart.** At the memory cap the kernel can kill the
+  `npm` parent and leave its compilers running. Measured 2026-12-23 (item #179): 20 `cc1plus` processes, a load of 90,
+  and SSH and `docker exec` timing out for about an hour. A restart would also end every other session. From the VM
+  (`sbx exec -i belay sh -s`, which is slow to answer but does), find the process group and kill only that:
+  ```bash
+  ps -eo pgid,etime,args | grep '[n]ode-gyp'     # the first column is the group
+  ps -eo pgid,args | grep '^ *<pgid> '           # check that it holds only the build
+  pkill -KILL -g <pgid>
+  ```
+  The known trigger is installing Renovate without `--ignore-scripts`
+  ([renovate.md](renovate.md#running-it-by-hand)).
 - **Token usage capture is not wired** in this container (backlog item #33).

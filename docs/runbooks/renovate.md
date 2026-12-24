@@ -327,9 +327,20 @@ of these is true:
 - the repository never finished `done`, `no-work` or `not-scheduled`;
 - there is no log at all.
 
-**Validating locally**: `npx --package renovate@<version> -- renovate-config-validator --strict --no-global renovate.json`
-installs Renovate's full dependency tree. In an 8 GB dev container that was killed with exit 137 (2026-11-24). The
-`sast` job runs it on the runner on every PR, so let CI validate.
+**Validating locally**: always pass `--ignore-scripts`.
+
+```bash
+npx --yes --ignore-scripts --package renovate@<version> -- renovate-config-validator --strict --no-global renovate.json
+```
+
+Without it, the install compiles Renovate's `re2` dependency from source and can hang the dev container (item #179,
+2026-12-23). re2's prebuilt binary needs glibc 2.38 and the image's Debian 12 has 2.36, so it downloads, fails to load,
+and falls back to `node-gyp -j max`: one compiler per CPU, 20 of them, against a 5 GiB cap. To recover from one, see
+[devcontainer.md](devcontainer.md#traps-1).
+
+With the flag, the run was measured at 81 s and a 1.3 GB peak (`renovate@44.264.1`). It prints a stack trace about the
+missing re2 binary and then validates. Whether it accepts a regex that re2 would reject is not tested, so the `sast` job,
+which validates on the runner on every PR, stays the authority.
 
 ## The health loop
 

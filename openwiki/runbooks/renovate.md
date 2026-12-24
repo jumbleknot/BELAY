@@ -4,8 +4,8 @@ title: The dependency bot (Renovate) — what it proposes, when, and how it fail
 description: BELAY's self-hosted Renovate on the belay runner, as the restricted belay-renovate account — it proposes and merges nothing; the dependency auto-merge controller merges one green PR at a time under a written policy, as belay-automerge, recording each merge and stopping when main fails (ADR-0009); a security channel four times a day and a Wednesday window of at most 5 PRs in UTC; every pin managed or excluded, held to rules C1–C12 by check-renovate-config.mjs; version-and-sha256 pairs moved together and verified on every PR; the dashboard kept out of backlog ready; and a run judged from its own log, never its exit code.
 tags: [renovate, dependencies, supply-chain, ci, runbook]
 resource: docs/runbooks/renovate.md
-resource-sha256: 19a53f973549e579b2bf3ab9d8051e4b39f6ea7e74667209bc6df329f3dade26
-timestamp: 2026-12-23T12:20:31.287Z
+resource-sha256: 5eb4ceae9ce738b2af745ad9b5ac735e8fee6ebef022fbc58a2902e7ba2d4bee
+timestamp: 2026-12-24T03:02:18.516Z
 ---
 
 # The dependency bot (Renovate)
@@ -81,5 +81,6 @@ its head, in the policy's order with the lock-file refresh last. Majors and Spec
   counts as genuine.
 - **A failed post-upgrade task still opens the PR**; the required check stops it merging
   ([register](../invariants/unenforced-rules.md)).
-- **Validating locally installs Renovate's whole dependency tree**, which was killed for memory (exit 137) in
-  the dev container. Let the `sast` job validate.
+- **Validating locally needs `--ignore-scripts`.** Without it the install compiles `re2` with one job per CPU, because
+  its prebuilt needs a newer glibc than the image has, and that hung the dev container for an hour (item #179). The
+  `sast` job stays the authority.
