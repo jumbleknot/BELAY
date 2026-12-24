@@ -19,7 +19,7 @@ were measured in MovieCollectionManager, which runs the same bot.
 | When (UTC) | Run | What it may open |
 | --- | --- | --- |
 | 01:17, 07:17, 13:17, 19:17 every day | the **security channel** | PRs for a dependency with a published advisory and a fixed version (OSV). Labelled `security`. Routine updates defer: these times are outside the window. |
-| Wednesday 05:00 | the **routine window** (`* 5-6 * * 3`) | at most **5** new PRs (`prHourlyLimit` = the policy's `routineCap`), in the policy's `order`: the pin group, the lockstep groups, patch and minor, and the lock-file refresh **last**. At most 6 open at once (`prConcurrentLimit`). |
+| Wednesday 05:00 | the **routine window** (`* 5 * * 3`, one clock hour) | at most **5** new PRs (`prHourlyLimit` = the policy's `routineCap`; one hour, because each further hour would be another 5: the controller starts runs inside the window), in the policy's `order`: the pin group, the lockstep groups, patch and minor, and the lock-file refresh **last**. At most 6 open at once (`prConcurrentLimit`). |
 
 - **Everything is in UTC**, including `renovate.json`'s `timezone`, so daylight saving cannot move the window off its
   cron. MCM lost four weekly windows that way.
@@ -43,9 +43,12 @@ were measured in MovieCollectionManager, which runs the same bot.
 (`specs/011-renovate-dependency-bot/contracts/renovate-config.md`). An edit that breaks the window, the limits, the
 order, a group, a hold, a checksum pair or the policy's groups fails CI before it merges:
 - **C1**: no `automerge` anywhere; the controller is the only automatic merger.
-- **C4**: `prHourlyLimit` equals `routineCap`, `prPriority` follows the policy's `order`, and the lock file is lowest.
+- **C4**: `prHourlyLimit` equals `routineCap`, every routine schedule spans one clock hour, `prPriority` follows the
+  policy's `order`, and the lock file is lowest.
 - **C7**: every `neverPackages` package waits for dashboard approval.
-- **C8**: each version-and-checksum pair moves together, and the guarded and refreshed tool sets are identical.
+- **C8**: each version-and-checksum pair moves together, the guarded and refreshed tool sets are identical, and each
+  pair's versions come from a source that lists only releases (`github-releases` or `custom.rustup-dist`), never
+  git tags or crates.io, which can list a version before its checksum is published.
 - **C10**: lockstep members and digest pins resolve to their own groups.
 - **C12**: the renovate groups and the policy's eligible entries agree.
 - **C13**: every base image pinned by digest is served from the digest record, or excluded.
@@ -226,6 +229,12 @@ version. Its post-upgrade task, `node scripts/refresh-pin-checksum.mjs <pin>`, t
 
 The `sast` job then runs `refresh-pin-checksum.mjs --verify-changed` on every PR. A pair that disagrees cannot merge.
 
+**Where each pair's versions come from** (rule C8): only from a source that lists a version once its release is
+published. Trivy and pwsh use their GitHub releases. cargo-audit uses its GitHub releases on `rustsec/rustsec`
+(`cargo-audit/v<version>`), not crates.io. rustup publishes only git tags, so it uses `custom.rustup-dist`, which reads
+`https://static.rust-lang.org/rustup/release-stable.toml`, the file rustup's own self-update reads. A git tag can exist
+days before its release: rustup 1.29.4 was tagged with no checksum and blocked the pin group (PR #167, item #173).
+
 **The limitation** (research R7): when the post-upgrade task fails, Renovate still opens the PR, carrying an artifact
 error. The PR cannot merge, because the required check fails. Do not close it by hand: the next run retries.
 
@@ -298,8 +307,6 @@ Today's holds:
 - **`engines.node`**: the toolchain floor, raised by hand. Decided in item #47.
 - **`belay-devcontainer`**: the image BELAY builds itself. Decided in item #47.
 - **`node` digest updates**: the digest record proposes them instead (Story 11, item #147).
-- **rustup below 1.29.4**: 1.29.4 is a git tag with no published checksum, and it blocked the pin group (PR #167).
-  Tracked as item #173.
 
 ## Running it by hand
 
@@ -387,7 +394,8 @@ lines and the trailer follow.
 | `advisory check before the window: failed (n findings)` or `not available` | the repo-wide audit before the bot ran found advisories, or did not run; absent is never a pass | read the `advisory-check` job of the last `renovate` run; `security-heal` files one item per unfixable advisory |
 | `merging paused/stopped/off for <duration> (<reason>)` | the auto-merge controller is not merging | paused: a person removes `automerge/paused`. stopped: fix `main`; a passing run clears it. off: the ledger issue is closed |
 | `merged #n <entry> → main run failed` | an automatic merge broke `main` | the controller has already stopped; fix `main` |
-| `routine N/5 · exceeded: …` | more routine PRs are open than the cap | an older window's PR is still open; merge or close it the normal way |
+| `routine N/5 · exceeded: …; opened: #…` | the window opened more PRs than the cap. It counts every PR the bot opened since the window started, merged or not, except security fixes | read C4: the window must be one clock hour; check for a run that the schedule did not expect |
+| `still draining: #n <entry>, …` | the report ran while PRs the window opened were still open and not blocked, so it describes an unfinished window | nothing; the controller is still merging. A lock file shown as `draining (#n)` is not starved |
 | `digest record: …` | a recorder run failed, none ran for over 26 hours, or the record cannot be read | see "The base-image digest record" |
 | `dashboard problem: WARN…/ERROR…` | the bot logged a repository problem, such as a refused lookup or a manager that died | read the dashboard's "Repository problems", and fix the cause (a missing toolchain, a token scope, a registry) |
 | `empty: renovate/x (PR #n adds nothing to main)` | a merged bot branch was reused, and the PR is empty | merge-close it the normal way, and check the head branch is deleted (the reaper does this daily) |

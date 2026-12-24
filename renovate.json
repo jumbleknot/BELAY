@@ -7,7 +7,7 @@
   ],
   "extends": ["config:recommended", "docker:pinDigests", ":semanticCommits"],
   "timezone": "UTC",
-  "schedule": ["* 5-6 * * 3"],
+  "schedule": ["* 5 * * 3"],
   "prHourlyLimit": 5,
   "prConcurrentLimit": 6,
   "labels": ["dependencies"],
@@ -26,7 +26,7 @@
   "lockFileMaintenance": {
     "description": "Its preset schedule ('before 4am on monday') would replace the window, so it is set here explicitly (research R2).",
     "enabled": true,
-    "schedule": ["* 5-6 * * 3"]
+    "schedule": ["* 5 * * 3"]
   },
   "logLevelRemap": [
     {
@@ -34,6 +34,14 @@
       "newLogLevel": "info"
     }
   ],
+  "customDatasources": {
+    "rustup-dist": {
+      "description": "rustup's release channel, the file rustup's own self-update reads: it names only a released version (feature 026 R20, item #173). Merged with renovate.yml's digest-record datasource, because customDatasources is mergeable.",
+      "defaultRegistryUrlTemplate": "https://static.rust-lang.org/rustup/release-stable.toml",
+      "format": "toml",
+      "transformTemplates": ["{\"releases\": [{\"version\": version}]}"]
+    }
+  },
   "customManagers": [
     {
       "description": "Trivy (scripts/install-trivy.mjs). The version and the asset name move together; the sha256 is moved by the post-upgrade task below.",
@@ -61,20 +69,22 @@
       "datasourceTemplate": "rust-version"
     },
     {
-      "description": "rustup-init (scripts/sast-prepare.mjs). Its sha256 is moved by the post-upgrade task below.",
+      "description": "rustup-init (scripts/sast-prepare.mjs). Its versions come from rustup's release channel (custom.rustup-dist), never git tags, which exist before the release publishes its checksum (C8, FR-057). Its sha256 is moved by the post-upgrade task below.",
       "customType": "regex",
       "managerFilePatterns": ["/^scripts\\/sast-prepare\\.mjs$/"],
       "matchStrings": ["RUSTUP_VERSION = '(?<currentValue>\\d+\\.\\d+\\.\\d+)'"],
       "depNameTemplate": "rust-lang/rustup",
-      "datasourceTemplate": "github-tags"
+      "datasourceTemplate": "custom.rustup-dist"
     },
     {
-      "description": "cargo-audit (scripts/sast-prepare.mjs). Its sha256 is moved by the post-upgrade task below.",
+      "description": "cargo-audit (scripts/sast-prepare.mjs). Its versions come from its GitHub releases, whose assets carry the digest, not crates.io, which can publish first (C8, FR-057). Its sha256 is moved by the post-upgrade task below.",
       "customType": "regex",
       "managerFilePatterns": ["/^scripts\\/sast-prepare\\.mjs$/"],
       "matchStrings": ["CARGO_AUDIT_VERSION = '(?<currentValue>\\d+\\.\\d+\\.\\d+)'"],
       "depNameTemplate": "cargo-audit",
-      "datasourceTemplate": "crate"
+      "packageNameTemplate": "rustsec/rustsec",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^cargo-audit/v(?<version>\\d+\\.\\d+\\.\\d+)$"
     },
     {
       "description": "uv: the dev-container image, the guardrails SAST job and the renovate advisory check install the same pinned release (group 'uv').",
@@ -245,11 +255,6 @@
       "matchPackageNames": ["node"],
       "matchUpdateTypes": ["digest"],
       "enabled": false
-    },
-    {
-      "description": "Why: rustup 1.29.4 is a git tag with no published rustup-init.sha256, so its checksum cannot move and it failed the pin group's required sast check (PR #167), holding back every other pin. Tracked in item #173. Re-check: when static.rust-lang.org publishes 1.29.4's checksum, or when item #173 makes the datasource see only published releases.",
-      "matchDepNames": ["rust-lang/rustup"],
-      "allowedVersions": "<1.29.4"
     },
     {
       "description": "The Trivy pair moves together: refresh its sha256 from the release, agreed by the published checksums file (research R7).",

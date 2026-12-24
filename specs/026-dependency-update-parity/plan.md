@@ -78,6 +78,7 @@ and supersedes the merge mechanism and the patch-only boundary of ADR-0007.
 | R15 | `dependency-batch.mjs` provides `select-waiting`, `merge-when-green` and `wait-for-main`. Exit codes are 0, 1, 2 and 3, with 3 meaning still waiting, as in BELAY's `ci-status`. |
 | R16 | The weekly report adds the shared failure, the waiting trend, the advisory result, merges with outcomes, the state, the cap, and the ignored and non-bot sections. Freshness trusts `ciDigest` only. |
 | R17 | The retention floor rises from 275 to 325. The runner cost is about 12 minutes a day. |
+| R20 | *Amendment 2026-12-24*: from the 2026-12-23 window. The window is one clock hour, so the hourly limit is the weekly cap (C4). rustup's versions come from its release channel through a `rustup-dist` custom datasource, and cargo-audit's from its GitHub releases. C8 refuses a checksum-paired tool whose source lists unreleased versions. The report counts the routine PRs the window opened, by the bot only, and says when the window is still draining. |
 | R19 | *Amendment 2026-12-20, spiked 2026-12-21*: `scripts/digest-recorder.mjs`, ported from MCM's feature 121, records each tag-and-digest pin's digests on the bot-only branch `renovate-digest-record`. A custom datasource, set in `renovate.yml`, serves it at the commit the recorder verified, so `minimumReleaseAge` picks the newest digest that has passed 3 days. A stamp above `FROM` orders digests. Rule C13 covers it. No ADR: no new credential, account or folder. |
 
 ## Constitution Check
@@ -115,7 +116,7 @@ flagged for the maintainer at tasks review.
 specs/026-dependency-update-parity/
 ├── spec.md
 ├── plan.md                         # this file
-├── research.md                     # R1–R19
+├── research.md                     # R1–R20
 ├── data-model.md
 ├── quickstart.md                   # validation guide, owner steps, live window
 ├── contracts/

@@ -28,6 +28,10 @@ The header comes first, then the findings in this order:
    When the record carries `combined`, a passed run adds `, main green`, `, optional checks still running` or
    `, but main is not green (an optional check failed)`; the healthy line's merge note adds `; <n> left main not green`.
 6. **Routine PRs against the cap**: `routine <n>/<cap>`, with `exceeded: <why>` when over (edge case).
+   *Amended 2026-12-24 (FR-058, FR-059)*: `<n>` counts every PR opened since the window started, merged or not, whose
+   author is `accounts.dependencyBot`, except security fixes. Over the cap is a finding: `routine <n>/<cap> · exceeded: <k> more than
+   the cap; opened: #<pr>, …`. While a PR the window opened is still open with no failing required check, a `still
+   draining: #<pr> <id>, …` line follows, and that PR's lock file is not called `starved`.
    Then each base image's digest ages (Story 11): `node:26-bookworm pinned 12d old, newest recorded 2d, newest past the
    cooling-off 4d`. A healthy week carries this on its header line.
 7. The existing findings: dashboard problems, `empty`, `stale`, `blocked`, and `lock file <state>`, which still

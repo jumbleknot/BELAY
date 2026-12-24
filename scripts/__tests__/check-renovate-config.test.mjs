@@ -161,7 +161,8 @@ test('checkRules scaffold: returns sorted { rule, file, detail } and nothing for
 
 // ── the fixtures for the rules ──────────────────────────────────────────────────────────────────
 
-const WINDOW = '* 5-6 * * 3';
+// FR-056 (amendment 2026-12-24): the window is one clock hour.
+const WINDOW = '* 5 * * 3';
 // Feature 026 (R8): the pin group and the patch-and-minor group come before every hold and approval; the lockstep
 // groups keep their own PRs; a digest rule after the lockstep groups puts every digest in the pin group; prPriority
 // follows the policy's order, with lock-file maintenance lowest. Indices below are referenced by the tests.
@@ -348,6 +349,22 @@ test('C4 fails a prHourlyLimit other than the policy\'s routineCap (US4-AC1)', (
   assert.equal(v.length, 1);
   assert.match(v[0].detail, /prHourlyLimit \(4\).*routineCap \(5\)/);
 });
+// Feature 026 amendment 2026-12-24 (FR-056, item #174): the controller starts bot runs inside the window, so a window that
+// spans two clock hours gets two hourly budgets. On 2026-12-23 it opened 6 routine PRs against a cap of 5.
+test('C4 fails a routine window that spans two clock hours, at the top level, naming the cap (FR-056)', () => {
+  const v = run('C4', (c) => { c.config.schedule = ['* 5-6 * * 3']; });
+  assert.equal(v.length, 1, JSON.stringify(v));
+  assert.match(v[0].detail, /schedule "\* 5-6 \* \* 3" spans 2 clock hours/);
+  assert.match(v[0].detail, /routineCap/);
+});
+test('C4 fails a lock-file maintenance schedule that spans two clock hours (FR-056)', () => {
+  const v = run('C4', (c) => { c.config.lockFileMaintenance.schedule = ['* 5,7 * * 3']; });
+  assert.equal(v.length, 1, JSON.stringify(v));
+  assert.match(v[0].detail, /lockFileMaintenance\.schedule/);
+});
+test('C4 passes the real tree: the window is one clock hour (FR-056)', () => {
+  assert.deepEqual(rulesOf(checkRules({ ...loadTree(), only: ['C4'] }), 'C4'), []);
+});
 test('C4 fails lock-file maintenance that is not the lowest priority (US4-AC6)', () => {
   const v = run('C4', (c) => { c.config.packageRules[1].prPriority = 5; });
   assert.ok(v.some((x) => /lockFileMaintenance.*lowest/.test(x.detail)), v.map((x) => x.detail).join('\n'));
@@ -527,6 +544,26 @@ test('C8 fails a CHECKSUM_PAIRS entry whose constant is missing from its file, n
   assert.equal(v.length, 1, JSON.stringify(v));
   assert.match(v[0].detail, /cargo-audit/);
   assert.match(v[0].detail, /CARGO_AUDIT_SHA256/);
+});
+// Feature 026 amendment 2026-12-24 (FR-057, item #173): a git tag exists before its release. rustup 1.29.4 was proposed
+// from github-tags with no published checksum, and failed the pin group's required sast check (PR #167).
+const pairManager = (depName, datasourceTemplate) => ({ customType: 'regex', managerFilePatterns: ['/^scripts\\/sast-prepare\\.mjs$/'],
+  matchStrings: ["X = '(?<currentValue>[\\d.]+)'"], depNameTemplate: depName, datasourceTemplate });
+test('C8 fails a checksum-paired tool whose versions come from git tags, naming the tool and the source (FR-057)', () => {
+  const v = run('C8', (c) => { c.config.packageRules.push(...c8Rules()); c.config.customManagers.push(pairManager('rust-lang/rustup', 'github-tags')); });
+  assert.equal(v.length, 1, JSON.stringify(v));
+  assert.match(v[0].detail, /rustup-init.*github-tags/);
+});
+test('C8 fails a checksum-paired tool whose versions come from crates.io (FR-057)', () => {
+  const v = run('C8', (c) => { c.config.packageRules.push(...c8Rules()); c.config.customManagers.push(pairManager('cargo-audit', 'crate')); });
+  assert.equal(v.length, 1, JSON.stringify(v));
+  assert.match(v[0].detail, /cargo-audit.*crate/);
+});
+test('C8 passes checksum-paired tools whose versions come from published releases (FR-057)', () => {
+  assert.deepEqual(run('C8', (c) => {
+    c.config.packageRules.push(...c8Rules());
+    c.config.customManagers.push(pairManager('rust-lang/rustup', 'custom.rustup-dist'), pairManager('cargo-audit', 'github-releases'));
+  }), []);
 });
 test('C8 passes the real tree: the guarded and the refreshed tool sets are identical', () => {
   assert.deepEqual(rulesOf(checkRules({ ...loadTree(), only: ['C8'] }), 'C8'), []);

@@ -4,8 +4,8 @@ title: The dependency bot (Renovate) — what it proposes, when, and how it fail
 description: BELAY's self-hosted Renovate on the belay runner, as the restricted belay-renovate account — it proposes and merges nothing; the dependency auto-merge controller merges one green PR at a time under a written policy, as belay-automerge, recording each merge and stopping when main fails (ADR-0009); a security channel four times a day and a Wednesday window of at most 5 PRs in UTC; every pin managed or excluded, held to rules C1–C12 by check-renovate-config.mjs; version-and-sha256 pairs moved together and verified on every PR; the dashboard kept out of backlog ready; and a run judged from its own log, never its exit code.
 tags: [renovate, dependencies, supply-chain, ci, runbook]
 resource: docs/runbooks/renovate.md
-resource-sha256: 5eb4ceae9ce738b2af745ad9b5ac735e8fee6ebef022fbc58a2902e7ba2d4bee
-timestamp: 2026-12-24T03:02:18.516Z
+resource-sha256: 5043e49cdc72f7eb9302ffbe318606a239079e9093e0d1e1953e96a3e5af77f9
+timestamp: 2026-12-24T14:04:05.157Z
 ---
 
 # The dependency bot (Renovate)
@@ -36,7 +36,8 @@ its head, in the policy's order with the lock-file refresh last. Majors and Spec
 
 - **When**: a security channel at 01:17, 07:17, 13:17 and 19:17 UTC (advisory fixes only, within about
   18 hours), each run preceded by a repo-wide advisory check (`dependency-advisories`, never required), and a
-  routine window on Wednesday at 05:00 UTC (at most 5 PRs, in the policy's order). Everything is in UTC, so daylight
+  routine window on Wednesday, 05:00–05:59 UTC (at most 5 PRs, in the policy's order; one clock hour, because the
+  controller's extra runs would give each further hour another 5). Everything is in UTC, so daylight
   saving cannot move the window off its cron.
 - **Every pin is managed or excluded.** `node scripts/check-renovate-config.mjs` detects every pinned version
   and digest in the tree, and fails on one that `renovate.json` does not manage and
@@ -51,7 +52,8 @@ its head, in the policy's order with the lock-file refresh last. Majors and Spec
   only allowed interaction with the dashboard, which `backlog.mjs ready` never lists.
 - **Version-and-sha256 pairs move together** (Trivy, rustup-init, cargo-audit): a post-upgrade task
   re-derives the sha256, and the publisher's checksum must agree. The `sast` job verifies every pair that
-  moved on every PR.
+  moved on every PR. Each pair's versions come only from a source that lists released versions, never git tags
+  (rustup reads its release channel), because a tag can exist before its checksum is published.
 - **A run that did nothing is not green.** A preflight fails on a missing or refused token, and the verdict
   judges Renovate's own log. A dispatch defaults to a dry run. The record is the commit statuses
   `renovate/verdict` and `renovate/mode`.

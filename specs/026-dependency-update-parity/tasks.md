@@ -1117,6 +1117,17 @@ state, the cap, the ignored records and the non-bot work. A healthy week stays a
       runner-cost figure for R17 and the quickstart §3 rows wait for the first bot PR. A failed protections read fails
       closed, with a `skipped` record on #148.
   - **Found on the way**: Renovate's hidden-Unicode repository warning on dashboard #64, filed as item #150.
+  - **Quickstart §3, run 2026-12-23/24**:
+
+    | Row | Result |
+    | --- | --- |
+    | 2 pause | **Not run.** No eligible bot PR was open. `automerge/paused` was on #148 from 23:57Z to 23:59Z and changed nothing. Asking the bot for the lock-file PR outside the window needs an `unschedule-branch` tick: `dependency-batch` writes with the operator's git credential, which cannot read issues, and the tick helper is limited to rebase boxes. Run it in the 2026-12-30 window. |
+    | 3 forged PR | #178, opened by the owner on `renovate/uv` with #169's body and footer, a one-line comment as its change. Green at 00:02Z. Controller dry run: `#178 renovate/uv: ineligible — author: opened by jumbleknot, not belay-renovate (policy entry uv)`. Not merged by the 00:02Z pass; the 00:30Z pass is recorded below. |
+    | 3 accounts | `accounts.automerge` = `belay-renovate` in the worktree: `scripts:lint` **passes**, and `scripts:test` fails (`US3-AC5: the account inequalities hold`, "FR-013: the proposer never merges its own work"). CI runs both, so the protection holds. The quickstart row named the wrong target; corrected (T126). |
+    | 7 person's push | **Not run**, for the same reason as row 2. |
+    | 8 forged trailer | A `main-run outcome=failed` record for `30077d7`, posted on #148 by the owner at 00:00Z (comment 13757). The 00:02Z pass left the controller `running`, with no `stopped` label. Controller dry run: `1 ignored, not posted by belay-automerge`. Report dry run: `Ignored for who posted them this week: 1 —` that comment. |
+    | 9 closed PR | `merge-when-green 140` (closed, not merged): exit 1, `outcome=nothing-merged reason=PR #140 is closed`, with and without `--any-author`. Row 9's earlier run on #161 hit a merged PR (`already-merged`, exit 0). |
+    | 9 timeout | `wait-for-main --sha fdd5b19… --timeout 5` on #178's head while its checks were pending: exit 3, `outcome=timeout`. That commit had no push run at all, so the timeout was certain. A stronger run uses a `main` commit right after a merge. |
 - [ ] T094 **Live routine window (FR-045, Done when)**: on the first Wednesday after delivery, run quickstart §4.
   Record:
   - the routine PR count;
@@ -1318,6 +1329,54 @@ the digest already waiting is recorded before upstream can replace it, and that 
     `20261209172426` → `20261219173941`, so Renovate read the record.
 
 ---
+
+## Amendment, 2026-12-24: fixes from the 2026-12-23 window (R20, items #173 to #176)
+
+This amendment, its code and the T093/T094 evidence go in the one close-out PR. It must merge before the 2026-12-30
+window, which is the live check.
+
+- [X] T121 Spec FR-056 to FR-059 and SC-021/SC-022, research R20, the plan row, the data model's weekly batch, and the
+  C4, C8 and weekly-report contracts.
+- [X] T122 [P] Tests first, `check-renovate-config.test.mjs`:
+  - C4 fails on a routine schedule that spans two clock hours, at the top level or in `lockFileMaintenance`
+    (FR-056);
+  - C8 fails on a checksum-paired tool whose datasource is `github-tags` or `crate`, naming the tool;
+  - C8 accepts `github-releases` and `custom.rustup-dist` (FR-057).
+  - **Verify RED**: the two-hour schedule and the tag source pass C4 and C8.
+  - **Verify RED (2026-12-24)**: 4 fail; the two-hour schedule and the tag and crate sources pass C4 and C8.
+- [X] T123 Rules C4 and C8, each with a self-test break.
+  - `renovate.json`: the window becomes `* 5 * * 3` (top level and `lockFileMaintenance`); a `rustup-dist` custom
+    datasource reads rustup's versions; cargo-audit's versions come from `github-releases` on `rustsec/rustsec`; the
+    rustup 1.29.4 hold is removed.
+  - Guards and fixtures that assert the two-hour window are updated to the new premise, never deleted.
+  - **Verify GREEN**, plus the strict validator.
+  - **Verify GREEN**: 153/153, the self-test carries `C4:one-hour-window` and `C8:unreleased-source`, 72 pins
+    managed, 4 holds justified, the strict validator (Renovate 44.264.1) accepts the config. A local Renovate lookup
+    against a copy of `release-stable.toml` proposes 1.29.4 when the file names it, and nothing when it names 1.29.3.
+- [X] T124 [P] Tests first, `renovate-health.test.mjs`:
+  - the routine count includes a PR the window opened that has since merged;
+  - it excludes a PR on a routine branch whose author is not the bot;
+  - a count over the cap is a finding;
+  - a `still draining` line names an open, unblocked PR the window opened;
+  - the lock file is not `starved` while its PR is draining (FR-058, FR-059).
+  - **Verify RED**: the count is the open PRs, and there is no draining line.
+  - **Verify RED (2026-12-24)**: 4 fail; `routine 0/5` and no draining line. Two more found against the live forge,
+    each RED first: a merged PR whose branch was deleted reports `head.ref` `refs/pull/<n>/head` (only `head.label`
+    keeps the name), and Renovate's own update #171 spent a window slot without being counted.
+- [X] T125 The report changes. **Verify GREEN**; a healthy week still has the same lines.
+  - **Verify GREEN**: 63/63. A dry run against the live forge reads the 2026-12-23 window as `routine 6/5 · exceeded:
+    1 more than the cap; opened: #167, #168, #169, #170, #171, #172`; the posted report had said `routine 2/5`.
+- [X] T126 Docs:
+  - `docs/runbooks/renovate.md`: the window, the hold list, C4 and C8, the report rows;
+  - spec 011's `renovate-config.md` C4 and C8 rows;
+  - the quickstart §3 row for `accounts.automerge` = `accounts.dependencyBot`, which `scripts:test` catches, not
+    `scripts:lint` (T093);
+  - the openwiki refresh.
+- [ ] T127 Live, the 2026-12-30 window:
+  - at most 5 routine PRs, and the report counts the window's PRs (SC-021);
+  - no rustup or cargo-audit update fails its checksum refresh (SC-022).
+  - T093 §3 rows 2 (pause) and 7 (a person's push), on an eligible PR the window opens.
+  - Then close items #173 to #176, saying how each was verified.
 
 ## Dependencies and execution order
 
