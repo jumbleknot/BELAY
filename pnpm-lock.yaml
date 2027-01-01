@@ -186,6 +186,7 @@ overrides:
   minimatch@>=11.0.6 <11.0.10: '>=11.0.10 <12'
   '@anthropic-ai/mcpb>zod': 4.6.7
   semver@>=7.0.0 <7.8.6: '>=7.8.6 <8'
+  '@isaacs/nonrecursive-glob-match@>=1.0.1 <1.1.11': '>=1.1.11 <2'
 
 importers:
 
@@ -295,9 +296,6 @@ packages:
   '@inquirer/type@2.0.0':
     resolution: {integrity: sha512-XvJRx+2KR3YXyYtPUUy+qd9i7p+GO9Ko6VIIpWlBrpWwXDv8WLFeHTxz35CfQFUiBMLXlGHhGzys7lqit9gWag==}
     engines: {node: '>=18'}
-
-  '@isaacs/nonrecursive-glob-match@1.1.0':
-    resolution: {integrity: sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==}
 
   '@isaacs/nonrecursive-glob-match@1.1.14':
     resolution: {integrity: sha512-eqjzNmPw1AyLqUOgS+CPLPCYk05vmZ1yXZeUg+Mv0Fg2YTCtPWVT87/Mf9Ybmhdvp4MSpUQofsme45w6pj+p9Q==}
@@ -1227,8 +1225,6 @@ snapshots:
     dependencies:
       mute-stream: 1.0.0
 
-  '@isaacs/nonrecursive-glob-match@1.1.0': {}
-
   '@isaacs/nonrecursive-glob-match@1.1.14': {}
 
   '@jest/diff-sequences@30.3.0': {}
@@ -1721,7 +1717,7 @@ snapshots:
       '@emnapi/core': 1.11.3
       '@emnapi/runtime': 1.11.3
       '@emnapi/wasi-threads': 1.2.3
-      '@isaacs/nonrecursive-glob-match': 1.1.0
+      '@isaacs/nonrecursive-glob-match': 1.1.14
       '@jest/diff-sequences': 30.3.0
       '@napi-rs/wasm-runtime': 1.2.7(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)
       '@tybys/wasm-util': 0.10.3
