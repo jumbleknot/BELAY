@@ -46,3 +46,5 @@ overrides:
   '@anthropic-ai/mcpb>zod': '4.6.7'
   # GHSA-rfgr-cjwv-66j6 (moderate): semver. Floor set by security-heal on 2026-12-16 (ADR-0007).
   'semver@>=7.0.0 <7.8.6': '>=7.8.6 <8'
+  # GHSA-69rp-mmxg-f33g (moderate): @isaacs/nonrecursive-glob-match. Floor set by security-heal on 2027-01-01 (ADR-0007).
+  '@isaacs/nonrecursive-glob-match@>=1.0.1 <1.1.11': '>=1.1.11 <2'
